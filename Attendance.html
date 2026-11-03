@@ -1,0 +1,3971 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Xuất Công Nhân Viên V36 Mobile</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --card: #fff;
+        --text: #172033;
+        --muted: #667085;
+        --line: #e4e7ec;
+        --soft: #f8fafc;
+        --soft2: #f2f4f7;
+        --primary: #101828;
+        --ok: #067647;
+        --warn: #b54708;
+        --danger: #b42318;
+        --blue: #175cd3;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+      }
+      button {
+        touch-action: manipulation;
+      }
+      .wrap {
+        max-width: 1680px;
+        margin: 0 auto;
+        padding: 20px 22px 28px;
+      }
+      .hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 16px;
+        padding: 2px 2px 0;
+      }
+      .hero h1 {
+        margin: 0;
+        font-size: 28px;
+        line-height: 1.2;
+        letter-spacing: -0.035em;
+      }
+      .hero p {
+        margin: 5px 0 0;
+        color: var(--muted);
+      }
+      .badge {
+        flex: none;
+        border: 1px solid var(--line);
+        background: #fff;
+        border-radius: 999px;
+        padding: 7px 11px;
+        color: #475467;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 330px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+      }
+      .side {
+        padding: 16px;
+        position: sticky;
+        top: 14px;
+        max-height: calc(100vh - 28px);
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+      .side::-webkit-scrollbar,
+      .tablewrap::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      .side::-webkit-scrollbar-thumb,
+      .tablewrap::-webkit-scrollbar-thumb {
+        background: #d0d5dd;
+        border-radius: 999px;
+        border: 3px solid transparent;
+        background-clip: padding-box;
+      }
+      .side-title {
+        font-size: 14px;
+        font-weight: 800;
+        margin: 0 0 14px;
+      }
+      .field {
+        margin: 0 0 15px;
+      }
+      .label {
+        display: block;
+        font-weight: 700;
+        margin: 0 0 7px;
+        color: #344054;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.45;
+        margin-top: 6px;
+      }
+      textarea,
+      input,
+      select {
+        width: 100%;
+        border: 1px solid #d0d5dd;
+        border-radius: 10px;
+        padding: 10px 11px;
+        background: #fff;
+        color: var(--text);
+        outline: none;
+        transition:
+          border 0.15s,
+          box-shadow 0.15s;
+      }
+      textarea:focus,
+      input:focus,
+      select:focus {
+        border-color: #98a2b3;
+        box-shadow: 0 0 0 3px rgba(152, 162, 179, 0.14);
+      }
+      textarea {
+        min-height: 76px;
+        resize: vertical;
+      }
+      .drop {
+        position: relative;
+        width: 100%;
+        display: flex;
+        min-height: 116px;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        border: 1.5px dashed #98a2b3;
+        border-radius: 12px;
+        padding: 16px;
+        text-align: center;
+        background: var(--soft);
+        cursor: pointer;
+        transition: 0.15s;
+        overflow: hidden;
+      }
+      .drop:hover,
+      .drop.drag {
+        border-color: #475467;
+        background: #f2f4f7;
+      }
+      .drop strong {
+        display: block;
+        max-width: 100%;
+        margin-bottom: 5px;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .drop span {
+        display: block;
+        color: var(--muted);
+        font-size: 11.5px;
+        line-height: 1.4;
+      }
+      .drop input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+        z-index: 2;
+      }
+      .btnrow {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+      }
+      .btn {
+        appearance: none;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 13px;
+        font-weight: 750;
+        cursor: pointer;
+        transition:
+          transform 0.05s,
+          opacity 0.15s,
+          background 0.15s;
+      }
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      .btn.primary {
+        background: var(--primary);
+        color: #fff;
+      }
+      .btn.secondary {
+        background: #eef2f6;
+        color: #344054;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .status {
+        margin-top: 11px;
+        padding: 10px 11px;
+        border-radius: 10px;
+        background: #f2f4f7;
+        color: #475467;
+        font-size: 12.5px;
+        overflow-wrap: anywhere;
+      }
+      .status.ok {
+        background: #ecfdf3;
+        color: var(--ok);
+      }
+      .status.warn {
+        background: #fffaeb;
+        color: var(--warn);
+      }
+      .status.bad {
+        background: #fef3f2;
+        color: var(--danger);
+      }
+      details.panel {
+        border-top: 1px solid var(--line);
+        padding-top: 11px;
+        margin-top: 13px;
+      }
+      details.panel summary {
+        cursor: pointer;
+        font-weight: 800;
+        color: #344054;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 3px 0;
+      }
+      details.panel summary::-webkit-details-marker {
+        display: none;
+      }
+      details.panel summary::after {
+        content: "＋";
+        color: #98a2b3;
+        font-size: 17px;
+        font-weight: 500;
+      }
+      details.panel[open] summary::after {
+        content: "−";
+      }
+      .details-body {
+        padding-top: 12px;
+      }
+      .rule-list {
+        display: grid;
+        gap: 7px;
+      }
+      .rule {
+        padding: 9px 10px;
+        border: 1px solid #eaecf0;
+        border-radius: 10px;
+        background: #fafbfc;
+        color: #475467;
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .rule strong {
+        color: #344054;
+      }
+      .main {
+        padding: 16px;
+        min-width: 0;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(130px, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .metric {
+        padding: 13px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        min-width: 0;
+      }
+      .metric .k {
+        color: var(--muted);
+        font-size: 11.5px;
+        white-space: normal;
+      }
+      .metric .v {
+        font-size: 22px;
+        font-weight: 800;
+        margin-top: 3px;
+        letter-spacing: -0.025em;
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 12px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+      }
+      .tabs::-webkit-scrollbar {
+        display: none;
+      }
+      .tab {
+        flex: none;
+        padding: 10px 12px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-weight: 750;
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        white-space: nowrap;
+      }
+      .tab:hover {
+        color: #344054;
+      }
+      .tab.active {
+        color: var(--text);
+        border-bottom-color: var(--text);
+      }
+      .dailybar {
+        display: none;
+        gap: 8px;
+        align-items: end;
+        flex-wrap: wrap;
+        margin: 0 0 12px;
+        padding: 11px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fafbfc;
+      }
+      .dailybar.show {
+        display: flex;
+      }
+      .dailybar .field {
+        margin: 0;
+        min-width: 165px;
+      }
+      .dailybar .btn {
+        padding: 9px 12px;
+      }
+      .dailynote {
+        color: var(--muted);
+        font-size: 11.5px;
+        align-self: center;
+        max-width: 340px;
+      }
+      .tablewrap {
+        overflow: auto;
+        height: calc(100vh - 260px);
+        min-height: 460px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+      }
+      table {
+        border-collapse: separate;
+        border-spacing: 0;
+        width: max-content;
+        min-width: 100%;
+        font-size: 12.5px;
+      }
+      th,
+      td {
+        padding: 9px 10px;
+        border-bottom: 1px solid #eaecf0;
+        border-right: 1px solid #f2f4f7;
+        white-space: nowrap;
+        text-align: left;
+      }
+      th {
+        position: sticky;
+        top: 0;
+        background: #f9fafb;
+        z-index: 3;
+        color: #475467;
+        font-weight: 800;
+        box-shadow: 0 1px 0 #eaecf0;
+      }
+      tbody tr:hover td {
+        background: #fafcff;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      .pill {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: #f2f4f7;
+      }
+      .pill.warn {
+        background: #fffaeb;
+        color: var(--warn);
+      }
+      .empty {
+        padding: 90px 20px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .info-strip {
+        margin-top: 12px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .info {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fafbfc;
+        padding: 9px 10px;
+        color: #667085;
+        font-size: 11.5px;
+        line-height: 1.4;
+      }
+      .info b {
+        color: #344054;
+      }
+
+      /* Bảng công tháng: cố định ID + Tên */
+      #tableArea table.calendar-view th:nth-child(1),
+      #tableArea table.calendar-view td:nth-child(1) {
+        position: sticky;
+        left: 0;
+        z-index: 5;
+        background: #fff;
+        min-width: 72px;
+        width: 72px;
+        max-width: 72px;
+      }
+      #tableArea table.calendar-view th:nth-child(2),
+      #tableArea table.calendar-view td:nth-child(2) {
+        position: sticky;
+        left: 72px;
+        z-index: 5;
+        background: #fff;
+        min-width: 220px;
+        width: 220px;
+        max-width: 220px;
+      }
+      #tableArea table.calendar-view thead th:nth-child(1),
+      #tableArea table.calendar-view thead th:nth-child(2) {
+        background: #f9fafb;
+        z-index: 8;
+      }
+      #tableArea table.calendar-view td:nth-child(2) {
+        font-weight: 650;
+      }
+      #tableArea table.calendar-view th:not(:nth-child(2)),
+      #tableArea table.calendar-view td:not(:nth-child(2)) {
+        text-align: center;
+      }
+      #tableArea table.calendar-view tbody tr:hover td:nth-child(1),
+      #tableArea table.calendar-view tbody tr:hover td:nth-child(2) {
+        background: #fafcff;
+      }
+
+      @media (max-width: 1250px) {
+        .grid {
+          grid-template-columns: 300px minmax(0, 1fr);
+        }
+        .metrics {
+          grid-template-columns: repeat(3, minmax(130px, 1fr));
+        }
+        .tablewrap {
+          height: calc(100vh - 320px);
+        }
+      }
+      @media (max-width: 900px) {
+        .wrap {
+          padding: 14px;
+        }
+        .hero {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .side {
+          position: static;
+          max-height: none;
+          overflow: visible;
+        }
+        .metrics {
+          grid-template-columns: repeat(2, minmax(130px, 1fr));
+        }
+        .tablewrap {
+          height: 620px;
+          min-height: 420px;
+        }
+        .info-strip {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 560px) {
+        .wrap {
+          padding: 10px;
+        }
+        .hero h1 {
+          font-size: 24px;
+        }
+        .badge {
+          white-space: normal;
+        }
+        .main,
+        .side {
+          padding: 12px;
+        }
+        .metrics {
+          grid-template-columns: 1fr 1fr;
+        }
+        .btnrow {
+          grid-template-columns: 1fr;
+        }
+        .tablewrap {
+          height: 560px;
+        }
+      }
+
+      /* ===== V36: DARK MODE + MOBILE/iPHONE ===== */
+      .hero-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .theme-toggle {
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 7px 11px;
+        font-weight: 750;
+        cursor: pointer;
+        min-height: 36px;
+      }
+      .theme-toggle:active {
+        transform: translateY(1px);
+      }
+      .mobile-note {
+        display: none;
+      }
+      html[data-theme="dark"] {
+        --bg: #0b1220;
+        --card: #111827;
+        --text: #f3f4f6;
+        --muted: #9ca3af;
+        --line: #334155;
+        --soft: #0f172a;
+        --soft2: #1e293b;
+        --primary: #e5e7eb;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --danger: #fb7185;
+        --blue: #60a5fa;
+        color-scheme: dark;
+      }
+      html[data-theme="dark"] body {
+        background: var(--bg);
+        color: var(--text);
+      }
+      html[data-theme="dark"] .badge,
+      html[data-theme="dark"] .metric,
+      html[data-theme="dark"] textarea,
+      html[data-theme="dark"] input,
+      html[data-theme="dark"] select,
+      html[data-theme="dark"] .tablewrap {
+        background: var(--card);
+        color: var(--text);
+        border-color: var(--line);
+      }
+      html[data-theme="dark"] .label,
+      html[data-theme="dark"] details.panel summary,
+      html[data-theme="dark"] .rule strong,
+      html[data-theme="dark"] .info b {
+        color: #e5e7eb;
+      }
+      html[data-theme="dark"] .drop,
+      html[data-theme="dark"] .dailybar,
+      html[data-theme="dark"] .rule,
+      html[data-theme="dark"] .info {
+        background: #0f172a;
+        border-color: var(--line);
+        color: #aeb8c8;
+      }
+      html[data-theme="dark"] .drop:hover,
+      html[data-theme="dark"] .drop.drag {
+        background: #172033;
+        border-color: #64748b;
+      }
+      html[data-theme="dark"] .btn.secondary {
+        background: #1e293b;
+        color: #e5e7eb;
+      }
+      html[data-theme="dark"] .btn.primary {
+        background: #e5e7eb;
+        color: #111827;
+      }
+      html[data-theme="dark"] .status {
+        background: #1e293b;
+        color: #cbd5e1;
+      }
+      html[data-theme="dark"] .status.ok {
+        background: #052e23;
+        color: #6ee7b7;
+      }
+      html[data-theme="dark"] .status.warn {
+        background: #3b2f0b;
+        color: #fde68a;
+      }
+      html[data-theme="dark"] .status.bad {
+        background: #3f1418;
+        color: #fda4af;
+      }
+      html[data-theme="dark"] th {
+        background: #172033;
+        color: #cbd5e1;
+        box-shadow: 0 1px 0 var(--line);
+      }
+      html[data-theme="dark"] td {
+        border-bottom-color: #273449;
+        border-right-color: #202b3d;
+      }
+      html[data-theme="dark"] tbody tr:hover td {
+        background: #162033;
+      }
+      html[data-theme="dark"] #tableArea table.calendar-view th:nth-child(1),
+      html[data-theme="dark"] #tableArea table.calendar-view td:nth-child(1),
+      html[data-theme="dark"] #tableArea table.calendar-view th:nth-child(2),
+      html[data-theme="dark"] #tableArea table.calendar-view td:nth-child(2) {
+        background: #111827;
+      }
+      html[data-theme="dark"]
+        #tableArea
+        table.calendar-view
+        thead
+        th:nth-child(1),
+      html[data-theme="dark"]
+        #tableArea
+        table.calendar-view
+        thead
+        th:nth-child(2) {
+        background: #172033;
+      }
+      html[data-theme="dark"]
+        #tableArea
+        table.calendar-view
+        tbody
+        tr:hover
+        td:nth-child(1),
+      html[data-theme="dark"]
+        #tableArea
+        table.calendar-view
+        tbody
+        tr:hover
+        td:nth-child(2) {
+        background: #162033;
+      }
+      html,
+      body {
+        min-height: 100%;
+        -webkit-text-size-adjust: 100%;
+      }
+      button,
+      .btn,
+      .tab,
+      .drop {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .tablewrap {
+        -webkit-overflow-scrolling: touch;
+      }
+      @supports (padding: max(0px)) {
+        body {
+          padding-left: env(safe-area-inset-left);
+          padding-right: env(safe-area-inset-right);
+        }
+      }
+      @media (max-width: 900px) {
+        input,
+        textarea,
+        select {
+          font-size: 16px;
+        }
+        .mobile-note {
+          display: block;
+        }
+        .hero-actions {
+          width: 100%;
+          justify-content: space-between;
+        }
+        .badge {
+          white-space: normal;
+          flex: 1 1 220px;
+          text-align: center;
+        }
+        .theme-toggle {
+          flex: 0 0 auto;
+          min-height: 44px;
+          padding: 9px 13px;
+        }
+        .drop {
+          min-height: 128px;
+        }
+        .drop strong {
+          font-size: 14px;
+        }
+        .tablewrap {
+          height: 58vh;
+          min-height: 360px;
+          max-width: 100%;
+        }
+        .dailybar .btn {
+          min-height: 44px;
+        }
+      }
+      @media (max-width: 560px) {
+        .wrap {
+          padding: 10px 10px 18px;
+        }
+        .hero {
+          gap: 9px;
+        }
+        .hero-actions {
+          gap: 7px;
+        }
+        .badge {
+          font-size: 10.5px;
+        }
+        .metrics {
+          gap: 7px;
+        }
+        .metric {
+          padding: 10px;
+        }
+        .metric .v {
+          font-size: 20px;
+        }
+        .tabs {
+          margin-left: -2px;
+          margin-right: -2px;
+        }
+        .tab {
+          min-height: 44px;
+          padding: 10px 11px;
+        }
+        .tablewrap {
+          height: 54vh;
+          min-height: 330px;
+        }
+        #tableArea table.calendar-view th:nth-child(1),
+        #tableArea table.calendar-view td:nth-child(1) {
+          min-width: 58px;
+          width: 58px;
+          max-width: 58px;
+        }
+        #tableArea table.calendar-view th:nth-child(2),
+        #tableArea table.calendar-view td:nth-child(2) {
+          left: 58px;
+          min-width: 170px;
+          width: 170px;
+          max-width: 170px;
+        }
+      }
+
+      /* ===== Phân loại PT / FT / OL ===== */
+      .assignbar {
+        display: none;
+        gap: 8px;
+        align-items: end;
+        flex-wrap: wrap;
+        margin: 0 0 12px;
+        padding: 11px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--soft);
+      }
+      .assignbar.show {
+        display: flex;
+      }
+      .assignbar .field {
+        margin: 0;
+        min-width: 170px;
+      }
+      .assign-actions {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .type-btn {
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 9px;
+        padding: 9px 12px;
+        font-weight: 800;
+        cursor: pointer;
+        min-height: 42px;
+      }
+      .type-btn:active {
+        transform: translateY(1px);
+      }
+      .type-btn[data-type="PT"] {
+        border-color: #7dd3fc;
+      }
+      .type-btn[data-type="FT"] {
+        border-color: #86efac;
+      }
+      .type-btn[data-type="OL"] {
+        border-color: #f9a8d4;
+      }
+      .type-btn.clear {
+        color: var(--muted);
+      }
+      .type-badge {
+        display: inline-block;
+        min-width: 34px;
+        text-align: center;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-weight: 800;
+      }
+      .type-badge.pt {
+        background: #e0f2fe;
+        color: #075985;
+      }
+      .type-badge.ft {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .type-badge.ol {
+        background: #fce7f3;
+        color: #9d174d;
+      }
+      .type-badge.auto {
+        background: #f2f4f7;
+        color: #475467;
+      }
+      .row-check {
+        width: 18px;
+        height: 18px;
+        accent-color: #111827;
+      }
+      .assign-table th:first-child,
+      .assign-table td:first-child {
+        text-align: center;
+      }
+      .assign-note {
+        font-size: 11.5px;
+        color: var(--muted);
+        max-width: 460px;
+      }
+      html[data-theme="dark"] .assignbar {
+        background: #0f172a;
+      }
+      html[data-theme="dark"] .type-btn {
+        background: #111827;
+        border-color: #334155;
+      }
+      html[data-theme="dark"] .type-badge.pt {
+        background: #0c4a6e;
+        color: #bae6fd;
+      }
+      html[data-theme="dark"] .type-badge.ft {
+        background: #14532d;
+        color: #bbf7d0;
+      }
+      html[data-theme="dark"] .type-badge.ol {
+        background: #831843;
+        color: #fbcfe8;
+      }
+      html[data-theme="dark"] .type-badge.auto {
+        background: #1e293b;
+        color: #cbd5e1;
+      }
+      @media (max-width: 900px) {
+        .assignbar {
+          align-items: stretch;
+        }
+        .assignbar .field {
+          min-width: 100%;
+          width: 100%;
+        }
+        .assign-actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          width: 100%;
+        }
+        .type-btn {
+          width: 100%;
+          min-height: 46px;
+        }
+      }
+    </style>
+    <style>
+      html,
+      body {
+        width: 100%;
+        min-width: 0;
+        overflow-x: clip;
+      }
+      .wrap {
+        max-width: none;
+        padding: 12px;
+      }
+      .side {
+        position: static;
+        max-height: none;
+        overflow: visible;
+      }
+      .tablewrap {
+        height: 560px;
+        min-height: 300px;
+        max-width: 100%;
+      }
+      .grid {
+        align-items: start;
+      }
+      #gasSend {
+        padding: 12px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: #fff;
+        color: #164e40;
+        font: 600 15px Segoe UI;
+        cursor: pointer;
+      }
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .tablewrap {
+          height: 420px;
+        }
+        .wrap {
+          padding: 8px;
+        }
+      }
+      .drop {
+        min-height: 88px;
+      }
+    </style>
+      <style>
+      /* ===== Giao diện mới: gọn, hiện đại ===== */
+      :root { --bg: #f1f5f9; --primary: #0f766e; --line: #e2e8f0; }
+      body { background: var(--bg); }
+      .hero { border-radius: 20px; background: linear-gradient(135deg, #0f766e, #0e9488) !important; color: #fff !important; box-shadow: 0 12px 32px rgba(15,118,110,.25); }
+      .hero h1, .hero p { color: #fff !important; }
+      .card, .metric, .info { border-radius: 16px !important; box-shadow: 0 2px 4px rgba(15,23,42,.04), 0 10px 26px rgba(15,23,42,.05); }
+      .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+      .metric .v { letter-spacing: -.5px; }
+      .btn { border-radius: 12px; }
+      .btn.primary { background: #0f766e; border-color: #0f766e; color: #fff; }
+      .tab.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+      @media (max-width: 720px) {
+        .metrics { grid-template-columns: 1fr 1fr; }
+        .hero { border-radius: 14px; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div>
+          <h1>Xuất công nhân viên</h1>
+          <p>Đọc file chấm công → tính giờ, OT, đi trễ → xuất Excel</p>
+        </div>
+        <div class="hero-actions">
+          <button
+            class="theme-toggle"
+            id="themeToggle"
+            type="button"
+            aria-label="Đổi giao diện sáng tối"
+          >
+            Chế độ tối
+          </button>
+          <div class="badge">
+            Dữ liệu xử lý cục bộ trên máy · không tải lên server
+          </div>
+        </div>
+      </header>
+
+      <div class="grid">
+        <aside class="card side">
+          <div class="side-title">Thiết lập</div>
+
+          <div class="field">
+            <label class="label">1. File chấm công</label>
+            <label class="drop" id="dropzone">
+              <input id="fileInput" type="file" />
+              <strong id="fileName">Bấm để chọn hoặc kéo file vào đây</strong>
+              <span
+                >Hỗ trợ .xls thô từ máy chấm công và .xlsx đã chia từng nhân
+                viên</span
+              >
+            </label>
+            <div class="hint">
+              <b>Hồ sơ T8/2026 đã nạp sẵn:</b> NVK 49 ID · LVT 18 ID. Có 13 ID
+              trùng giữa 2 chi nhánh nên web đối chiếu thêm tên.
+            </div>
+            <div class="hint mobile-note">
+              <b>iPhone:</b> chạm trực tiếp vào khung chọn file. Không cần kéo
+              thả. File .xls như file máy chấm công được đọc bằng FileReader để
+              tương thích Safari/Cốc Cốc iOS.
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="label" for="attendanceMonth">Tháng tính công</label>
+            <select id="attendanceMonth" disabled>
+              <option value="">Chọn file để xác định tháng</option>
+            </select>
+            <div class="hint" id="monthFilterNote">
+              Chỉ tính ngày công thuộc tháng đã chọn; giờ ra ca qua nửa đêm vẫn
+              thuộc ngày ca.
+            </div>
+            <label class="label">2. Chi nhánh hồ sơ lương</label>
+            <select id="payrollBranch">
+              <option value="AUTO">Tự động theo ID + tên</option>
+              <option value="NVK">NVK</option>
+              <option value="LVT">LVT</option>
+            </select>
+            <div class="hint">
+              Để Tự động là tốt nhất. Chỉ ép NVK/LVT khi cần.
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="label">3. ID miễn phạt đi trễ</label>
+            <textarea
+              id="idsPenaltyExempt"
+              placeholder="Ví dụ: 40, 45, 59"
+            ></textarea>
+            <div class="hint">
+              Vẫn thống kê phút trễ nhưng không tính tiền phạt cho các ID này.
+            </div>
+          </div>
+
+          <details class="panel">
+            <summary>Cài đặt nâng cao</summary>
+            <div class="details-body">
+              <div class="field">
+                <label class="label">Miễn đi trễ mỗi ngày (phút)</label
+                ><input
+                  id="dailyLateGrace"
+                  type="number"
+                  min="0"
+                  max="60"
+                  step="1"
+                  value="5"
+                />
+                <div class="hint">
+                  Trừ riêng từng ngày; không cộng dồn thành 150 phút/tháng.
+                </div>
+              </div>
+              <div class="field">
+                <label class="label"
+                  ><input id="longShiftRound" type="checkbox" checked /> Làm
+                  tròn ca ở lại / ca 12 giờ</label
+                ><label class="label">Từ số giờ công</label
+                ><input
+                  id="longShiftThreshold"
+                  type="number"
+                  min="0.01"
+                  max="12"
+                  step="0.01"
+                  value="11.1"
+                />
+                <div class="hint">
+                  11,1 giờ = 11 giờ 6 phút, sau khi trừ giờ nghỉ. Đủ ngưỡng tính
+                  12 giờ; không cộng OT.
+                </div>
+              </div>
+              <div class="field">
+                <label class="label"
+                  >Quẹt sau 00:00 thuộc ca hôm trước đến</label
+                >
+                <input
+                  id="cutoff"
+                  type="number"
+                  min="0"
+                  max="8"
+                  step="1"
+                  value="4"
+                />
+                <div class="hint">
+                  Mặc định trước 04:00 được tính vào ngày công hôm trước.
+                </div>
+              </div>
+              <div class="field">
+                <label class="label">Bỏ quẹt trùng trong vòng (phút)</label>
+                <input
+                  id="dupMin"
+                  type="number"
+                  min="0"
+                  max="30"
+                  step="1"
+                  value="2"
+                />
+              </div>
+            </div>
+          </details>
+
+          <div class="btnrow" style="margin-top: 14px">
+            <button class="btn secondary" id="recalc" disabled>Tính lại</button>
+            <button class="btn primary" id="exportBtn" disabled>
+              Xuất .xlsx
+            </button>
+          </div>
+          <div id="status" class="status">Chưa có dữ liệu</div>
+
+          <details class="panel">
+            <summary>Quy tắc đang áp dụng</summary>
+            <div class="details-body rule-list">
+              <div class="rule">
+                <strong>OT:</strong> chỉ <b>TEAM NGOÀI</b> mới được tính OT.
+                TEAM TRONG hoặc bộ phận khác luôn OT = 0.
+              </div>
+              <div class="rule">
+                <strong>Hồ sơ 2 chi nhánh:</strong> Team + FT/PT + giờ công
+                chuẩn lấy từ 2 file NVK/LVT T8/2026. ID trùng sẽ đối chiếu thêm
+                tên; có thể ép chi nhánh bằng dropdown.
+              </div>
+              <div class="rule">
+                <strong>Ca làm:</strong> vẫn tự nhận theo từng ngày từ giờ vào +
+                giờ ra, không gán ca cố định theo ID.
+              </div>
+              <div class="rule">
+                <strong>08:00–23:00:</strong> ca 12h gãy cần đủ vào–ra từng nửa
+                ca. Thiếu một lượt mất nửa ngày (6h); nửa ca thiếu cặp không
+                tính công, không OT.
+              </div>
+              <div class="rule">
+                <strong>LVT:</strong> máy chỉ quẹt được 2 lần nên ca 12h chỉ cần 1
+                lượt vào + 1 lượt ra (cuối − đầu − 3h nghỉ, tối đa 12h), không cảnh
+                báo thiếu lượt. NVK vẫn đủ 4 lượt.
+              </div>
+              <div class="rule">
+                <strong>08:00–20:00:</strong> không OT; tính theo giờ thực tế,
+                không trừ 3h nghỉ.
+              </div>
+              <div class="rule"><strong>11:00–23:00:</strong> không OT.</div>
+              <div class="rule">
+                <strong>Chỉ 3 ca được tính OT:</strong> 14–23 (từ 23:30), 17–23
+                (từ 23:00), 18–23 (từ 23:00).
+              </div>
+              <div class="rule">
+                <strong>Không OT:</strong> 08–23, 11–23, 08–20 và các ca linh
+                động khác.
+              </div>
+              <div class="rule">
+                <strong>TEAM TRONG:</strong> không tính OT; phần đến sớm/về trễ
+                ngoài ca không cộng thêm công. Web nhận ca theo từng ngày từ giờ
+                vào + giờ ra.
+              </div>
+              <div class="rule">
+                <strong>Đi trễ TEAM NGOÀI:</strong> miễn theo từng ngày (mặc
+                định 5 phút); phần vượt tính theo bậc 2k / 4k / 8k mỗi phút.
+              </div>
+              <div class="rule">
+                <strong>Lượt quẹt:</strong> ca thường có từ 2 lượt trở lên lấy
+                giờ đầu và giờ cuối; đúng 1 lượt thì cảnh báo.
+              </div>
+            </div>
+          </details>
+        </aside>
+
+        <main class="card main">
+          <section class="metrics">
+            <div class="metric">
+              <div class="k">Nhân viên</div>
+              <div class="v" id="mEmployees">0</div>
+            </div>
+            <div class="metric">
+              <div class="k">Ngày có chấm công</div>
+              <div class="v" id="mDays">0</div>
+            </div>
+            <div class="metric">
+              <div class="k">Tổng giờ tính công</div>
+              <div class="v" id="mHours">0</div>
+            </div>
+            <div class="metric">
+              <div class="k">Tổng giờ OT</div>
+              <div class="v" id="mOT">0</div>
+            </div>
+            <div class="metric">
+              <div class="k">Dòng cần rà soát</div>
+              <div class="v" id="mWarnings">0</div>
+            </div>
+          </section>
+
+          <nav class="tabs">
+            <button class="tab active" data-tab="calendar">
+              Bảng công tháng
+            </button>
+            <button class="tab" data-tab="daily">Copy theo ngày</button>
+            <button class="tab" data-tab="summary">Tổng hợp</button>
+            <button class="tab" data-tab="detail">Chi tiết vào/ra</button>
+            <button class="tab" data-tab="warnings">Cảnh báo</button>
+          </nav>
+
+          <div id="dailyBar" class="dailybar">
+            <div class="field">
+              <label class="label">Ngày cần chấm</label>
+              <select id="dailyDate"></select>
+            </div>
+            <button class="btn secondary" id="copyHoursBtn" disabled>
+              Copy giờ công
+            </button>
+            <button class="btn secondary" id="copyOTBtn" disabled>
+              Copy OT
+            </button>
+            <button class="btn secondary" id="copyDailyTableBtn" disabled>
+              Copy ID + Tên + CN + Team + FT/PT + Giờ chuẩn + Giờ + OT
+            </button>
+            <div class="dailynote">
+              Giữ nguyên thứ tự nhân viên để dán thẳng sang bảng Excel.
+            </div>
+          </div>
+
+          <div id="tableArea" class="tablewrap">
+            <div class="empty">Chọn file chấm công để bắt đầu</div>
+          </div>
+
+          <div class="info-strip">
+            <div class="info">
+              <b>Đi trễ:</b> TEAM NGOÀI được miễn từng ngày theo cài đặt (mặc
+              định 5 phút), không chuyển phút miễn sang ngày khác.
+            </div>
+            <div class="info">
+              <b>ID miễn phạt:</b> vẫn theo dõi phút trễ nhưng tiền phạt luôn
+              bằng 0.
+            </div>
+            <div class="info">
+              <b>Excel:</b> cột tiền phạt được xuất sẵn định dạng VNĐ (₫).
+            </div>
+            <div class="info">
+              <b>PT / FT / OL:</b> tự quy theo ca được nhận diện mỗi ngày; không
+              cần tick hay gán ID.
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script>
+      const $ = (s) => document.querySelector(s);
+      let rawPunches = [],
+        result = {
+          calendar: [],
+          daily: [],
+          summary: [],
+          detail: [],
+          warnings: [],
+          month: null,
+          year: null,
+        },
+        activeTab = "calendar";
+
+      function readFileAsTextCompat(file) {
+        return new Promise((resolve, reject) => {
+          try {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result || ""));
+            r.onerror = () =>
+              reject(r.error || new Error("Không đọc được file"));
+            r.readAsText(file, "utf-8");
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+      function readFileAsArrayBufferCompat(file) {
+        return new Promise((resolve, reject) => {
+          try {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = () =>
+              reject(r.error || new Error("Không đọc được file"));
+            r.readAsArrayBuffer(file);
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+      function safeThemeGet() {
+        try {
+          return localStorage.getItem("xuatCongTheme");
+        } catch (e) {
+          return null;
+        }
+      }
+      function safeThemeSet(v) {
+        try {
+          localStorage.setItem("xuatCongTheme", v);
+        } catch (e) {}
+      }
+      function applyTheme(theme) {
+        const t = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+        const b = document.getElementById("themeToggle");
+        if (b) {
+          b.textContent = t === "dark" ? "Chế độ sáng" : "Chế độ tối";
+          b.setAttribute("aria-pressed", t === "dark" ? "true" : "false");
+        }
+      }
+      function initTheme() {
+        const saved = safeThemeGet();
+        const preferred =
+          window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        applyTheme(saved || preferred);
+        const b = document.getElementById("themeToggle");
+        if (b)
+          b.addEventListener("click", () => {
+            const next =
+              document.documentElement.getAttribute("data-theme") === "dark"
+                ? "light"
+                : "dark";
+            applyTheme(next);
+            safeThemeSet(next);
+          });
+      }
+      initTheme();
+
+      const pad = (n) => String(n).padStart(2, "0");
+      function parseDateTime(s) {
+        const m = String(s)
+          .trim()
+          .match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+        if (!m) return null;
+        return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+      }
+      function fmtDate(d) {
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+      }
+      function fmtTime(d) {
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+      function num(v) {
+        return Math.round(v * 100) / 100;
+      }
+
+      // ===== HỒ SƠ LƯƠNG T7/2026 - lấy từ BL KHU TRONG / BL KHU NGOÀI =====
+      const PAYROLL_PROFILES = {
+        NVK: {
+          64: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "HUỲNH BAO CÔNG",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          32: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "PHẠM THỊ ÁNH DUNG",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          7: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 9,
+            name: "NGUYỄN PHẠM THỊ HIỀN",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          4: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 9,
+            name: "KIM THỊ THẢO",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          12: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "NGUYỄN THỊ THIÊN",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          38: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 9,
+            name: "NGUYỄN NGỌC LÂM PHÁT",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          23: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "NGUYỄN THỊ NGOAN",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          39: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "NGUYỄN VĂN HÙNG",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          34: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 9,
+            name: "TRƯƠNG ĐÌNH HOÀNG",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          46: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "NGUYỄN TRỌNG PHÚC",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          14: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "QUANG ANH",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          33: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "NGUYỄN THỊ BÉ HAI",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          56: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "DÌ NĂM",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          13: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "HỒ THỊ LỆ",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          2: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "VI THỊ LAN",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          55: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "VÕ MINH QUANG",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          54: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "CÔ HIỀN",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          25: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 9,
+            name: "TRẦN VĂN TÀI",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          11: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "LÊ THỊ THẮM",
+            position: "TT Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          61: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "VŨ LUÂN",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          63: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "THÀNH",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          6: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "PT",
+            standardHours: null,
+            name: "LƯU THÀNH NHÂN",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          48: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "PT",
+            standardHours: null,
+            name: "THANH PHÚ",
+            position: "Nướng",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          37: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "PT",
+            standardHours: null,
+            name: "DÌ TUYẾT TV",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          1: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "PT",
+            standardHours: null,
+            name: "TRẦN HOÀNG HIỆP",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          36: {
+            branch: "NVK",
+            team: "TEAM TRONG",
+            workType: "PT",
+            standardHours: null,
+            name: "LÊ QUỐC ĐẠT",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          49: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 12,
+            name: "HUỲNH VĂN KHUYA",
+            position: "Quản lý",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          26: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 12,
+            name: "NGUYỄN PHẠM MINH LÝ",
+            position: "Tiếp thực",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          72: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 12,
+            name: "CHÂU NGUYỄN THÙY LINH",
+            position: "Tiếp thực",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          10: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "NGUYỄN THỊ HOÀNG TRINH",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          45: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "BÙI QUỐC LINH",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          47: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "VÕ HOÀNG THỤY TRÚC",
+            position: "Tiếp thực",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          59: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "MINH TRUNG",
+            position: "Giám sát",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          19: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 12,
+            name: "KIM BẢO AN",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          30: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "TRẦN THỊ HÀ MY",
+            position: "Thu ngân",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          40: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "PHAN NGỌC TRÂM ANH",
+            position: "Thu ngân",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          31: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "HUỲNH NGỌC MINH THƯ",
+            position: "Lễ tân",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          81: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "TRẦN THỊ THU",
+            position: "Tiếp thực",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          18: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "HÀ MỘNG TRÚC",
+            position: "Tiếp thực",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          28: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "YẾN LINH",
+            position: "Tiếp thực",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          17: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "MAI CÔNG QUYỀN",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          44: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "TRẦN THỊ DIỄM MY",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          50: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "NGUYỄN THỤY KHÁNH TIÊN",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          9: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "TRƯƠNG THẾ TRỌNG",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          60: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "PHI TRƯỜNG",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          8: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "NGUYỄN VĂN XUÂN ĐỊNH",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          35: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "BÙI VŨ LINH",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          43: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "KIN LY PV",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+          62: {
+            branch: "NVK",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "NGUYỄN ĐOÀN YẾN NHI",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG NVK T8.2026.xlsx",
+          },
+        },
+        LVT: {
+          42: {
+            branch: "LVT",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "LÊ THỊ MINH QUYÊN",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          55: {
+            branch: "LVT",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 9,
+            name: "PHẠM THANH HÀO",
+            position: "Bếp",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          10: {
+            branch: "LVT",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "DÌ BÔNG",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          28: {
+            branch: "LVT",
+            team: "TEAM TRONG",
+            workType: "FT",
+            standardHours: 12,
+            name: "CHỊ LÂN",
+            position: "Lẩu",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          60: {
+            branch: "LVT",
+            team: "TEAM TRONG",
+            workType: "PT",
+            standardHours: null,
+            name: "CÔ TUYẾT",
+            position: "Lẩu",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          40: {
+            branch: "LVT",
+            team: "TEAM TRONG",
+            workType: "PT",
+            standardHours: null,
+            name: "NGUYỄN THỊ ÁI",
+            position: "Tạp vụ",
+            source: "BL KHU TRONG",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          15: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "NGUYỄN THANH THẢO",
+            position: "Quầy",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          32: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "LÊ TẤN PHÁT",
+            position: "Giám sát",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          6: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "PHẠM THANH LƯỢNG",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          24: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "FT",
+            standardHours: 9,
+            name: "THÁI MINH QUANG",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          14: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "NGUYỄN THỊ THU HẰNG",
+            position: "Quầy",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          27: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "AN HÒA",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          8: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "VÕ NGỌC BỬU KIẾM",
+            position: "Bảo vệ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          58: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "CHUNG THÀNH VINH",
+            position: "Bảo vệ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          13: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "NGUYỄN THỊ PHƯỢNG",
+            position: "Tiếp thực",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          35: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "ĐỖ MẠNH HUY",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          30: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "ĐẶNG THANH TÚ",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+          31: {
+            branch: "LVT",
+            team: "TEAM NGOÀI",
+            workType: "PT",
+            standardHours: null,
+            name: "HUỲNH THỊ NGỌC QUYÊN",
+            position: "Phục vụ",
+            source: "BL KHU NGOÀI",
+            sourceFile: "BẢNG LƯƠNG LVT T8.2026.xlsx",
+          },
+        },
+      };
+
+      let payrollBranchMode = "AUTO";
+
+      function normalizeProfileName(v) {
+        return String(v || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase()
+          .replace(/Đ/g, "D")
+          .replace(/[^A-Z0-9 ]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function profileNameScore(a, b) {
+        const x = normalizeProfileName(a),
+          y = normalizeProfileName(b);
+        if (!x || !y) return 0;
+        if (x === y) return 100;
+        if (x.includes(y) || y.includes(x)) return 85;
+        const ax = new Set(x.split(" ").filter(Boolean));
+        const by = y.split(" ").filter(Boolean);
+        let common = 0;
+        for (const t of by) if (ax.has(t)) common++;
+        return by.length ? (common / by.length) * 70 : 0;
+      }
+
+      function getPayrollProfile(id, name = "") {
+        const num = Number(id);
+        const candidates = [];
+        for (const branch of ["NVK", "LVT"]) {
+          const p = PAYROLL_PROFILES[branch]?.[num];
+          if (p) candidates.push(p);
+        }
+        if (!candidates.length) return null;
+
+        if (payrollBranchMode !== "AUTO") {
+          const forced = candidates.find((p) => p.branch === payrollBranchMode);
+          return forced || null; // Quán đã chọn: không lấy hồ sơ trùng ID của quán khác.
+        }
+
+        if (candidates.length === 1) return candidates[0];
+
+        let best = null,
+          bestScore = -1;
+        for (const p of candidates) {
+          const score = profileNameScore(name, p.name);
+          if (score > bestScore) {
+            bestScore = score;
+            best = p;
+          }
+        }
+        return bestScore >= 45 ? best : null;
+      }
+
+      function detectPayrollBranch(punches) {
+        const seen = new Map();
+        for (const p of punches || [])
+          if (!seen.has(p.id)) seen.set(p.id, p.name || "");
+        const scores = { NVK: 0, LVT: 0 };
+        for (const [id, name] of seen) {
+          for (const branch of ["NVK", "LVT"]) {
+            const p = PAYROLL_PROFILES[branch]?.[Number(id)];
+            if (!p) continue;
+            scores[branch] += 1;
+            const ns = profileNameScore(name, p.name);
+            if (ns >= 85) scores[branch] += 3;
+            else if (ns >= 45) scores[branch] += 2;
+          }
+        }
+        return scores.NVK === scores.LVT
+          ? "AUTO"
+          : scores.NVK > scores.LVT
+            ? "NVK"
+            : "LVT";
+      }
+
+      function shiftScheduledHours(shift) {
+        const s = String(shift || "");
+
+        if (s === "08-23") return 12; // 15h hiện diện - 3h nghỉ = 12h công
+        if (s === "08-20") return 12;
+        if (s === "11-23") return 12;
+        if (s === "14-23") return 9;
+        if (s === "17-23") return 6;
+        if (s === "18-23") return 5;
+
+        if (s.startsWith("FLEX:")) {
+          const m = s.match(/^FLEX:(\d{2}):(\d{2})–(\d{2}):(\d{2})$/);
+          if (m) {
+            let a = +m[1] * 60 + +m[2],
+              b = +m[3] * 60 + +m[4];
+            if (b < a) b += 1440;
+            return (b - a) / 60;
+          }
+        }
+        return 0;
+      }
+
+      function autoWorkTypeFromShift(shift) {
+        const h = shiftScheduledHours(shift);
+        if (!h) return "";
+        if (h >= 12) return "OL";
+        if (h >= 8) return "FT";
+        return "PT";
+      }
+
+      function getWorkType(id, dateText, shift) {
+        const p = getPayrollProfile(id);
+        if (p && p.workType) return p.workType;
+        return "CHƯA CÓ HS";
+      }
+      function workTypeBadge(type, manual = false) {
+        const t = String(type || "").toUpperCase();
+        if (!t) return '<span class="type-badge auto">—</span>';
+        const cls =
+          t === "PT" ? "pt" : t === "FT" ? "ft" : t === "OL" ? "ol" : "auto";
+        return `<span class="type-badge ${cls}" title="${manual ? "Đã gán thủ công" : "Tự nhận"}">${esc(t)}</span>`;
+      }
+
+      function parseIdSet(value) {
+        return new Set(
+          String(value || "")
+            .split(/[\s,;]+/)
+            .map((x) => parseInt(x, 10))
+            .filter(Number.isFinite),
+        );
+      }
+      function parsePenaltyExemptIds() {
+        return parseIdSet($("#idsPenaltyExempt").value);
+      }
+      function setStatus(text, type = "") {
+        const el = $("#status");
+        el.className = "status " + type;
+        el.textContent = text;
+      }
+      function htmlDecode(s) {
+        const t = document.createElement("textarea");
+        t.innerHTML = s;
+        return t.value;
+      }
+      function extractPunches(text) {
+        // File máy chấm công hiện tại là HTML giả .xls. Detail2 có thể thiếu <tr> mở, nên đọc TD rồi nhóm 11 cột.
+        const section =
+          (text.match(
+            /<table[^>]*class=["']?Detail2["']?[^>]*>([\s\S]*?)<\/table>/i,
+          ) || [])[1] || text;
+        const td = [...section.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(
+          (m) => htmlDecode(m[1].replace(/<[^>]+>/g, "").trim()),
+        );
+        const out = [];
+        for (let i = 0; i + 10 < td.length; i += 11) {
+          const id = parseInt(String(td[i]).replace(/[^0-9-]/g, ""), 10),
+            dt = parseDateTime(td[i + 3]);
+          if (Number.isFinite(id) && dt) {
+            out.push({
+              id,
+              name: td[i + 1].trim(),
+              dept: td[i + 2].trim(),
+              time: dt,
+            });
+          }
+        }
+        return out;
+      }
+
+      async function unzipXlsxEntries(arrayBuffer) {
+        const u8 = new Uint8Array(arrayBuffer);
+        const dv = new DataView(arrayBuffer);
+        // Tìm End of Central Directory
+        let eocd = -1;
+        for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+          if (dv.getUint32(i, true) === 0x06054b50) {
+            eocd = i;
+            break;
+          }
+        }
+        if (eocd < 0)
+          throw new Error(
+            "File .xlsx không hợp lệ (không tìm thấy ZIP directory)",
+          );
+        const total = dv.getUint16(eocd + 10, true);
+        const cdOffset = dv.getUint32(eocd + 16, true);
+        let pos = cdOffset;
+        const entries = {};
+
+        async function inflateRaw(bytes) {
+          if (typeof DecompressionStream === "undefined")
+            throw new Error(
+              "Trình duyệt này chưa hỗ trợ giải nén .xlsx. Trên iPhone hãy dùng file .xls từ máy chấm công hoặc mở bằng Safari/iOS mới.",
+            );
+          try {
+            const ds = new DecompressionStream("deflate-raw");
+            const stream = new Blob([bytes]).stream().pipeThrough(ds);
+            return new Uint8Array(await new Response(stream).arrayBuffer());
+          } catch (e) {
+            throw new Error(
+              "Không giải nén được .xlsx trên trình duyệt này. File .xls máy chấm công vẫn dùng được trên iPhone.",
+            );
+          }
+        }
+
+        for (let n = 0; n < total; n++) {
+          if (dv.getUint32(pos, true) !== 0x02014b50) break;
+          const method = dv.getUint16(pos + 10, true);
+          const compSize = dv.getUint32(pos + 20, true);
+          const uncompSize = dv.getUint32(pos + 24, true);
+          const nameLen = dv.getUint16(pos + 28, true);
+          const extraLen = dv.getUint16(pos + 30, true);
+          const commentLen = dv.getUint16(pos + 32, true);
+          const localOffset = dv.getUint32(pos + 42, true);
+          const name = new TextDecoder().decode(
+            u8.slice(pos + 46, pos + 46 + nameLen),
+          );
+
+          const lNameLen = dv.getUint16(localOffset + 26, true);
+          const lExtraLen = dv.getUint16(localOffset + 28, true);
+          const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+          const compressed = u8.slice(dataStart, dataStart + compSize);
+          let data;
+          if (method === 0) data = compressed;
+          else if (method === 8) data = await inflateRaw(compressed);
+          else
+            throw new Error("File .xlsx dùng kiểu nén chưa hỗ trợ: " + method);
+          entries[name] = new TextDecoder("utf-8").decode(data);
+          pos += 46 + nameLen + extraLen + commentLen;
+        }
+        return entries;
+      }
+
+      function xlsxColIndex(ref) {
+        const m = String(ref || "").match(/^([A-Z]+)/i);
+        if (!m) return -1;
+        let n = 0;
+        for (const ch of m[1].toUpperCase())
+          n = n * 26 + (ch.charCodeAt(0) - 64);
+        return n - 1;
+      }
+      function excelDateSerialToDate(serial) {
+        const days = Math.floor(Number(serial));
+        return new Date(Date.UTC(1899, 11, 30 + days));
+      }
+      function dateWithExcelTime(dateSerial, timeFrac, dayOffset = 0) {
+        const base = excelDateSerialToDate(dateSerial);
+        const secs = Math.round((Number(timeFrac) % 1) * 86400);
+        return new Date(
+          base.getUTCFullYear(),
+          base.getUTCMonth(),
+          base.getUTCDate() + dayOffset,
+          0,
+          0,
+          secs,
+        );
+      }
+      function sharedStringsFromXml(xmlText) {
+        if (!xmlText) return [];
+        const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+        return [...doc.getElementsByTagName("si")].map((si) =>
+          [...si.getElementsByTagName("t")]
+            .map((t) => t.textContent || "")
+            .join(""),
+        );
+      }
+      function cellValueFromNode(c, shared) {
+        const t = c.getAttribute("t") || "";
+        if (t === "inlineStr") {
+          return [...c.getElementsByTagName("t")]
+            .map((x) => x.textContent || "")
+            .join("");
+        }
+        const v = c.getElementsByTagName("v")[0]?.textContent ?? "";
+        if (t === "s") return shared[+v] ?? "";
+        if (t === "str") return v;
+        return v === "" ? "" : Number(v);
+      }
+      async function extractPunchesFromDetailedXlsx(file) {
+        const entries = await unzipXlsxEntries(
+          await readFileAsArrayBufferCompat(file),
+        );
+        const sheetXml = entries["xl/worksheets/sheet1.xml"];
+        if (!sheetXml)
+          throw new Error("Không tìm thấy Sheet1 trong file .xlsx");
+        const shared = sharedStringsFromXml(
+          entries["xl/sharedStrings.xml"] || "",
+        );
+        const doc = new DOMParser().parseFromString(
+          sheetXml,
+          "application/xml",
+        );
+        const rows = [...doc.getElementsByTagName("row")];
+
+        const matrix = new Map();
+        for (const row of rows) {
+          const rnum = +(row.getAttribute("r") || 0);
+          const vals = {};
+          for (const c of [...row.getElementsByTagName("c")]) {
+            const idx = xlsxColIndex(c.getAttribute("r"));
+            vals[idx] = cellValueFromNode(c, shared);
+          }
+          matrix.set(rnum, vals);
+        }
+
+        const out = [];
+        let current = null;
+        let detailStart = false;
+
+        for (const [rnum, vals] of [...matrix.entries()].sort(
+          (a, b) => a[0] - b[0],
+        )) {
+          const a = vals[0];
+          if (typeof a === "string" && a.includes("Mã nhân viên:")) {
+            const idm = a.match(/Mã nhân viên:\s*0*(\d+)/i);
+            const nm = a.match(/Tên nhân viên:\s*(.*?)\s*(?:Phòng ban:|$)/i);
+            const dm = a.match(/Phòng ban:\s*(.*)$/i);
+            current = {
+              id: idm ? +idm[1] : 0,
+              name: (nm?.[1] || "").trim(),
+              dept: (dm?.[1] || "").trim() || "FILE CHI TIẾT",
+            };
+            detailStart = false;
+            continue;
+          }
+
+          if (!current) continue;
+
+          if (a === "Ngày") {
+            detailStart = true;
+            continue;
+          }
+
+          // Dòng chi tiết: A là serial ngày; C:H là các lượt vào/ra
+          if (detailStart && typeof a === "number" && a > 30000) {
+            const dateSerial = a;
+            const punchVals = [];
+            for (let ci = 2; ci <= 7; ci++) {
+              const v = vals[ci];
+              if (typeof v === "number" && v >= 0 && v < 2)
+                punchVals.push({ col: ci, val: v });
+            }
+            if (!punchVals.length) continue;
+
+            // Cột C là lần vào đầu tiên theo format file này.
+            const cVal = vals[2];
+            const auto12 =
+              typeof cVal === "number" && Math.floor((cVal % 1) * 24) === 8;
+
+            let prevFrac = null,
+              dayOffset = 0;
+            for (const p of punchVals) {
+              const frac = p.val % 1;
+              if (prevFrac !== null && frac < prevFrac - 0.25) dayOffset++;
+              const dt = dateWithExcelTime(dateSerial, frac, dayOffset);
+              out.push({
+                id: current.id,
+                name: current.name,
+                dept: current.dept,
+                time: dt,
+                source: "detail-xlsx",
+                punchSlot: p.col,
+                auto12: auto12,
+              });
+              prevFrac = frac;
+            }
+          }
+        }
+        return out;
+      }
+
+      function scheduledStartForPunch(firstIn) {
+        const h = firstIn.getHours();
+        // Chỉ nhận ca theo nhóm giờ gần đúng; không gán 10:xx thành ca 08:00.
+        if (h === 8 || h === 9) return { h: 8, m: 0, label: "08:00" };
+        if (h === 14 || h === 15) return { h: 14, m: 0, label: "14:00" };
+        if (h === 17) return { h: 17, m: 0, label: "17:00" };
+        if (h === 18 || h === 19) return { h: 18, m: 0, label: "18:00" };
+        return null;
+      }
+
+      function detectOutsideShiftForDay(punches) {
+        if (!punches || !punches.length) return "";
+        const first = punches[0],
+          last = punches[punches.length - 1];
+        const s = first.getHours() * 60 + first.getMinutes();
+        let e = last.getHours() * 60 + last.getMinutes();
+        if (last.getDate() !== first.getDate() || e < s) e += 1440;
+
+        // Nhận ca bằng CẢ giờ vào + giờ ra để không ép người đi nhiều ca vào một ca cố định.
+        if (s >= 360 && s < 600) {
+          // Có người ca 08h quẹt rất sớm từ 06h/07h.
+          // Không lấy giờ vào sớm để biến thành ca 15-16h;
+          // dùng giờ RA để nhận đúng ca chuẩn.
+          if (e >= 1320) return "08-23"; // ca 08:00–23:00
+          if (e >= 1140 && e < 1320) return "08-20"; // ca 08:00–20:00
+          return flexibleShiftCode(s, e);
+        }
+        if (s >= 600 && s < 750) {
+          if (e >= 1260) return "11-23";
+          return flexibleShiftCode(s, e);
+        }
+        if (s >= 750 && s < 960) {
+          if (e >= 1260) return "14-23";
+          return flexibleShiftCode(s, e);
+        }
+        if (s >= 960 && s < 1050) {
+          if (e >= 1260) return "17-23";
+          return flexibleShiftCode(s, e);
+        }
+        if (s >= 1050 && s <= 1200) {
+          if (e >= 1260) return "18-23";
+          return flexibleShiftCode(s, e);
+        }
+        return flexibleShiftCode(s, e);
+      }
+      function flexibleShiftCode(startMin, endMin) {
+        const round30 = (n) => Math.round(n / 30) * 30;
+        const fmt = (n) => {
+          n = ((n % 1440) + 1440) % 1440;
+          const h = Math.floor(n / 60),
+            m = n % 60;
+          return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+        };
+        return "FLEX:" + fmt(round30(startMin)) + "–" + fmt(round30(endMin));
+      }
+      function lateMinutesForAssignedShift(firstIn, assignedShift) {
+        let h = null;
+        if (assignedShift === "08-23" || assignedShift === "08-20") h = 8;
+        else if (assignedShift === "11-23") h = 11;
+        else if (assignedShift === "14-23") h = 14;
+        else if (assignedShift === "17-23") h = 17;
+        else if (assignedShift === "18-23") h = 18;
+        if (h === null) return { minutes: 0, label: "-" };
+        const start = new Date(
+          firstIn.getFullYear(),
+          firstIn.getMonth(),
+          firstIn.getDate(),
+          h,
+          0,
+          0,
+        );
+        return {
+          minutes: Math.max(0, Math.floor((firstIn - start) / 60000)),
+          label: String(h).padStart(2, "0") + ":00",
+        };
+      }
+      function lateMinutesForDay(firstIn) {
+        const s = scheduledStartForPunch(firstIn);
+        if (!s) return { minutes: 0, label: "-" };
+        const start = new Date(
+          firstIn.getFullYear(),
+          firstIn.getMonth(),
+          firstIn.getDate(),
+          s.h,
+          s.m,
+          0,
+        );
+        return {
+          minutes: Math.max(0, Math.floor((firstIn - start) / 60000)),
+          label: s.label,
+        };
+      }
+
+      function compactShiftName(label) {
+        const s = String(label || "");
+        if (s.includes("08:00–23:00")) return "08–23";
+        if (s.includes("08:00–20:00")) return "08–20";
+        if (s.includes("11:00–23:00")) return "11–23";
+        if (s.includes("14:00–23:00")) return "14–23";
+        if (s.includes("17:00–23:00")) return "17–23";
+        if (s.includes("18:00–23:00")) return "18–23";
+        if (s.includes("TEAM TRONG - ca 14:00–23:00")) return "14–23";
+        return s || "-";
+      }
+
+      function latePenalty(p) {
+        p = Math.max(0, Math.floor(p || 0));
+        if (!p) return 0;
+        return p * (p <= 60 ? 2000 : p <= 120 ? 4000 : 8000);
+      }
+
+      function hourDecimal(d) {
+        return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+      }
+      function calc12hSplitShift(punches, records, isLVT) {
+        const empty = {
+          hours: 0,
+          breakOut: null,
+          breakIn: null,
+          mode: "missing",
+          completeHalves: 0,
+        };
+        if (!punches || punches.length < 2) return empty;
+        // LVT: chỉ tính 1 lần lên + 1 lần xuống (giờ đầu - giờ cuối), trừ 3h nghỉ giữa ca.
+        if (isLVT) {
+          const h = (punches[punches.length - 1] - punches[0]) / 3600000;
+          return {
+            hours: Math.max(0, Math.min(12, h - 3)),
+            completeHalves: 2,
+            breakOut: null,
+            breakIn: null,
+            mode: "lvt",
+          };
+        }
+        let pairs = [];
+        if (
+          records?.length &&
+          records.every((r) => Number.isInteger(r.punchSlot))
+        ) {
+          const slots = new Map(records.map((r) => [r.punchSlot, r.time]));
+          for (const [a, b] of [
+            [2, 3],
+            [4, 5],
+          ])
+            if (slots.has(a) && slots.has(b) && slots.get(b) > slots.get(a))
+              pairs.push([slots.get(a), slots.get(b)]);
+        } else if (punches.length >= 4) {
+          pairs = [
+            [punches[0], punches[1]],
+            [punches[punches.length - 2], punches[punches.length - 1]],
+          ];
+        } else {
+          // Khi thiếu lượt, chỉ nhận cặp thuộc cùng nửa ca; không nối qua giờ nghỉ.
+          for (let i = 0; i < punches.length - 1; i++) {
+            const a = punches[i],
+              b = punches[i + 1],
+              ha = hourDecimal(a),
+              hb = hourDecimal(b);
+            if (
+              (ha < 10 && hb >= 10 && hb <= 15) ||
+              (ha >= 13 && ha <= 20 && hb >= 20)
+            )
+              pairs.push([a, b]);
+          }
+          pairs = pairs.slice(0, 1);
+        }
+        if (!pairs.length) return empty;
+        const completeHalves = Math.min(2, pairs.length),
+          hours =
+            completeHalves === 2
+              ? Math.min(
+                  12,
+                  pairs.reduce((sum, [a, b]) => sum + (b - a) / 3600000, 0),
+                )
+              : 6;
+        return {
+          hours,
+          completeHalves,
+          breakOut: completeHalves === 2 ? pairs[0][1] : null,
+          breakIn: completeHalves === 2 ? pairs[1][0] : null,
+          mode: completeHalves === 2 ? "split" : "missing",
+        };
+      }
+
+      function normalizeTeamName(v) {
+        return String(v || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .trim();
+      }
+      function isTeamNgoai(v) {
+        const s = normalizeTeamName(v);
+        return (
+          s.includes("team ngoai") || s === "ngoai" || s.includes("nhom ngoai")
+        );
+      }
+      function isTeamTrong(v) {
+        const s = normalizeTeamName(v);
+        return (
+          s.includes("team trong") || s === "trong" || s.includes("nhom trong")
+        );
+      }
+
+      function is12hWorkday(g) {
+        if (!g || !g.punches || !g.punches.length) return false;
+        const first = g.punches[0];
+
+        // Ca 12h xét theo từng ngày:
+        // - lượt vào đầu nằm trong 08:00–08:59; hoặc
+        // - có >=4 lượt và nhận diện được cặp nghỉ 11–14 / 14–17.
+        if (first.getHours() === 8) return true;
+
+        if (g.punches.length >= 4) {
+          const info = calc12hSplitShift(g.punches);
+          if (info && info.mode === "split") return true;
+        }
+        return !!g.auto12;
+      }
+
+      function filterAttendanceMonth(groups, selected) {
+        const counts = new Map();
+        for (const g of groups.values()) {
+          const key =
+            g.day.getFullYear() +
+            "-" +
+            String(g.day.getMonth() + 1).padStart(2, "0");
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        const months = [...counts.keys()].sort();
+        const chosen = counts.has(selected)
+          ? selected
+          : [...counts].sort(
+              (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+            )[0]?.[0];
+        let excluded = 0;
+        for (const [key, g] of groups) {
+          const period =
+            g.day.getFullYear() +
+            "-" +
+            String(g.day.getMonth() + 1).padStart(2, "0");
+          if (period !== chosen) {
+            groups.delete(key);
+            excluded++;
+          }
+        }
+        return { chosen, months, excluded };
+      }
+      function dailyLateCharge(minutes, grace) {
+        return Math.max(0, minutes - grace);
+      }
+      function roundLongShift(hours, eligible, enabled, threshold) {
+        return eligible && enabled && hours >= threshold && hours < 12
+          ? 12
+          : hours;
+      }
+      function attendanceRuleSettings() {
+        const grace = Number($("#dailyLateGrace").value),
+          threshold = Number($("#longShiftThreshold").value);
+        if (
+          !Number.isFinite(grace) ||
+          grace < 0 ||
+          grace > 60 ||
+          !Number.isFinite(threshold) ||
+          threshold <= 0 ||
+          threshold > 12
+        )
+          throw Error(
+            "Phút miễn phải từ 0–60; ngưỡng làm tròn phải lớn hơn 0 và không quá 12 giờ.",
+          );
+        return { grace, threshold, enabled: $("#longShiftRound").checked };
+      }
+      function calculate() {
+        if (!rawPunches.length) return;
+        const ruleSettings = attendanceRuleSettings();
+        payrollBranchMode = $("#payrollBranch")?.value || "AUTO";
+        const penaltyExemptIds = parsePenaltyExemptIds(),
+          cutoff = Math.max(0, Math.min(8, +$("#cutoff").value || 4)),
+          dupMs = Math.max(0, +$("#dupMin").value || 2) * 60000;
+        const sorted = [...rawPunches].sort(
+            (a, b) => a.id - b.id || a.time - b.time,
+          ),
+          clean = [];
+        const prev = {};
+        for (const p of sorted) {
+          const key = p.id;
+          if (!prev[key] || p.time - prev[key] > dupMs) {
+            clean.push(p);
+            prev[key] = p.time;
+          }
+        }
+        const groups = new Map();
+        for (const p of clean) {
+          let day = new Date(
+            p.time.getFullYear(),
+            p.time.getMonth(),
+            p.time.getDate(),
+          );
+          if (p.time.getHours() < cutoff) day.setDate(day.getDate() - 1);
+          const key = `${p.id}|${p.name}|${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+          if (!groups.has(key))
+            groups.set(key, {
+              id: p.id,
+              name: p.name,
+              dept: p.dept,
+              day,
+              punches: [],
+              records: [],
+              source: p.source || "raw-xls",
+              auto12: false,
+            });
+          const gg = groups.get(key);
+          gg.punches.push(p.time);
+          gg.records.push(p);
+          if (p.auto12) gg.auto12 = true;
+        }
+        const monthControl = $("#attendanceMonth");
+        const monthFilter = filterAttendanceMonth(groups, monthControl.value);
+        monthControl.innerHTML = monthFilter.months
+          .map(
+            (m) =>
+              '<option value="' +
+              m +
+              '">' +
+              m.slice(5) +
+              "/" +
+              m.slice(0, 4) +
+              "</option>",
+          )
+          .join("");
+        monthControl.value = monthFilter.chosen;
+        monthControl.disabled = false;
+        const monthNote =
+          "Chỉ tính tháng " +
+          monthFilter.chosen.slice(5) +
+          "/" +
+          monthFilter.chosen.slice(0, 4) +
+          (monthFilter.excluded
+            ? " · Đã bỏ qua " +
+              monthFilter.excluded +
+              " dòng ngày công ngoài tháng."
+            : ".");
+        $("#monthFilterNote").textContent = monthNote;
+        const detail = [];
+        for (const g of groups.values()) {
+          g.punches.sort((a, b) => a - b);
+          const detectedShift = detectOutsideShiftForDay(g.punches);
+          const dayProfile = getPayrollProfile(g.id, g.name);
+          const is12 =
+            detectedShift === "08-23" ||
+            Number(dayProfile?.standardHours) === 12 ||
+            dayProfile?.workType === "OL" ||
+            g.auto12;
+          let actual = 0;
+          const pairs = [];
+          // TẤT CẢ NHÂN VIÊN: nếu có từ 2 lượt quẹt trở lên,
+          // chỉ lấy giờ CUỐI trừ giờ ĐẦU. Bỏ qua toàn bộ lượt quẹt ở giữa.
+          // Ngày ca 12h phải có ít nhất 4 lượt quẹt.
+          // Ca 12h được nhận theo từng ngày, không theo ID.
+          if (g.punches.length >= 2) {
+            const first = g.punches[0];
+            const last = g.punches[g.punches.length - 1];
+            const h = (last - first) / 3600000;
+            if (h >= 0 && h <= 24) {
+              actual = h;
+              pairs.push([first, last, h]);
+            }
+          }
+
+          // PHÂN TEAM THEO CỘT C / Bộ phận
+          const payrollProfile = getPayrollProfile(g.id, g.name);
+          const teamNgoai = payrollProfile
+            ? payrollProfile.team === "TEAM NGOÀI"
+            : isTeamNgoai(g.dept);
+          const teamTrong = payrollProfile
+            ? payrollProfile.team === "TEAM TRONG"
+            : isTeamTrong(g.dept);
+          const standardHours =
+            payrollProfile &&
+            Number.isFinite(Number(payrollProfile.standardHours))
+              ? Number(payrollProfile.standardHours)
+              : null;
+          // Ca vẫn được nhận theo từng ngày, không gán ca cố định theo ID.
+          const effectiveShift = detectedShift;
+          // Chỉ TEAM NGOÀI mới được tính OT.
+          const otEligible = teamNgoai;
+
+          let regularHours = 0,
+            otHours = 0,
+            counted = 0,
+            otStartLabel = "-";
+          let caLabel = "";
+
+          // QUY TẮC CA 12H XÉT THEO TỪNG NGÀY, KHÔNG GÁN THEO ID.
+          // Nếu ngày đó được nhận là ca 12h thì:
+          // - lấy giờ cuối - giờ đầu
+          // - trừ 3 giờ nghỉ giữa ca
+          // - không tính OT
+          // - dưới 4 lượt quẹt thì cảnh báo
+          let split12Info = null;
+          if (is12) {
+            // Ca 12h là ca gãy:
+            // 1) 08:00 -> 11:00, nghỉ 11:00-14:00, rồi lên ca lại
+            // 2) 08:00 -> 14:00, nghỉ 14:00-17:00, rồi lên ca lại
+            // Nếu có >=4 lượt quẹt, dùng chính lượt xuống/lên ca để loại thời gian nghỉ.
+            // Lượt quẹt dư (5, 6...) vẫn chấp nhận và chọn cặp nghỉ phù hợp nhất.
+            split12Info = calc12hSplitShift(
+              g.punches,
+              g.records,
+              payrollProfile?.branch === "LVT",
+            );
+            // Ca 08:00–23:00 là 12h công chuẩn. Đến sớm/về trễ không làm công vượt 12h.
+            counted = Math.min(split12Info.hours, 12);
+            regularHours = counted;
+            otHours = 0;
+            otStartLabel = "-";
+            caLabel =
+              (teamNgoai
+                ? "TEAM NGOÀI"
+                : teamTrong
+                  ? "TEAM TRONG"
+                  : "KHÁC/CHƯA XÁC ĐỊNH") +
+              " - ca 12h, đủ " +
+              split12Info.completeHalves +
+              "/2 nửa ca";
+          } else if (otEligible) {
+            // TEAM NGOÀI:
+            // - Ca chuẩn từ 12h trở lên: không OT
+            // - Ca dưới 12h: giữ quy tắc OT cũ
+            const scheduledHours = shiftScheduledHours(effectiveShift);
+            const noOTByLongShift = scheduledHours >= 12;
+
+            otHours = 0;
+            otStartLabel = "-";
+
+            if (
+              !noOTByLongShift &&
+              effectiveShift === "14-23" &&
+              pairs.length
+            ) {
+              const lastOut = pairs[0][1];
+              const otStart = new Date(
+                g.day.getFullYear(),
+                g.day.getMonth(),
+                g.day.getDate(),
+                23,
+                30,
+                0,
+              );
+              otStartLabel = "23:30";
+              if (lastOut > otStart) otHours = (lastOut - otStart) / 3600000;
+            } else if (
+              !noOTByLongShift &&
+              (effectiveShift === "17-23" || effectiveShift === "18-23") &&
+              pairs.length
+            ) {
+              const lastOut = pairs[0][1];
+              const otStart = new Date(
+                g.day.getFullYear(),
+                g.day.getMonth(),
+                g.day.getDate(),
+                23,
+                0,
+                0,
+              );
+              otStartLabel = "23:00";
+              if (lastOut > otStart) otHours = (lastOut - otStart) / 3600000;
+            }
+
+            if (noOTByLongShift) {
+              // Ca dài không OT: không cộng phần đến sớm/về trễ thành giờ công.
+              counted =
+                scheduledHours > 0 ? Math.min(actual, scheduledHours) : actual;
+              regularHours = counted;
+            } else {
+              counted = actual;
+              regularHours = Math.max(0, actual - otHours);
+            }
+
+            if (effectiveShift === "08-20")
+              caLabel = "TEAM NGOÀI - ca 08:00–20:00, không OT";
+            else if (effectiveShift === "11-23")
+              caLabel = "TEAM NGOÀI - ca 11:00–23:00, không OT";
+            else if (effectiveShift === "14-23")
+              caLabel = "TEAM NGOÀI - ca 14:00–23:00";
+            else if (effectiveShift === "17-23")
+              caLabel = "TEAM NGOÀI - ca 17:00–23:00";
+            else if (effectiveShift === "18-23")
+              caLabel = "TEAM NGOÀI - ca 18:00–23:00";
+            else if (String(effectiveShift || "").startsWith("FLEX:")) {
+              caLabel =
+                "TEAM NGOÀI - ca linh động " +
+                effectiveShift.slice(5) +
+                (noOTByLongShift ? ", không OT" : "");
+            } else {
+              caLabel = "TEAM NGOÀI - không nhận diện được ca";
+            }
+          } else {
+            // Mọi người KHÔNG thuộc TEAM NGOÀI đều không được tính OT.
+            otHours = 0;
+            otStartLabel = "-";
+
+            // Không thuộc TEAM NGOÀI => không OT.
+            // Nếu nhận ra ca chuẩn thì giờ tính công không được vượt số giờ chuẩn của ca.
+            const nonOutsideScheduledHours =
+              shiftScheduledHours(effectiveShift);
+            const nonOutsideCap =
+              standardHours !== null && standardHours > 0
+                ? standardHours
+                : nonOutsideScheduledHours;
+            counted =
+              nonOutsideCap > 0 ? Math.min(actual, nonOutsideCap) : actual;
+            regularHours = counted;
+
+            const nonOutsideLabel = teamTrong
+              ? "TEAM TRONG"
+              : "KHÁC/CHƯA XÁC ĐỊNH";
+            if (effectiveShift === "08-20")
+              caLabel = nonOutsideLabel + " - ca 08:00–20:00, không OT";
+            else if (effectiveShift === "11-23")
+              caLabel = nonOutsideLabel + " - ca 11:00–23:00, không OT";
+            else if (effectiveShift === "14-23")
+              caLabel = nonOutsideLabel + " - ca 14:00–23:00, không OT";
+            else if (effectiveShift === "17-23")
+              caLabel = nonOutsideLabel + " - ca 17:00–23:00, không OT";
+            else if (effectiveShift === "18-23")
+              caLabel = nonOutsideLabel + " - ca 18:00–23:00, không OT";
+            else if (String(effectiveShift || "").startsWith("FLEX:"))
+              caLabel =
+                nonOutsideLabel +
+                " - ca linh động " +
+                effectiveShift.slice(5) +
+                ", không OT";
+            else caLabel = nonOutsideLabel + " - ca linh động, không OT";
+          }
+
+          const beforeRound = counted;
+          const roundEligible =
+            is12 ||
+            shiftScheduledHours(effectiveShift) >= 12 ||
+            standardHours === 12 ||
+            payrollProfile?.workType === "OL";
+          counted = roundLongShift(
+            counted,
+            roundEligible,
+            ruleSettings.enabled && (!is12 || split12Info.completeHalves === 2),
+            ruleSettings.threshold,
+          );
+          if (counted !== beforeRound) {
+            regularHours = counted;
+            otHours = 0;
+            caLabel += " · làm tròn từ " + num(beforeRound) + "h lên 12h";
+          }
+          // CẢNH BÁO:
+          // - ID ca 12h: phải có ít nhất 4 lượt quẹt; dưới 4 lượt thì cảnh báo
+          // - Các ID khác: chỉ cảnh báo khi đúng 1 lượt quẹt
+          const warningParts = [];
+          if (is12 && split12Info.completeHalves < 2) {
+            warningParts.push(
+              `Ca 12h đủ ${split12Info.completeHalves}/2 nửa ca; nửa thiếu vào/ra không tính công`,
+            );
+          } else if (!is12 && g.punches.length === 1) {
+            warningParts.push("Chỉ có 1 lượt quẹt");
+          }
+          if (teamNgoai && !effectiveShift && g.punches.length >= 2) {
+            warningParts.push("Không nhận diện được ca từ giờ vào");
+          }
+          const warning = warningParts.join(" | ");
+
+          const lateEligible = teamNgoai;
+          const lateInfo =
+            lateEligible && pairs.length
+              ? lateMinutesForAssignedShift(pairs[0][0], effectiveShift)
+              : { minutes: 0, label: "-" };
+
+          const dateText = fmtDate(g.day);
+          const workType = getWorkType(g.id, dateText, effectiveShift);
+          const teamLabel = teamNgoai
+            ? "TEAM NGOÀI"
+            : teamTrong
+              ? "TEAM TRONG"
+              : "KHÁC/CHƯA XÁC ĐỊNH";
+          detail.push({
+            "ID Người": g.id,
+            Tên: g.name,
+            "Bộ phận": g.dept,
+            Team: teamLabel,
+            "Chi nhánh hồ sơ": payrollProfile
+              ? payrollProfile.branch
+              : "CHƯA XÁC ĐỊNH",
+            "Hình thức": workType,
+            "Giờ công chuẩn hồ sơ": standardHours ?? "",
+            "Hồ sơ lương": payrollProfile
+              ? payrollProfile.source + " · " + payrollProfile.sourceFile
+              : "CHƯA CÓ TRONG BL T8/2026",
+            Ngày: dateText,
+            "Loại ca": caLabel,
+            "Giờ vào": pairs.length ? fmtTime(pairs[0][0]) : "",
+            "Giờ ra": pairs.length ? fmtTime(pairs[pairs.length - 1][1]) : "",
+            "Các lần quẹt": g.punches.map(fmtTime).join(", "),
+            "Giờ thực tế": num(actual),
+            "Giờ thường": num(regularHours),
+            "Giờ OT": num(otHours),
+            "Giờ tính công (đã gồm OT)": num(counted),
+            "Mốc bắt đầu OT": otStartLabel,
+            "Giờ vào chuẩn": lateInfo.label,
+            "Phút đi trễ": lateInfo.minutes,
+            "Phút miễn trong ngày": Math.min(
+              lateInfo.minutes,
+              ruleSettings.grace,
+            ),
+            "Phút trễ sau miễn": dailyLateCharge(
+              lateInfo.minutes,
+              ruleSettings.grace,
+            ),
+            "Giờ công trước làm tròn": num(beforeRound),
+            "Ngưỡng làm tròn": ruleSettings.enabled
+              ? ruleSettings.threshold
+              : "TẮT",
+            "Xuống ca nghỉ":
+              is12 && split12Info?.breakOut
+                ? fmtTime(split12Info.breakOut)
+                : "",
+            "Lên ca lại":
+              is12 && split12Info?.breakIn ? fmtTime(split12Info.breakIn) : "",
+            "Kiểu tính ca 12h": is12
+              ? split12Info?.mode === "split"
+                ? "Theo lượt xuống/lên ca"
+                : "Thiếu quẹt: chỉ tính nửa ca đủ cặp"
+              : "",
+            "Số lần quẹt": g.punches.length,
+            "Cảnh báo": warning,
+          });
+        }
+        detail.sort(
+          (a, b) =>
+            a["ID Người"] - b["ID Người"] || a["Ngày"].localeCompare(b["Ngày"]),
+        );
+        const map = new Map();
+        for (const r of detail) {
+          const k = `${r["ID Người"]}|${r["Tên"]}`;
+          if (!map.has(k))
+            map.set(k, {
+              "ID Người": r["ID Người"],
+              Tên: r["Tên"],
+              "Bộ phận": r["Bộ phận"],
+              "Chi nhánh hồ sơ": r["Chi nhánh hồ sơ"],
+              Team: r["Team"],
+              "Hình thức": r["Hình thức"],
+              "Giờ công chuẩn hồ sơ": r["Giờ công chuẩn hồ sơ"],
+              "Hồ sơ lương": r["Hồ sơ lương"],
+              "Số ngày": 0,
+              "Tổng giờ thực tế": 0,
+              "Tổng giờ tính công (đã gồm OT)": 0,
+              "Tổng giờ thường": 0,
+              "Tổng giờ OT": 0,
+              _shiftCounts: {},
+            });
+          const x = map.get(k);
+          x["Số ngày"]++;
+          x["Tổng giờ thực tế"] += r["Giờ thực tế"];
+          x["Tổng giờ tính công (đã gồm OT)"] += r["Giờ tính công (đã gồm OT)"];
+          x["Tổng giờ thường"] += r["Giờ thường"];
+          x["Tổng giờ OT"] += r["Giờ OT"];
+          const sn = compactShiftName(r["Loại ca"]);
+          x._shiftCounts[sn] = (x._shiftCounts[sn] || 0) + 1;
+        }
+        const summary = [...map.values()]
+          .map((x) => {
+            for (const k of [
+              "Tổng giờ thực tế",
+              "Tổng giờ tính công (đã gồm OT)",
+              "Tổng giờ thường",
+              "Tổng giờ OT",
+            ])
+              x[k] = num(x[k]);
+
+            const order = [
+              "08–23",
+              "08–20",
+              "11–23",
+              "14–23",
+              "17–23",
+              "18–23",
+              "TEAM TRONG 9h",
+            ];
+            const entries = Object.entries(x._shiftCounts || {}).sort(
+              (a, b) => {
+                const ia = order.indexOf(a[0]),
+                  ib = order.indexOf(b[0]);
+                if (ia >= 0 && ib >= 0) return ia - ib;
+                if (ia >= 0) return -1;
+                if (ib >= 0) return 1;
+                return a[0].localeCompare(b[0]);
+              },
+            );
+
+            x["Các ca đã đi"] = entries
+              .map(([name, count]) => `${name}: ${count} ngày`)
+              .join(" | ");
+            x["Số loại ca"] = entries.length;
+
+            delete x._shiftCounts;
+            return x;
+          })
+          .sort((a, b) => a["ID Người"] - b["ID Người"]);
+        // Phút chịu phạt cộng từ từng ngày sau miễn.
+        for (const x of summary) {
+          const rows = detail.filter((r) => r["ID Người"] === x["ID Người"]);
+          const isOutside = rows.some((r) => r["Team"] === "TEAM NGOÀI");
+          const isExempt = penaltyExemptIds.has(Number(x["ID Người"]));
+          const totalLate = Math.floor(
+            rows.reduce((s, r) => s + Number(r["Phút đi trễ"] || 0), 0),
+          );
+          const excess =
+            isOutside && !isExempt
+              ? rows.reduce(
+                  (sum, r) => sum + Number(r["Phút trễ sau miễn"] || 0),
+                  0,
+                )
+              : 0;
+          x["Tổng phút đi trễ"] = totalLate;
+          x["Phút miễn/ngày"] = isOutside ? ruleSettings.grace : 0;
+          x["Tổng phút đã miễn"] = isOutside
+            ? rows.reduce(
+                (sum, r) => sum + Number(r["Phút miễn trong ngày"] || 0),
+                0,
+              )
+            : 0;
+          x["Miễn phạt"] = isExempt ? "CÓ" : "";
+          x["Phút trễ chịu phạt"] = excess;
+          x["Mức phạt/phút"] =
+            excess === 0
+              ? 0
+              : excess <= 60
+                ? 2000
+                : excess <= 120
+                  ? 4000
+                  : 8000;
+          x["Tiền phạt đi trễ"] =
+            isOutside && !isExempt ? latePenalty(excess) : 0;
+        }
+        const warnings = detail.filter((x) => x["Cảnh báo"]);
+        // Bảng công tháng dạng ma trận: mỗi nhân viên 1 dòng, mỗi ngày 1 cột
+        const monthDates = detail
+          .map((r) => {
+            const m = r["Ngày"].match(/(\d{2})\/(\d{2})\/(\d{4})/);
+            return m ? { d: +m[1], m: +m[2], y: +m[3] } : null;
+          })
+          .filter(Boolean);
+        const month = monthDates.length
+            ? monthDates[0].m
+            : rawPunches[0].time.getMonth() + 1,
+          year = monthDates.length
+            ? monthDates[0].y
+            : rawPunches[0].time.getFullYear();
+        const daysInMonth = new Date(year, month, 0).getDate();
+        const dmap = new Map();
+        for (const r of detail) {
+          const mm = r["Ngày"].match(/(\d{2})\/(\d{2})\/(\d{4})/);
+          if (!mm || +mm[2] !== month || +mm[3] !== year) continue;
+          dmap.set(
+            `${r["ID Người"]}|${+mm[1]}`,
+            r["Giờ tính công (đã gồm OT)"],
+          );
+        }
+        const calendar = summary.map((r, idx) => {
+          const x = {
+            STT: idx + 1,
+            "ID Người": r["ID Người"],
+            Tên: r["Tên"],
+            "Bộ phận": r["Bộ phận"],
+            "Các ca đã đi": r["Các ca đã đi"],
+          };
+          let total = 0;
+          for (let d = 1; d <= daysInMonth; d++) {
+            const v = num(dmap.get(`${r["ID Người"]}|${d}`) || 0);
+            x[String(d)] = v;
+            total += v;
+          }
+          x["Tổng giờ"] = num(total);
+          return x;
+        });
+        // Dữ liệu theo ngày: luôn giữ nguyên thứ tự nhân viên và có cả người nghỉ = 0.00,
+        // để copy cột giờ rồi paste thẳng vào bảng công hiện có mà không lệch dòng.
+        const resultOTMap = new Map();
+        for (const r of detail) {
+          const mm = r["Ngày"].match(/(\d{2})\/(\d{2})\/(\d{4})/);
+          if (!mm || +mm[2] !== month || +mm[3] !== year) continue;
+          resultOTMap.set(`${r["ID Người"]}|${+mm[1]}`, r["Giờ OT"] || 0);
+        }
+        const daily = [];
+        for (let d = 1; d <= daysInMonth; d++) {
+          for (let i = 0; i < summary.length; i++) {
+            const r = summary[i],
+              h = num(dmap.get(`${r["ID Người"]}|${d}`) || 0);
+            const od = resultOTMap.get(`${r["ID Người"]}|${d}`) || 0;
+            const dateText = `${pad(d)}/${pad(month)}/${year}`;
+            const sample = detail.find(
+              (x) => x["ID Người"] === r["ID Người"] && x["Ngày"] === dateText,
+            );
+            daily.push({
+              Ngày: dateText,
+              STT: i + 1,
+              "ID Người": r["ID Người"],
+              Tên: r["Tên"],
+              "Bộ phận": r["Bộ phận"],
+              "Chi nhánh hồ sơ":
+                sample?.["Chi nhánh hồ sơ"] || r["Chi nhánh hồ sơ"] || "",
+              Team: sample?.["Team"] || r["Team"] || "",
+              "Hình thức": sample?.["Hình thức"] || r["Hình thức"] || "",
+              "Giờ công chuẩn hồ sơ": r["Giờ công chuẩn hồ sơ"] ?? "",
+              "Loại ca": sample?.["Loại ca"] || "",
+              "Giờ công": h,
+              "Giờ OT": num(od),
+            });
+          }
+        }
+        result = { calendar, daily, summary, detail, warnings, month, year };
+        fillDailyDates(daysInMonth, month, year);
+        $("#mEmployees").textContent = summary.length;
+        $("#mDays").textContent = detail.length;
+        $("#mHours").textContent = num(
+          detail.reduce((s, x) => s + x["Giờ tính công (đã gồm OT)"], 0),
+        ).toLocaleString("vi-VN");
+        $("#mOT").textContent = num(
+          detail.reduce((s, x) => s + x["Giờ OT"], 0),
+        ).toLocaleString("vi-VN");
+        $("#mWarnings").textContent = warnings.length;
+        $("#recalc").disabled = false;
+        $("#exportBtn").disabled = false;
+        const employees = [
+          ...new Map(summary.map((x) => [Number(x["ID Người"]), x])).values(),
+        ];
+        const missingProfileIds = employees
+          .filter((x) => !getPayrollProfile(x["ID Người"], x["Tên"]))
+          .map((x) => x["ID Người"]);
+        const matchedProfiles = employees.length - missingProfileIds.length;
+        const profileText = ` · Hồ sơ ${matchedProfiles}/${employees.length} người`;
+        const branchGuess = $("#payrollBranch")?.dataset.guess || "AUTO";
+        const branchText =
+          payrollBranchMode === "AUTO" && branchGuess !== "AUTO"
+            ? ` · Gợi ý: ${branchGuess}`
+            : ` · Chế độ: ${payrollBranchMode}`;
+        const missingText = missingProfileIds.length
+          ? ` · Chưa khớp: ${missingProfileIds.join(", ")}`
+          : "";
+        setStatus(
+          `Đã đọc ${rawPunches.length.toLocaleString("vi-VN")} lượt quẹt · ${summary.length} nhân viên${profileText}${branchText}${missingText} · ${monthNote}`,
+          missingProfileIds.length ? "warn" : "ok",
+        );
+        render();
+      }
+      function fillDailyDates(days, month, year) {
+        const names = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+        const sel = $("#dailyDate");
+        const cur = sel.value;
+        sel.innerHTML = "";
+        for (let d = 1; d <= days; d++) {
+          const o = document.createElement("option");
+          o.value = String(d);
+          const dt = new Date(year, month - 1, d);
+          o.textContent = `${pad(d)}/${pad(month)}/${year} - ${names[dt.getDay()]}`;
+          sel.appendChild(o);
+        }
+        if (cur && +cur <= days) sel.value = cur;
+        else sel.value = String(Math.min(new Date().getDate(), days));
+        $("#copyHoursBtn").disabled = false;
+        $("#copyOTBtn").disabled = false;
+        $("#copyDailyTableBtn").disabled = false;
+      }
+
+      function currentDailyRows() {
+        const d = +($("#dailyDate").value || 1);
+        return result.daily.filter((r) => +r["Ngày"].slice(0, 2) === d);
+      }
+      function render() {
+        const area = $("#tableArea"),
+          bar = $("#dailyBar");
+        bar.classList.toggle("show", activeTab === "daily");
+
+        const rows =
+          activeTab === "daily" ? currentDailyRows() : result[activeTab] || [];
+        if (!rows.length) {
+          area.innerHTML = '<div class="empty">Không có dữ liệu</div>';
+          return;
+        }
+
+        let cols;
+        let tableClass = "";
+        if (activeTab === "calendar") {
+          // Chỉ hiện đúng thứ tự cần chấm: ID | Tên | ngày 1..31 | Tổng giờ
+          const days = new Date(result.year, result.month, 0).getDate();
+          cols = [
+            "ID Người",
+            "Tên",
+            ...Array.from({ length: days }, (_, i) => String(i + 1)),
+            "Tổng giờ",
+          ];
+          tableClass = "calendar-view";
+        } else if (activeTab === "daily") {
+          // Tab copy theo ngày: ưu tiên đúng 3 cột để đối chiếu và copy
+          cols = [
+            "ID Người",
+            "Tên",
+            "Chi nhánh hồ sơ",
+            "Team",
+            "Hình thức",
+            "Giờ công chuẩn hồ sơ",
+            "Giờ công",
+            "Giờ OT",
+          ];
+        } else {
+          cols = Object.keys(rows[0]);
+        }
+
+        let h =
+          `<table class="${tableClass}"><thead><tr>` +
+          cols
+            .map(
+              (c) =>
+                `<th>${esc(c === "ID Người" ? "ID" : c === "Tên" ? "Tên nhân viên" : c)}</th>`,
+            )
+            .join("") +
+          "</tr></thead><tbody>";
+        for (const r of rows.slice(0, 3000)) {
+          h +=
+            "<tr>" +
+            cols
+              .map((c) => {
+                let v = r[c] ?? "";
+                if (c === "Cảnh báo" && v)
+                  v = `<span class="pill warn">${esc(v)}</span>`;
+                else if (c === "Hình thức" && v) v = workTypeBadge(v, false);
+                else if (
+                  ((c === "Giờ công" || c === "Giờ OT") &&
+                    activeTab === "daily") ||
+                  (activeTab === "calendar" &&
+                    (/^\d+$/.test(c) || c === "Tổng giờ"))
+                )
+                  v = Number(v || 0).toFixed(2);
+                else v = esc(v);
+                return `<td>${v}</td>`;
+              })
+              .join("") +
+            "</tr>";
+        }
+        h += "</tbody></table>";
+        area.innerHTML = h;
+      }
+      async function copyText(text, ok) {
+        try {
+          await navigator.clipboard.writeText(text);
+          setStatus(ok, "ok");
+        } catch (e) {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          setStatus(ok, "ok");
+        }
+      }
+
+      $("#dailyDate").addEventListener("change", render);
+
+      $("#copyHoursBtn").addEventListener("click", () => {
+        const rows = currentDailyRows();
+        if (!rows.length) return;
+        copyText(
+          rows.map((r) => Number(r["Giờ công"]).toFixed(2)).join("\n"),
+          `Đã copy ${rows.length} ô giờ của ngày ${$("#dailyDate").selectedOptions[0].textContent}`,
+        );
+      });
+      $("#copyOTBtn").addEventListener("click", () => {
+        const rows = currentDailyRows();
+        if (!rows.length) return;
+        copyText(
+          rows.map((r) => Number(r["Giờ OT"]).toFixed(2)).join("\n"),
+          `Đã copy ${rows.length} ô OT của ngày ${$("#dailyDate").selectedOptions[0].textContent}`,
+        );
+      });
+      $("#copyDailyTableBtn").addEventListener("click", () => {
+        const rows = currentDailyRows();
+        if (!rows.length) return;
+        copyText(
+          rows
+            .map(
+              (r) =>
+                `${r["ID Người"]}\t${r["Tên"]}\t${r["Chi nhánh hồ sơ"] || ""}\t${r["Team"]}\t${r["Hình thức"] || ""}\t${r["Giờ công chuẩn hồ sơ"] ?? ""}\t${Number(r["Giờ công"]).toFixed(2)}\t${Number(r["Giờ OT"]).toFixed(2)}`,
+            )
+            .join("\n"),
+          `Đã copy bảng ngày ${$("#dailyDate").selectedOptions[0].textContent}`,
+        );
+      });
+      function esc(v) {
+        return String(v).replace(
+          /[&<>"']/g,
+          (ch) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[ch],
+        );
+      }
+      async function loadFile(file) {
+        try {
+          let punches = [];
+          if (/\.xlsx$/i.test(file.name)) {
+            setStatus("Đang đọc file .xlsx chi tiết...");
+            punches = await extractPunchesFromDetailedXlsx(file);
+          } else {
+            const text = await readFileAsTextCompat(file);
+            punches = extractPunches(text);
+          }
+          if (!punches.length)
+            throw new Error("Không tìm thấy dữ liệu chấm công trong file");
+          rawPunches = punches;
+          $("#attendanceMonth").value = "";
+          $("#fileName").textContent = file.name;
+          if ($("#payrollBranch") && $("#payrollBranch").value === "AUTO") {
+            $("#payrollBranch").dataset.guess = detectPayrollBranch(punches);
+          }
+          calculate();
+        } catch (e) {
+          console.error(e);
+          setStatus(e.message || "Không đọc được file", "bad");
+        }
+      }
+      const fileInput = $("#fileInput");
+      fileInput.addEventListener("click", () => {
+        fileInput.value = "";
+      });
+      fileInput.addEventListener("change", (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) loadFile(f);
+      });
+      const dz = $("#dropzone");
+      ["dragenter", "dragover"].forEach((ev) =>
+        dz.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dz.classList.add("drag");
+        }),
+      );
+      ["dragleave", "drop"].forEach((ev) =>
+        dz.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dz.classList.remove("drag");
+        }),
+      );
+      dz.addEventListener(
+        "drop",
+        (e) => e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]),
+      );
+      (() => {
+        const ids = ["dailyLateGrace", "longShiftRound", "longShiftThreshold"];
+        try {
+          const saved = JSON.parse(
+            localStorage.getItem("dq-attendance-rules-v1") || "null",
+          );
+          if (saved) {
+            $("#dailyLateGrace").value = saved.grace;
+            $("#longShiftRound").checked = saved.enabled;
+            $("#longShiftThreshold").value = saved.threshold;
+          }
+        } catch {}
+        for (const id of ids)
+          $("#" + id).addEventListener("change", () => {
+            try {
+              const rules = attendanceRuleSettings();
+              localStorage.setItem(
+                "dq-attendance-rules-v1",
+                JSON.stringify(rules),
+              );
+              calculate();
+            } catch (e) {
+              $("#status").textContent = e.message;
+            }
+          });
+      })();
+      $("#attendanceMonth").addEventListener("change", calculate);
+      $("#payrollBranch").addEventListener("change", calculate);
+      $("#recalc").addEventListener("click", calculate);
+      document.querySelectorAll(".tab").forEach((b) =>
+        b.addEventListener("click", () => {
+          document
+            .querySelectorAll(".tab")
+            .forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          activeTab = b.dataset.tab;
+          render();
+        }),
+      );
+
+      async function saveXlsxBlob(blob, filename) {
+        try {
+          if (
+            typeof File !== "undefined" &&
+            navigator.share &&
+            navigator.canShare
+          ) {
+            const file = new File([blob], filename, {
+              type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            });
+            if (navigator.canShare({ files: [file] })) {
+              try {
+                await navigator.share({ files: [file], title: filename });
+                return;
+              } catch (e) {
+                if (e && e.name === "AbortError") return;
+              }
+            }
+          }
+        } catch (e) {
+          console.warn("Share sheet không khả dụng", e);
+        }
+        const url = URL.createObjectURL(blob),
+          a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          try {
+            a.remove();
+          } catch (e) {}
+          URL.revokeObjectURL(url);
+        }, 10000);
+      }
+
+      // ===== XLSX writer thuần JS, ZIP "store" không nén, không cần thư viện/CDN =====
+      const te = new TextEncoder();
+      function crc32(bytes) {
+        let c = 0xffffffff;
+        for (const b of bytes) {
+          c ^= b;
+          for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+        }
+        return (c ^ 0xffffffff) >>> 0;
+      }
+      function u16(n) {
+        return new Uint8Array([n & 255, (n >>> 8) & 255]);
+      }
+      function u32(n) {
+        return new Uint8Array([
+          n & 255,
+          (n >>> 8) & 255,
+          (n >>> 16) & 255,
+          (n >>> 24) & 255,
+        ]);
+      }
+      function cat(...arrs) {
+        let n = arrs.reduce((s, a) => s + a.length, 0),
+          o = new Uint8Array(n),
+          p = 0;
+        for (const a of arrs) {
+          o.set(a, p);
+          p += a.length;
+        }
+        return o;
+      }
+      function zip(files) {
+        let locals = [],
+          centrals = [],
+          off = 0;
+        for (const f of files) {
+          const name = te.encode(f.name),
+            data = typeof f.data === "string" ? te.encode(f.data) : f.data,
+            crc = crc32(data);
+          const local = cat(
+            u32(0x04034b50),
+            u16(20),
+            u16(0),
+            u16(0),
+            u16(0),
+            u16(0),
+            u32(crc),
+            u32(data.length),
+            u32(data.length),
+            u16(name.length),
+            u16(0),
+            name,
+            data,
+          );
+          locals.push(local);
+          const cen = cat(
+            u32(0x02014b50),
+            u16(20),
+            u16(20),
+            u16(0),
+            u16(0),
+            u16(0),
+            u16(0),
+            u32(crc),
+            u32(data.length),
+            u32(data.length),
+            u16(name.length),
+            u16(0),
+            u16(0),
+            u16(0),
+            u16(0),
+            u32(0),
+            u32(off),
+            name,
+          );
+          centrals.push(cen);
+          off += local.length;
+        }
+        const cd = cat(...centrals),
+          body = cat(...locals, cd),
+          end = cat(
+            u32(0x06054b50),
+            u16(0),
+            u16(0),
+            u16(files.length),
+            u16(files.length),
+            u32(cd.length),
+            u32(off),
+            u16(0),
+          );
+        return new Blob([body, end], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+      }
+      function xml(v) {
+        return String(v).replace(
+          /[&<>"']/g,
+          (ch) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&apos;",
+            })[ch],
+        );
+      }
+      function colName(n) {
+        let s = "";
+        while (n) {
+          n--;
+          s = String.fromCharCode(65 + (n % 26)) + s;
+          n = Math.floor(n / 26);
+        }
+        return s;
+      }
+      function cellXml(ref, v, style = 0) {
+        if (typeof v === "number" && Number.isFinite(v))
+          return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
+        return `<c r="${ref}" t="inlineStr" s="${style}"><is><t>${xml(v ?? "")}</t></is></c>`;
+      }
+      function sheetXml(rows) {
+        if (!rows.length)
+          return '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>';
+        const headers = Object.keys(rows[0]),
+          all = [headers, ...rows.map((r) => headers.map((h) => r[h] ?? ""))];
+        let x =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>';
+        all.forEach((row, ri) => {
+          x += `<row r="${ri + 1}">`;
+          row.forEach((v, ci) => {
+            let st = ri === 0 ? 1 : 0;
+            if (ri > 0 && headers[ci] === "Tiền phạt đi trễ") st = 11;
+            x += cellXml(colName(ci + 1) + (ri + 1), v, st);
+          });
+          x += "</row>";
+        });
+        x +=
+          '</sheetData><autoFilter ref="A1:' +
+          colName(headers.length) +
+          all.length +
+          '"/></worksheet>';
+        return x;
+      }
+      function calendarSheetXml(rows, month, year) {
+        if (!rows.length) return sheetXml([]);
+        const days = new Date(year, month, 0).getDate(),
+          lastCol = colName(6 + days),
+          totalCol = colName(6 + days);
+        const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        let x =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+        x +=
+          '<sheetViews><sheetView workbookViewId="0"><pane xSplit="5" ySplit="4" topLeftCell="F5" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>';
+        x +=
+          '<cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="9" customWidth="1"/><col min="3" max="3" width="25" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="20" customWidth="1"/><col min="6" max="37" width="7" customWidth="1"/><col min="38" max="38" width="11" customWidth="1"/></cols>';
+        x += "<sheetData>";
+        x += `<row r="1" ht="24" customHeight="1">${cellXml("A1", `BẢNG GIỜ CÔNG THÁNG ${String(month).padStart(2, "0")}/${year}`, 2)}</row>`;
+        x += `<row r="2">${cellXml("A2", "Giờ công theo từng nhân viên và từng ngày", 10)}</row>`;
+        x +=
+          '<row r="3">' +
+          cellXml("A3", "STT", 3) +
+          cellXml("B3", "ID", 3) +
+          cellXml("C3", "Tên nhân viên", 3) +
+          cellXml("D3", "Bộ phận", 3) +
+          cellXml("E3", "Loại ca", 3);
+        for (let d = 1; d <= days; d++) {
+          const dt = new Date(year, month - 1, d),
+            st = dt.getDay() === 0 || dt.getDay() === 6 ? 9 : 4;
+          x += cellXml(colName(5 + d) + `3`, wd[dt.getDay()], st);
+        }
+        x += cellXml(colName(6 + days) + "3", "TOTAL", 3) + "</row>";
+        x +=
+          '<row r="4">' +
+          cellXml("A4", "", 3) +
+          cellXml("B4", "", 3) +
+          cellXml("C4", "", 3) +
+          cellXml("D4", "", 3) +
+          cellXml("E4", "", 3);
+        for (let d = 1; d <= days; d++) {
+          const dt = new Date(year, month - 1, d),
+            st = dt.getDay() === 0 || dt.getDay() === 6 ? 9 : 4;
+          x += cellXml(colName(5 + d) + "4", d, st);
+        }
+        x += cellXml(colName(6 + days) + "4", "Giờ", 3) + "</row>";
+        rows.forEach((r, idx) => {
+          const rr = 5 + idx;
+          x += `<row r="${rr}">`;
+          x +=
+            cellXml("A" + rr, r["STT"], 7) +
+            cellXml("B" + rr, r["ID Người"], 7) +
+            cellXml("C" + rr, r["Tên"], 7) +
+            cellXml("D" + rr, r["Bộ phận"], 7) +
+            cellXml("E" + rr, r["Loại ca"], 7);
+          for (let d = 1; d <= days; d++) {
+            const v = Number(r[String(d)] || 0);
+            x += cellXml(colName(5 + d) + rr, v, v === 0 ? 5 : 6);
+          }
+          x +=
+            cellXml(colName(6 + days) + rr, Number(r["Tổng giờ"] || 0), 8) +
+            "</row>";
+        });
+        const tr = 5 + rows.length;
+        x +=
+          `<row r="${tr}">` +
+          cellXml("A" + tr, "TOTAL", 8) +
+          cellXml("B" + tr, "", 8) +
+          cellXml("C" + tr, "", 8) +
+          cellXml("D" + tr, "", 8) +
+          cellXml("E" + tr, "", 8);
+        for (let d = 1; d <= days; d++) {
+          const sum = num(
+            rows.reduce((a, r) => a + Number(r[String(d)] || 0), 0),
+          );
+          x += cellXml(colName(5 + d) + tr, sum, 8);
+        }
+        x +=
+          cellXml(
+            colName(6 + days) + tr,
+            num(rows.reduce((a, r) => a + Number(r["Tổng giờ"] || 0), 0)),
+            8,
+          ) + "</row>";
+        x +=
+          '</sheetData><autoFilter ref="A4:' +
+          colName(6 + days) +
+          (tr - 1) +
+          '"/><mergeCells count="2"><mergeCell ref="A1:' +
+          colName(6 + days) +
+          '1"/><mergeCell ref="A2:' +
+          colName(6 + days) +
+          '2"/></mergeCells></worksheet>';
+        return x;
+      }
+      async function exportXlsx() {
+        const sheets = [
+          ["Bang cong theo ngay", result.calendar, "calendar"],
+          ["Copy tung ngay", result.daily, "normal"],
+          ["Tong hop", result.summary, "normal"],
+          ["Chi tiet vao ra", result.detail, "normal"],
+          ["Canh bao", result.warnings, "normal"],
+        ];
+        const files = [
+          {
+            name: "[Content_Types].xml",
+            data: `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`,
+          },
+          {
+            name: "_rels/.rels",
+            data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+          },
+          {
+            name: "xl/workbook.xml",
+            data: `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xml(s[0])}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`,
+          },
+          {
+            name: "xl/_rels/workbook.xml.rels",
+            data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+          },
+          {
+            name: "xl/styles.xml",
+            data: `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="#,##0 &quot;₫&quot;"/></numFmts><fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><color rgb="FFFF0000"/><sz val="10"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="10"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5B9BD5"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF8497B0"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFB7B7B7"/></left><right style="thin"><color rgb="FFB7B7B7"/></right><top style="thin"><color rgb="FFB7B7B7"/></top><bottom style="thin"><color rgb="FFB7B7B7"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="164" fontId="1" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs></styleSheet>`,
+          },
+        ];
+        sheets.forEach((s, i) =>
+          files.push({
+            name: `xl/worksheets/sheet${i + 1}.xml`,
+            data:
+              s[2] === "calendar"
+                ? calendarSheetXml(s[1], result.month, result.year)
+                : sheetXml(s[1]),
+          }),
+        );
+        const blob = zip(files),
+          filename = `bang_cong_${String(result.month).padStart(2, "0")}_${result.year}.xlsx`;
+        await saveXlsxBlob(blob, filename);
+      }
+      $("#exportBtn").addEventListener("click", exportXlsx);
+    </script>
+    <script>
+      (() => {
+        const bar = document.createElement("div");
+        bar.style.cssText =
+          "position:sticky;top:0;padding:16px;background:#164e40;color:white;z-index:10000";
+        bar.innerHTML =
+          '<button id="gasSend">Gửi công vào bảng lương</button> <span id="gasStatus" role="status">Chọn đúng NVK/LVT trước khi gửi.</span>';
+        document.body.prepend(bar);
+        let pending = null;
+        document.getElementById("gasSend").onclick = () => {
+          const status = document.getElementById("gasStatus");
+          if (!result.detail.length) {
+            status.textContent = "Chưa có công.";
+            return;
+          }
+          const branch = document.getElementById("payrollBranch").value;
+          if (!["NVK", "LVT"].includes(branch)) {
+            status.textContent = "Chọn rõ quán.";
+            return;
+          }
+          if (
+            !confirm(
+              "Nhập " +
+                result.detail.length +
+                " dòng công " +
+                branch +
+                "? Dữ liệu công cùng tháng/quán sẽ được thay thế.",
+            )
+          )
+            return;
+          pending = String(Date.now());
+          status.textContent = "Đang lưu…";
+          parent.postMessage(
+            {
+              type: "dq-attendance-import",
+              id: pending,
+              payload: {
+                version: 1,
+                source: "dongque-chamcong",
+                branch,
+                period:
+                  result.year + "-" + String(result.month).padStart(2, "0"),
+                detail: result.detail,
+                replace: true,
+              },
+            },
+            "*",
+          );
+        };
+        window.addEventListener("message", (e) => {
+          if (
+            e.source === parent &&
+            e.data?.type === "dq-import-result" &&
+            e.data.id === pending
+          ) {
+            document.getElementById("gasStatus").textContent = e.data.error
+              ? "Chưa lưu: " + e.data.error
+              : "Đã lưu " + e.data.result.count + " dòng công ở bản nháp.";
+            pending = null;
+          }
+        });
+      })();
+    </script>
+    <script>
+      // The outer page reads files before sending them to this embedded parser.
+      window.addEventListener("message", (e) => {
+        if (e.source !== parent || e.data?.type !== "dq-attendance-file")
+          return;
+        try {
+          const file = new File([e.data.bytes], e.data.name);
+          const transfer = new DataTransfer();
+          transfer.items.add(file);
+          const input = document.getElementById("fileInput");
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (err) {
+          parent.postMessage(
+            {
+              type: "dq-attendance-status",
+              text: "Không đọc được file: " + err.message,
+            },
+            "*",
+          );
+        }
+      });
+      const reportHeight = () =>
+        parent.postMessage(
+          {
+            type: "dq-attendance-height",
+            height: document.documentElement.scrollHeight,
+          },
+          "*",
+        );
+      new ResizeObserver(reportHeight).observe(document.body);
+      new MutationObserver(() =>
+        parent.postMessage(
+          {
+            type: "dq-attendance-status",
+            text: document.getElementById("status").textContent,
+          },
+          "*",
+        ),
+      ).observe(document.getElementById("status"), {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      window.addEventListener("error", (e) =>
+        parent.postMessage(
+          {
+            type: "dq-attendance-status",
+            text: "Lỗi xử lý chấm công: " + e.message,
+          },
+          "*",
+        ),
+      );
+      parent.postMessage({ type: "dq-attendance-ready" }, "*");
+      reportHeight();
+    </script>
+  </body>
+</html>
