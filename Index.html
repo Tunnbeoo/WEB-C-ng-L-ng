@@ -2772,6 +2772,315 @@
           grid-template-columns: 1fr;
         }
       }
+    
+      /* ---- Giai đoạn 5: module ---- */
+      .s5-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .s5-stat {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 14px 16px;
+        min-width: 0;
+      }
+      .s5-stat small {
+        display: block;
+        font-size: 12px;
+        color: var(--text-2);
+      }
+      .s5-stat b {
+        display: block;
+        font-size: 21px;
+        margin: 6px 0 2px;
+        color: var(--text);
+        overflow-wrap: anywhere;
+      }
+      .s5-stat span {
+        font-size: 12px;
+        color: var(--text-2);
+      }
+      .s5-stat.main {
+        background: var(--primary-dark);
+        border-color: var(--primary-dark);
+      }
+      .s5-stat.main small,
+      .s5-stat.main span {
+        color: #c5ded3;
+      }
+      .s5-stat.main b {
+        color: #fff;
+      }
+      .s5-stat.warn {
+        border-left: 3px solid var(--warn-fg);
+      }
+      .s5-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-end;
+        margin: 12px 0;
+      }
+      .s5-toolbar label {
+        margin: 0;
+        flex: 1 1 180px;
+        min-width: 0;
+      }
+      .s5-toolbar label input,
+      .s5-toolbar label select {
+        margin-top: 6px;
+      }
+      .s5-toolbar > button {
+        flex: 0 0 auto;
+      }
+      .s5-bar {
+        padding: 6px 20px;
+      }
+      .s5-pager {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 12px;
+        font-size: 13px;
+        color: var(--text-2);
+      }
+      .s5-pager button {
+        padding: 7px 12px;
+        font-size: 13px;
+      }
+      .badge.s5-err {
+        background: var(--err-bg);
+        color: var(--err-fg);
+      }
+      .s5-wrap {
+        max-width: 520px;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 760px) {
+        .s5-table thead {
+          display: none;
+        }
+        .s5-table,
+        .s5-table tbody,
+        .s5-table tr,
+        .s5-table td {
+          display: block;
+          width: 100%;
+        }
+        .s5-table tr {
+          border: 1px solid var(--border);
+          border-radius: var(--radius-sm);
+          padding: 10px 12px;
+          margin-bottom: 10px;
+          background: var(--surface);
+        }
+        .s5-table td {
+          border: 0;
+          padding: 4px 0;
+        }
+        .s5-table td[data-l]::before {
+          content: attr(data-l);
+          display: block;
+          font-size: 11px;
+          color: var(--text-2);
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+        }
+        .s5-table td button {
+          width: 100%;
+          margin: 6px 0 0;
+        }
+        .s5-pager {
+          justify-content: center;
+          flex-wrap: wrap;
+        }
+      }
+      /* ---- Đồng bộ theme cho phân nhóm nhân sự & doanh thu ---- */
+      .staff-team {
+        background: var(--surface-2) !important;
+        border: 1px solid var(--border) !important;
+        color: var(--text) !important;
+      }
+      .staff-team h3,
+      .staff-team b {
+        color: var(--text) !important;
+      }
+      .staff-team small {
+        color: var(--text-2) !important;
+      }
+      .staff-group {
+        background: var(--surface-2) !important;
+        color: var(--text-2) !important;
+        border: 1px solid var(--border);
+      }
+      .staff-group.inside {
+        background: var(--ok-bg) !important;
+        color: var(--ok-fg) !important;
+        border-color: transparent;
+      }
+      .staff-group.outside {
+        background: var(--info-bg) !important;
+        color: var(--info-fg) !important;
+        border-color: transparent;
+      }
+      .dq-kpi {
+        background: var(--surface) !important;
+        border-color: var(--border) !important;
+        color: var(--text) !important;
+      }
+      .dq-kpi.main {
+        background: var(--primary-dark) !important;
+        color: #fff !important;
+      }
+      .account-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-end;
+        margin: 12px 0;
+      }
+      .account-filters label {
+        margin: 0;
+        flex: 1 1 180px;
+        min-width: 0;
+      }
+      .account-filters label input,
+      .account-filters label select {
+        margin-top: 6px;
+      }
+    
+      /* ---- Giai đoạn 6: Cổng thông tin nhân viên (Employee Portal) ---- */
+      .emp-shell {
+        max-width: 1120px;
+        margin: 0 auto 36px;
+      }
+      .emp-hero {
+        background: var(--primary-dark);
+        color: #fff;
+        border-radius: var(--radius);
+        padding: 24px 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+        box-shadow: var(--shadow);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .emp-hero .eyebrow {
+        color: var(--accent);
+      }
+      .emp-hero h1 {
+        color: #fff;
+        margin: 6px 0 4px;
+        font-size: clamp(22px, 2.6vw, 28px);
+      }
+      .emp-hero p {
+        margin: 0;
+        color: #c5ded3;
+        font-size: 13.5px;
+      }
+      .emp-hero-meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .emp-chip {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #fff;
+        padding: 7px 12px;
+        border-radius: var(--radius-sm);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .emp-nav-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+        padding: 12px 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+      }
+      .emp-period-tabs {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .emp-period-btn {
+        background: var(--surface-2);
+        color: var(--text-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 7px 13px;
+        font-size: 13px;
+        font-weight: 700;
+        min-height: 36px;
+      }
+      .emp-period-btn.active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .emp-breakdown-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin: 14px 0;
+      }
+      .emp-box {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 14px 16px;
+      }
+      .emp-box h3 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        color: var(--text);
+      }
+      .emp-kv-list {
+        display: grid;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .emp-kv-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px dashed var(--border);
+      }
+      .emp-kv-row:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+      .emp-kv-row span {
+        color: var(--text-2);
+      }
+      .emp-kv-row b {
+        color: var(--text);
+      }
+      @media (max-width: 760px) {
+        .emp-hero {
+          padding: 18px;
+        }
+        .emp-breakdown-grid {
+          grid-template-columns: 1fr;
+        }
+      }
     </style>
   </head>
   <body>
@@ -3472,29 +3781,415 @@
           "</div>"
         );
       }
-      function requestsPage() {
-        const rows = adminData.requests || [];
-        $("#content").innerHTML =
-          '<div class="row"><label>Lọc trạng thái <select id="requestStatus"><option value="">Tất cả</option><option value="open">Chờ xử lý</option><option value="resolved">Đã xử lý</option><option value="rejected">Giữ nguyên</option></select></label></div><div id="requestRows"></div>';
-        const render = () => {
-          $("#requestRows").innerHTML = requestList(
-            rows.filter(
-              (r) =>
-                !$("#requestStatus").value ||
-                r.status === $("#requestStatus").value,
-            ),
-            true,
+      /* ===== Giai đoạn 5: thành phần dùng chung cho các module ===== */
+      const S5_PAGE = 25;
+      function s5Fold(v) {
+        return String(v || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/đ/gi, "d")
+          .toLowerCase();
+      }
+      function s5Strip(items) {
+        return (
+          '<div class="s5-strip">' +
+          items
+            .map(
+              (x) =>
+                '<div class="s5-stat' +
+                (x.cls ? " " + x.cls : "") +
+                '"><small>' +
+                esc(x.label) +
+                "</small><b>" +
+                x.value +
+                "</b>" +
+                (x.sub ? "<span>" + esc(x.sub) + "</span>" : "") +
+                "</div>",
+            )
+            .join("") +
+          "</div>"
+        );
+      }
+      function s5Pager(total, page, onGo, host) {
+        const pages = Math.max(1, Math.ceil(total / S5_PAGE));
+        host.innerHTML =
+          total <= S5_PAGE
+            ? '<small class="muted">' + total + " dòng</small>"
+            : '<button type="button" class="secondary" data-pg="prev" ' +
+              (page <= 1 ? "disabled" : "") +
+              '>‹ Trước</button><span>Trang <b>' +
+              page +
+              "</b> / " +
+              pages +
+              " · " +
+              total +
+              ' dòng</span><button type="button" class="secondary" data-pg="next" ' +
+              (page >= pages ? "disabled" : "") +
+              ">Sau ›</button>";
+        host.querySelectorAll("[data-pg]").forEach(
+          (b) =>
+            (b.onclick = () =>
+              onGo(b.dataset.pg === "prev" ? page - 1 : page + 1)),
+        );
+      }
+      function s5Csv(filename, rows) {
+        const cell = (v) =>
+          '"' +
+          String(v ?? "")
+            .replace(/^[=+@-]/, "'$&")
+            .replace(/"/g, '""') +
+          '"';
+        const csv = "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n"),
+          url = URL.createObjectURL(
+            new Blob([csv], { type: "text/csv;charset=utf-8" }),
           );
+        const d = modal(
+          "<h2>Xuất CSV</h2><p>" +
+            Math.max(0, rows.length - 1) +
+            ' dòng theo bộ lọc đang chọn.</p><a class="button" href="' +
+            url +
+            '" download="' +
+            esc(filename) +
+            '">Tải file CSV</a> <button data-close class="secondary">Đóng</button>',
+        );
+        d.addEventListener("close", () => URL.revokeObjectURL(url), {
+          once: true,
+        });
+      }
+      function s5Empty(title, sub) {
+        return (
+          '<div class="state"><strong>' +
+          esc(title) +
+          "</strong><p>" +
+          esc(sub || "") +
+          "</p></div>"
+        );
+      }
+
+      /* ---- Thanh toán ---- */
+      let s5PayState = { q: "", period: "", status: "", page: 1 };
+      function paymentsPage() {
+        const all = adminData.batches.flatMap((b) =>
+          b.employees.map((e) => ({ e, branch: b.branch, period: b.period })),
+        );
+        const periods = [...new Set(all.map((x) => x.period))].sort().reverse();
+        if (!s5PayState.period && filters.period) s5PayState.period = filters.period;
+        $("#content").innerHTML =
+          '<div id="payStrip"></div><section class="card"><div class="s5-toolbar"><label>Tìm nhân viên<input id="payQ" type="search" placeholder="Tên hoặc Quán + ID"></label><label>Kỳ lương<select id="payPeriod"><option value="">Tất cả kỳ</option>' +
+          periods.map((p) => "<option>" + esc(p) + "</option>").join("") +
+          '</select></label><label>Trạng thái<select id="payStatus"><option value="">Tất cả</option><option value="unpaid">Còn phải trả</option><option value="paid">Đã trả đủ</option><option value="over">Trả dư – cần đối chiếu</option><option value="na">Chưa tính được lương</option></select></label><button type="button" class="secondary" id="payCsv">Xuất CSV</button></div><p class="muted">Ghi từng lần thực tế đã trả. Còn lại = lương dự kiến trừ các lần trả còn hiệu lực. Lọc chi nhánh theo bộ chọn ở thanh trên cùng.</p><div id="payRows"></div><div class="s5-pager" id="payPager"></div></section>';
+        $("#payQ").value = s5PayState.q;
+        $("#payPeriod").value = s5PayState.period;
+        $("#payStatus").value = s5PayState.status;
+        const statusOf = (e) =>
+          !Number.isFinite(e.estimate)
+            ? "na"
+            : (e.payment?.overpaid || 0) > 0
+              ? "over"
+              : (e.payment?.remaining || 0) > 0
+                ? "unpaid"
+                : "paid";
+        const label = {
+          na: '<span class="badge warning">Chưa tính được</span>',
+          over: '<span class="badge s5-err">Trả dư</span>',
+          unpaid: '<span class="badge warning">Còn phải trả</span>',
+          paid: '<span class="badge">Đã trả đủ</span>',
+        };
+        const filtered = () => {
+          const q = s5Fold(s5PayState.q);
+          return all.filter(
+            (x) =>
+              (!filters.branch || x.branch === filters.branch) &&
+              (!s5PayState.period || x.period === s5PayState.period) &&
+              (!s5PayState.status || statusOf(x.e) === s5PayState.status) &&
+              (!q || s5Fold(x.e.name + " " + x.e.key).includes(q)),
+          );
+        };
+        const render = () => {
+          const rows = filtered(),
+            pages = Math.max(1, Math.ceil(rows.length / S5_PAGE));
+          if (s5PayState.page > pages) s5PayState.page = pages;
+          const sum = (f) => rows.reduce((s, x) => s + (Number(f(x.e)) || 0), 0);
+          $("#payStrip").innerHTML = s5Strip([
+            {
+              label: "Lương dự kiến",
+              value: money(sum((e) => (Number.isFinite(e.estimate) ? e.estimate : 0))),
+              sub: rows.length + " dòng theo bộ lọc",
+              cls: "main",
+            },
+            { label: "Đã ghi nhận trả", value: money(sum((e) => e.payment?.paid)) },
+            {
+              label: "Còn phải trả",
+              value: money(sum((e) => e.payment?.remaining)),
+              sub: rows.filter((x) => statusOf(x.e) === "unpaid").length + " người",
+              cls: "warn",
+            },
+            {
+              label: "Trả dư cần đối chiếu",
+              value: String(rows.filter((x) => statusOf(x.e) === "over").length),
+              sub: "người",
+            },
+          ]);
+          const slice = rows.slice(
+            (s5PayState.page - 1) * S5_PAGE,
+            s5PayState.page * S5_PAGE,
+          );
+          $("#payRows").innerHTML = !rows.length
+            ? s5Empty("Không có dòng phù hợp", "Thử đổi bộ lọc hoặc chọn kỳ khác.")
+            : '<div class="table"><table class="s5-table"><thead><tr><th>Nhân viên</th><th>Kỳ · Quán</th><th>Dự kiến</th><th>Đã trả</th><th>Còn lại</th><th>Trạng thái</th><th></th></tr></thead><tbody>' +
+              slice
+                .map(
+                  (x) =>
+                    '<tr><td data-l="Nhân viên"><b>' +
+                    esc(x.e.name) +
+                    "</b><small>" +
+                    esc(x.e.key) +
+                    '</small></td><td data-l="Kỳ">' +
+                    esc(x.period) +
+                    " · " +
+                    esc(x.branch) +
+                    '</td><td data-l="Dự kiến">' +
+                    money(x.e.estimate) +
+                    '</td><td data-l="Đã trả">' +
+                    money(x.e.payment?.paid ?? 0) +
+                    '</td><td data-l="Còn lại"><b>' +
+                    money(x.e.payment?.remaining) +
+                    '</b></td><td data-l="Trạng thái">' +
+                    label[statusOf(x.e)] +
+                    '</td><td><button type="button" data-pay="' +
+                    all.indexOf(x) +
+                    '">Chi tiết / ghi đã trả</button></td></tr>',
+                )
+                .join("") +
+              "</tbody></table></div>";
+          document
+            .querySelectorAll("[data-pay]")
+            .forEach(
+              (el) => (el.onclick = () => paymentEditor(all[+el.dataset.pay].e)),
+            );
+          s5Pager(
+            rows.length,
+            s5PayState.page,
+            (p) => {
+              s5PayState.page = p;
+              render();
+            },
+            $("#payPager"),
+          );
+        };
+        const sync = () => {
+          s5PayState = {
+            q: $("#payQ").value,
+            period: $("#payPeriod").value,
+            status: $("#payStatus").value,
+            page: 1,
+          };
+          render();
+        };
+        ["#payQ", "#payPeriod", "#payStatus"].forEach(
+          (s) => ($(s).oninput = sync),
+        );
+        $("#payCsv").onclick = () =>
+          s5Csv("Thanh-toan-luong.csv", [
+            ["Kỳ", "Quán", "ID", "Tên", "Dự kiến", "Đã trả", "Còn lại", "Trạng thái"],
+            ...filtered().map((x) => [
+              x.period,
+              x.branch,
+              x.e.key.split("|").slice(1).join("|"),
+              x.e.name,
+              Number.isFinite(x.e.estimate) ? x.e.estimate : "Chưa tính được",
+              x.e.payment?.paid ?? 0,
+              x.e.payment?.remaining ?? "",
+              { na: "Chưa tính được", over: "Trả dư", unpaid: "Còn phải trả", paid: "Đã trả đủ" }[
+                statusOf(x.e)
+              ],
+            ]),
+          ]);
+        render();
+      }
+
+      /* ---- Yêu cầu kiểm tra ---- */
+      let s5ReqState = { q: "", status: "open" };
+      function requestsPage() {
+        const all = (adminData.requests || []).filter(
+          (r) => !filters.branch || String(r.key || "").startsWith(filters.branch + "|"),
+        );
+        const count = (s) => all.filter((r) => r.status === s).length;
+        $("#content").innerHTML =
+          s5Strip([
+            { label: "Chờ xử lý", value: String(count("open")), cls: count("open") ? "warn" : "" },
+            { label: "Đã xử lý", value: String(count("resolved")) },
+            { label: "Giữ nguyên", value: String(count("rejected")) },
+            { label: "Tổng yêu cầu", value: String(all.length), sub: filters.branch || "Hai quán" },
+          ]) +
+          '<section class="card s5-bar"><div class="s5-toolbar"><label>Tìm nhân viên / nội dung<input id="reqQ" type="search"></label><label>Trạng thái<select id="requestStatus"><option value="">Tất cả</option><option value="open">Chờ xử lý</option><option value="resolved">Đã xử lý</option><option value="rejected">Giữ nguyên</option></select></label></div></section><div id="requestRows"></div>';
+        $("#reqQ").value = s5ReqState.q;
+        $("#requestStatus").value = s5ReqState.status;
+        const render = () => {
+          s5ReqState = { q: $("#reqQ").value, status: $("#requestStatus").value };
+          const q = s5Fold(s5ReqState.q);
+          const rows = all.filter(
+            (r) =>
+              (!s5ReqState.status || r.status === s5ReqState.status) &&
+              (!q || s5Fold(r.name + " " + r.key + " " + r.reason + " " + r.period).includes(q)),
+          );
+          $("#requestRows").innerHTML = rows.length
+            ? requestList(rows, true)
+            : s5Empty(
+                s5ReqState.status === "open" ? "Không còn yêu cầu chờ xử lý" : "Không có yêu cầu phù hợp",
+                "Nhân viên gửi yêu cầu từ trang cá nhân khi thấy công/lương chưa đúng.",
+              );
           document
             .querySelectorAll("[data-response]")
             .forEach(
               (el) =>
                 (el.onclick = () =>
-                  respondForm(rows.find((r) => r.id === el.dataset.response))),
+                  respondForm(all.find((r) => r.id === el.dataset.response))),
             );
         };
+        $("#reqQ").oninput = render;
         $("#requestStatus").onchange = render;
         render();
+      }
+
+      /* ---- Lịch sử hoạt động ---- */
+      let s5AuditState = { q: "", action: "", page: 1 };
+      function audit() {
+        const all = adminData.audit || [];
+        const actions = [...new Set(all.map((a) => a.action).filter(Boolean))].sort();
+        $("#content").innerHTML =
+          '<section class="card"><div class="row spread"><div><h2 style="margin:0">Nhật ký quản trị</h2><small class="muted">' +
+          all.length +
+          ' hoạt động gần nhất do máy chủ trả về (tối đa 100)</small></div><button type="button" class="secondary" id="auditCsv">Xuất CSV</button></div><div class="s5-toolbar"><label>Tìm tài khoản / nội dung<input id="auditQ" type="search"></label><label>Thao tác<select id="auditAction"><option value="">Tất cả thao tác</option>' +
+          actions.map((a) => "<option>" + esc(a) + "</option>").join("") +
+          '</select></label></div><div id="auditRows"></div><div class="s5-pager" id="auditPager"></div></section>';
+        $("#auditQ").value = s5AuditState.q;
+        $("#auditAction").value = s5AuditState.action;
+        const filtered = () => {
+          const q = s5Fold(s5AuditState.q);
+          return all.filter(
+            (a) =>
+              (!s5AuditState.action || a.action === s5AuditState.action) &&
+              (!q || s5Fold(a.actor + " " + a.action + " " + a.detail).includes(q)),
+          );
+        };
+        const render = () => {
+          const rows = filtered();
+          const slice = rows.slice((s5AuditState.page - 1) * S5_PAGE, s5AuditState.page * S5_PAGE);
+          $("#auditRows").innerHTML = !rows.length
+            ? s5Empty("Không có hoạt động phù hợp", "")
+            : '<div class="table"><table class="s5-table"><thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Thao tác</th><th>Nội dung</th></tr></thead><tbody>' +
+              slice
+                .map(
+                  (a) =>
+                    '<tr><td data-l="Thời gian">' +
+                    dt(a.at) +
+                    '</td><td data-l="Tài khoản"><b>' +
+                    esc(a.actor) +
+                    '</b></td><td data-l="Thao tác"><span class="badge">' +
+                    esc(a.action) +
+                    '</span></td><td data-l="Nội dung" class="s5-wrap">' +
+                    esc(a.detail) +
+                    "</td></tr>",
+                )
+                .join("") +
+              "</tbody></table></div>";
+          s5Pager(rows.length, s5AuditState.page, (p) => { s5AuditState.page = p; render(); }, $("#auditPager"));
+        };
+        const sync = () => {
+          s5AuditState = { q: $("#auditQ").value, action: $("#auditAction").value, page: 1 };
+          render();
+        };
+        $("#auditQ").oninput = sync;
+        $("#auditAction").onchange = sync;
+        $("#auditCsv").onclick = () =>
+          s5Csv("Nhat-ky-quan-tri.csv", [
+            ["Thời gian", "Tài khoản", "Thao tác", "Nội dung"],
+            ...filtered().map((a) => [dt(a.at), a.actor, a.action, a.detail]),
+          ]);
+        render();
+      }
+
+      /* ---- Bảng lương: thanh tổng hợp theo bộ lọc + xuất CSV ---- */
+      function s5PayrollSummary() {
+        const bar = $("#content > .filterbar");
+        if (!bar || !adminData.batches.length) return;
+        let box = document.getElementById("s5PayrollStrip");
+        if (!box) {
+          box = document.createElement("div");
+          box.id = "s5PayrollStrip";
+          bar.after(box);
+        }
+        const visible = () => {
+          const out = [];
+          document.querySelectorAll("#content > section").forEach((sec, i) => {
+            if (sec.hidden) return;
+            const b = adminData.batches[i];
+            sec.querySelectorAll("tbody tr[data-person-key]").forEach((tr) => {
+              if (tr.hidden) return;
+              const e = b.employees.find((x) => x.key === tr.dataset.personKey);
+              if (e) out.push({ e, b });
+            });
+          });
+          return out;
+        };
+        const paint = () => {
+          const v = visible(),
+            ready = v.filter((x) => Number.isFinite(x.e.estimate)),
+            sum = (f) => v.reduce((s, x) => s + (Number(f(x.e)) || 0), 0);
+          box.innerHTML =
+            s5Strip([
+              {
+                label: "Lương dự kiến (đang lọc)",
+                value: money(ready.reduce((s, x) => s + x.e.estimate, 0)),
+                sub: ready.length + "/" + v.length + " người đủ cấu hình",
+                cls: "main",
+              },
+              {
+                label: "Giờ thường / OT",
+                value:
+                  Math.round(sum((e) => e.regular)).toLocaleString("vi-VN") +
+                  " / " +
+                  Math.round(sum((e) => e.ot)).toLocaleString("vi-VN") +
+                  " giờ",
+              },
+              {
+                label: "Thiếu cấu hình lương",
+                value: String(v.length - ready.length),
+                sub: "người",
+                cls: v.length - ready.length ? "warn" : "",
+              },
+              {
+                label: "Ngày công có cảnh báo",
+                value: String(sum((e) => e.warnings)),
+                cls: sum((e) => e.warnings) ? "warn" : "",
+              },
+            ]) +
+            '<div class="row" style="margin:-6px 0 16px"><button type="button" class="secondary" id="s5PayrollCsv">Xuất CSV bảng lương đang lọc</button></div>';
+          $("#s5PayrollCsv").onclick = () =>
+            s5Csv("Bang-luong-du-kien.csv", [
+              ["Kỳ", "Quán", "ID", "Tên", "Giờ thường", "Giờ OT", "Lương chính", "OT", "Phụ cấp", "Dự kiến thực nhận", "Đã trả", "Còn lại", "Trạng thái kỳ"],
+              ...visible().map(({ e, b }) => [
+                b.period,
+                b.branch,
+                e.key.split("|").slice(1).join("|"),
+                e.name,
+                e.regular,
+                e.ot,
+                e.base ?? "",
+                e.overtime ?? "",
+                e.terms?.allowance ?? "",
+                Number.isFinite(e.estimate) ? e.estimate : "Chưa tính được",
+                e.payment?.paid ?? 0,
+                e.payment?.remaining ?? "",
+                b.locked ? "Đã chốt" : b.published ? "Đã công bố" : "Bản nháp",
+              ]),
+            ]);
+        };
+        bar
+          .querySelectorAll("select,input")
+          .forEach((el) => el.addEventListener("input", () => setTimeout(paint, 0)));
+        paint();
       }
       function respondForm(r) {
         const d = modal(
@@ -3569,55 +4264,186 @@
         };
         $("#refreshNotices").onclick = refresh;
       }
+
+      /* ---- Bổ sung Giai đoạn 5: Tài khoản, Thông báo, Chi tiết lương ---- */
+      function s5AccountsEnhance() {
+        const users = adminData.users || [],
+          groups = employeeGroups();
+        const pending = users.filter((u) => u.pending).length,
+          activeEmp = users.filter((u) => !u.pending && u.active && u.role === "employee").length,
+          locked = users.filter((u) => !u.pending && !u.active).length,
+          untyped = groups.filter((p) => !p.team || !p.employment).length;
+        let strip = document.getElementById("s5AccStrip");
+        if (!strip) {
+          strip = document.createElement("div");
+          strip.id = "s5AccStrip";
+          $("#content").prepend(strip);
+        }
+        strip.innerHTML = s5Strip([
+          {
+            label: "Tổng nhân sự hai quán",
+            value: String(groups.length),
+            sub:
+              groups.filter((p) => p.branch === "NVK").length +
+              " NVK · " +
+              groups.filter((p) => p.branch === "LVT").length +
+              " LVT",
+            cls: "main",
+          },
+          {
+            label: "Tài khoản đang hoạt động",
+            value: String(activeEmp),
+            sub: users.length + " tài khoản trên hệ thống",
+          },
+          {
+            label: "Đăng ký chờ duyệt",
+            value: String(pending),
+            sub: pending ? "Cần xác minh Quán + ID" : "Không có yêu cầu chờ",
+            cls: pending ? "warn" : "",
+          },
+          {
+            label: "Đã khóa / Chưa phân team",
+            value: locked + " / " + untyped,
+            sub: "khóa · chưa phân FT/PT",
+            cls: untyped ? "warn" : "",
+          },
+        ]);
+        const branchSel = document.getElementById("accountBranch"),
+          staffBranch = document.getElementById("staffBranch");
+        if (filters.branch) {
+          if (branchSel && branchSel.value !== filters.branch) {
+            branchSel.value = filters.branch;
+            branchSel.dispatchEvent(new Event("change"));
+          }
+          if (staffBranch && staffBranch.value !== filters.branch) {
+            staffBranch.value = filters.branch;
+            staffBranch.dispatchEvent(new Event("input"));
+          }
+        }
+        const addBtn = document.getElementById("addUser");
+        if (addBtn && !document.getElementById("s5AccCsv")) {
+          const wrap = document.createElement("div");
+          wrap.className = "row";
+          addBtn.before(wrap);
+          wrap.append(addBtn);
+          const csvBtn = document.createElement("button");
+          csvBtn.type = "button";
+          csvBtn.id = "s5AccCsv";
+          csvBtn.className = "secondary";
+          csvBtn.textContent = "Xuất CSV tài khoản";
+          csvBtn.onclick = () =>
+            s5Csv("Danh-sach-tai-khoan.csv", [
+              ["Tài khoản", "Quán + ID", "Họ tên", "Team", "Hình thức", "Trạng thái"],
+              ...users.map((u) => {
+                const g = u.key ? employeeGroup(u.key) : {};
+                return [
+                  u.id,
+                  u.key || "",
+                  u.name,
+                  g.team === "inside" ? "Team trong" : g.team === "outside" ? "Team ngoài" : "",
+                  g.employment || "",
+                  u.pending
+                    ? "Chờ duyệt"
+                    : u.role === "admin"
+                      ? "Quản trị"
+                      : u.active
+                        ? "Đang hoạt động"
+                        : "Đã khóa",
+                ];
+              }),
+            ]);
+          wrap.append(csvBtn);
+        }
+        const dirSec = document.querySelector(".staff-directory");
+        if (dirSec && !document.getElementById("s5StaffCsv")) {
+          const h2 = dirSec.querySelector("h2");
+          if (h2) {
+            const head = document.createElement("div");
+            head.className = "row spread";
+            h2.before(head);
+            head.append(h2);
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.id = "s5StaffCsv";
+            btn.className = "secondary";
+            btn.textContent = "Xuất CSV nhân sự";
+            btn.onclick = () =>
+              s5Csv("Danh-ba-nhan-su-hai-quan.csv", [
+                ["Quán", "ID", "Quán + ID", "Họ tên", "Team", "FT/PT", "Nguồn phân loại"],
+                ...groups.map((p) => [
+                  p.branch,
+                  (p.key || "").split("|")[1] || "",
+                  p.key,
+                  p.name,
+                  p.team === "inside" ? "Team trong" : p.team === "outside" ? "Team ngoài" : "Chưa phân team",
+                  p.employment || "Chưa phân FT/PT",
+                  p.source || "",
+                ]),
+              ]);
+            head.append(btn);
+          }
+        }
+      }
+
+      /* ---- Thông báo trong web (nâng cấp Giai đoạn 5) ---- */
+      let s5NoticeFilter = "all";
       function noticesPage() {
-        $("#content").innerHTML = notificationsMarkup(
-          adminData.notifications || [],
-        );
-        bindNotices(adminData.notifications || [], admin);
-      }
-      function paymentsPage() {
-        const entries = adminData.batches.flatMap((b) => b.employees);
+        const all = adminData.notifications || [],
+          unread = all.filter((n) => !n.read).length;
         $("#content").innerHTML =
-          '<div class="card"><h2>Ghi nhận đã thanh toán</h2><p>Ghi từng lần thực tế đã trả. Còn lại = lương dự kiến trừ các lần trả còn hiệu lực.</p><label>Tìm theo tên, Quán + ID hoặc tháng</label><input id="paymentSearch" type="search"><div id="paymentRows"></div></div>';
-        const render = () => {
-          const q = $("#paymentSearch").value.toLowerCase();
-          $("#paymentRows").innerHTML =
-            '<div class="table"><table><thead><tr><th>Nhân viên / kỳ</th><th>Dự kiến</th><th>Đã trả</th><th>Còn lại</th><th></th></tr></thead><tbody>' +
-            entries
-              .map((e, i) =>
-                !q ||
-                (e.name + " " + e.key + " " + e.period)
-                  .toLowerCase()
-                  .includes(q)
-                  ? "<tr><td>" +
-                    esc(e.name) +
-                    "<small>" +
-                    esc(e.key) +
-                    " · " +
-                    esc(e.period) +
-                    "</small></td><td>" +
-                    money(e.estimate) +
-                    "</td><td>" +
-                    money(e.payment?.paid ?? 0) +
-                    "</td><td>" +
-                    money(e.payment?.remaining) +
-                    '</td><td><button data-pay="' +
-                    i +
-                    '">Chi tiết / ghi đã trả</button></td></tr>'
-                  : "",
+          s5Strip([
+            {
+              label: "Chưa đọc",
+              value: String(unread),
+              sub: unread ? "Cần xem" : "Đã đọc hết",
+              cls: unread ? "warn" : "main",
+            },
+            { label: "Đã đọc", value: String(all.length - unread) },
+            { label: "Tổng thông báo", value: String(all.length), sub: "Tối đa 50 gần nhất" },
+          ]) +
+          '<section class="card"><div class="row spread"><div class="ov-seg" role="tablist"><button type="button" data-nf="all" class="' +
+          (s5NoticeFilter === "all" ? "active" : "") +
+          '">Tất cả (' +
+          all.length +
+          ')</button><button type="button" data-nf="unread" class="' +
+          (s5NoticeFilter === "unread" ? "active" : "") +
+          '">Chưa đọc (' +
+          unread +
+          ')</button></div><div class="row"><button type="button" id="readNotices" class="secondary" ' +
+          (!unread ? "disabled" : "") +
+          '>Đánh dấu đã đọc</button><button type="button" id="refreshNotices" class="secondary">Làm mới</button></div></div><div id="s5NoticeList" class="divider"></div></section>';
+        const rows = s5NoticeFilter === "unread" ? all.filter((n) => !n.read) : all;
+        $("#s5NoticeList").innerHTML = !rows.length
+          ? s5Empty(
+              s5NoticeFilter === "unread" ? "Không còn thông báo chưa đọc" : "Chưa có thông báo",
+              "Thông báo xuất hiện khi nhân viên gửi yêu cầu kiểm tra hoặc hệ thống cập nhật.",
+            )
+          : rows
+              .map(
+                (n) =>
+                  '<div class="ov-alert ' +
+                  (!n.read ? "warn" : "ok") +
+                  '" style="margin-bottom:10px"><div class="ov-alert-body"><b>' +
+                  esc(n.title) +
+                  " " +
+                  (!n.read ? '<span class="badge">Mới</span>' : "") +
+                  "</b><small>" +
+                  esc(n.message) +
+                  "</small><small>" +
+                  dt(n.at) +
+                  "</small></div></div>",
               )
-              .join("") +
-            "</tbody></table></div>";
-          document
-            .querySelectorAll("[data-pay]")
-            .forEach(
-              (el) =>
-                (el.onclick = () => paymentEditor(entries[+el.dataset.pay])),
-            );
-        };
-        $("#paymentSearch").oninput = render;
-        render();
+              .join("");
+        document.querySelectorAll("[data-nf]").forEach(
+          (b) =>
+            (b.onclick = () => {
+              s5NoticeFilter = b.dataset.nf;
+              noticesPage();
+            }),
+        );
+        bindNotices(all, admin);
       }
+
       function paymentEditor(e) {
         const d = modal(
           "<h2>" +
@@ -4217,6 +5043,9 @@
         const frame = $("#attendanceFrame");
         if (!frame || e.source !== frame.contentWindow) return;
         if (e.data?.type === "dq-attendance-ready") {
+          try {
+            frame.contentWindow.postMessage({ type: "dq-theme", theme: currentTheme() }, "*");
+          } catch (err) {}
           $("#attendanceUpload").disabled = false;
           $("#attendanceStatus").textContent =
             "Chọn file .xls hoặc .xlsx để bắt đầu.";
@@ -4362,6 +5191,12 @@
           const label = t === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối";
           b.setAttribute("aria-label", label);
           b.title = label;
+        }
+        const af = document.getElementById("attendanceFrame");
+        if (af && af.contentWindow) {
+          try {
+            af.contentWindow.postMessage({ type: "dq-theme", theme: t }, "*");
+          } catch (e) {}
         }
       }
       function setSync(ok) {
@@ -4751,7 +5586,10 @@
         else {
           payroll();
           payrollFilters();
-          if (adminData.batches.length) setupPayrollGroups();
+          if (adminData.batches.length) {
+            setupPayrollGroups();
+            s5PayrollSummary();
+          }
         }
       }
       async function switchTab(next) {
@@ -5898,6 +6736,7 @@
           `<div class="card"><div class="row spread"><h2>Tài khoản nhân viên</h2><button id="addUser">+ Cấp tài khoản</button></div><p class="muted">Nhân viên có thể tự đăng ký và đặt mật khẩu ở trang đăng nhập. Kiểm tra đúng người, Quán + ID rồi bấm Duyệt đăng ký. Tài khoản chờ chưa được xem công/lương. Bạn vẫn tự đặt mật khẩu khi cấp tài khoản; nhân viên đăng nhập trực tiếp và có thể đổi mật khẩu sau. Chủ hệ thống phân quyền quản trị. Admin được xóa tài khoản nhân viên; xóa đăng nhập không xóa công và lương.</p><div class="table"><table><thead><tr><th>Đăng nhập</th><th>Họ tên</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${adminData.users.map((u) => `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${u.pending ? "Chờ duyệt" : u.role === "admin" ? "Quản trị" : u.active ? (u.changePassword ? "Chờ tạo mật khẩu" : "Nhân viên") : "Đã khóa"}</td><td>${state.user.isOwner && !u.pending && u.id !== state.user.id && u.key ? `<button class="secondary" data-role="${esc(u.id)}" data-nextrole="${u.role === "admin" ? "employee" : "admin"}">${u.role === "admin" ? "Hạ xuống nhân viên" : "Cấp quyền quản trị"}</button>` : ""}${u.pending ? `<button data-approve-user="${esc(u.id)}">Duyệt đăng ký</button>` : ""}${u.key && u.id !== state.user.id && !u.pending ? `<button class="secondary" data-account="${esc(u.id)}" data-action="reset">Đặt lại mật khẩu</button>` : ""}${u.role === "employee" && !u.pending ? `<button class="secondary" data-account="${esc(u.id)}" data-action="${u.active ? "disable" : "enable"}">${u.active ? "Khóa" : "Mở khóa"}</button>` : ""}${u.key && u.id !== state.user.id && (state.user.isOwner || u.role === "employee") ? `<button class="danger" data-delete-user="${esc(u.id)}">Xóa tài khoản</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
         setupAccountTools();
         renderStaffDirectory();
+        s5AccountsEnhance();
         document.querySelectorAll("[data-approve-user]").forEach(
           (el) =>
             (el.onclick = async () => {
@@ -6024,43 +6863,228 @@
           `<h2>Thông tin đăng nhập mới</h2><p>Giao riêng mã này cho đúng nhân viên. Nhân viên mở trang đăng nhập → Tự tạo mật khẩu bằng mã kích hoạt. Mã chỉ dùng một lần; bạn không cần biết mật khẩu nhân viên.</p><pre>Tài khoản: ${esc(id)}\nMã kích hoạt: ${esc(pw)}</pre><button data-close>Đã ghi nhận</button>`,
         );
       }
-      function audit() {
-        $("#content").innerHTML =
-          `<div class="card"><h2>100 hoạt động gần nhất</h2><div class="table"><table><thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Thao tác</th><th>Nội dung</th></tr></thead><tbody>${adminData.audit.map((a) => `<tr><td>${dt(a.at)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td>${esc(a.detail)}</td></tr>`).join("")}</tbody></table></div></div>`;
-      }
       function detail(e, canReport = false) {
         const t = e.terms;
-        return `<h2>${esc(e.name)} · ${esc(e.period)}</h2><div class="stats"><div class="stat money"><small>Lương dự kiến</small><strong>${money(e.estimate)}</strong></div><div class="stat"><small>Giờ thường</small><strong>${e.regular}</strong></div><div class="stat"><small>Giờ OT</small><strong>${e.ot}</strong></div><div class="stat"><small>Công chuẩn tháng</small><strong>${e.days} ngày</strong></div></div>${paymentDetail(e)}${retentionDetail(e.retention)}${t ? `<p>${t.type === "monthly" ? `Lương thường = ${money(t.rate)} ÷ ${e.days} ngày ÷ ${t.hoursPerDay} giờ × ${e.regular} giờ` : `Lương thường = ${money(t.rate)}/giờ × ${e.regular} giờ`}</p><p>Lương thường: <b>${money(e.base)}</b> · OT: <b>${money(e.overtime)}</b><br>Phụ cấp: ${money(t.allowance)} · Tạm ứng đã chi: ${money(t.advance)}</p><div class="table"><table><tbody><tr><td>Lương giam — giữ thêm tháng này</td><td>${money(t.heldSalary ?? 0)}</td></tr><tr><td>Lương giữ Tết — giữ thêm tháng này</td><td>${money(t.tetReserve ?? 0)}</td></tr><tr><td>BHXH — khoản nhân viên đóng tháng này</td><td>${money(t.socialInsurance ?? 0)}</td></tr><tr><td>Bảo hiểm AIA — tháng này</td><td>${money(t.aiaInsurance ?? 0)}</td></tr><tr><td>Khấu trừ khác</td><td>${money(t.adjustment)}</td></tr></tbody></table></div><p>${esc(t.note)}</p>` : ""}<div class="banner">Đây là số dự kiến trên dữ liệu đã nhập, chưa phải xác nhận đã trả lương.${e.warnings ? ` Có ${e.warnings} ngày được ghi cảnh báo để đối chiếu.` : ""}</div><div class="table"><table><thead><tr><th>Ngày</th><th>Ca / vào–ra</th><th>Giờ thường</th><th>OT</th><th>Ghi chú công</th></tr></thead><tbody>${e.rows.map((r) => `<tr><td>${esc(r.date)}${canReport ? `<button class="secondary" data-report-period="${e.period}" data-report-kind="attendance" data-report-target="${esc(r.date)}">Báo sai ngày này</button>` : ""}</td><td>${esc(r.shift)}<small>${esc(r.in)} – ${esc(r.out)}</small></td><td>${r.regular}</td><td>${r.ot}</td><td>${esc(r.warning) || "—"}</td></tr>`).join("")}</tbody></table></div>${canReport ? reportButtons(e) : ""}`;
+        return (
+          "<h2>" +
+          esc(e.name) +
+          " · " +
+          esc(e.period) +
+          (e.branch ? ' <span class="badge">' + esc(e.branch) + "</span>" : "") +
+          '</h2><div class="stats"><div class="stat money"><small>Lương dự kiến thực nhận</small><strong>' +
+          money(e.estimate) +
+          '</strong></div><div class="stat"><small>Giờ thường</small><strong>' +
+          e.regular +
+          ' giờ</strong></div><div class="stat"><small>Giờ OT</small><strong>' +
+          e.ot +
+          ' giờ</strong></div><div class="stat"><small>Công chuẩn tháng</small><strong>' +
+          e.days +
+          " ngày</strong></div></div>" +
+          paymentDetail(e) +
+          retentionDetail(e.retention) +
+          (t
+            ? '<div class="emp-breakdown-grid"><div class="emp-box"><h3>Cơ cấu thu nhập & công thức</h3><div class="emp-kv-list"><div class="emp-kv-row"><span>Hình thức tính</span><b>' +
+              (t.type === "monthly"
+                ? money(t.rate) + " ÷ " + e.days + " ngày ÷ " + t.hoursPerDay + "h"
+                : money(t.rate) + "/giờ") +
+              '</b></div><div class="emp-kv-row"><span>Lương theo giờ thường</span><b>' +
+              money(e.base) +
+              '</b></div><div class="emp-kv-row"><span>Lương tăng ca (OT)</span><b>' +
+              money(e.overtime) +
+              '</b></div><div class="emp-kv-row"><span>Phụ cấp đã xác nhận</span><b>' +
+              money(t.allowance) +
+              '</b></div><div class="emp-kv-row"><span>Tạm ứng đã chi</span><b>' +
+              money(t.advance) +
+              '</b></div></div></div><div class="emp-box"><h3>Khoản giữ & khấu trừ tháng này</h3><div class="emp-kv-list"><div class="emp-kv-row"><span>Lương giam — giữ thêm</span><b>' +
+              money(t.heldSalary ?? 0) +
+              '</b></div><div class="emp-kv-row"><span>Lương giữ Tết — giữ thêm</span><b>' +
+              money(t.tetReserve ?? 0) +
+              '</b></div><div class="emp-kv-row"><span>BHXH nhân viên đóng</span><b>' +
+              money(t.socialInsurance ?? 0) +
+              '</b></div><div class="emp-kv-row"><span>Bảo hiểm AIA</span><b>' +
+              money(t.aiaInsurance ?? 0) +
+              '</b></div><div class="emp-kv-row"><span>Khấu trừ khác</span><b>' +
+              money(t.adjustment) +
+              "</b></div></div></div></div>" +
+              (t.note ? '<p class="muted"><b>Ghi chú cấu hình:</b> ' + esc(t.note) + "</p>" : "")
+            : "") +
+          '<div class="banner">Đây là số dự kiến trên dữ liệu đã nhập, chưa phải xác nhận đã trả lương.' +
+          (e.warnings ? " Có <b>" + e.warnings + " ngày</b> được ghi cảnh báo để đối chiếu." : "") +
+          '</div><div class="table"><table class="s5-table"><thead><tr><th>Ngày</th><th>Ca / vào–ra</th><th>Giờ thường</th><th>OT</th><th>Ghi chú công</th></tr></thead><tbody>' +
+          e.rows
+            .map(
+              (r) =>
+                '<tr><td data-l="Ngày"><b>' +
+                esc(r.date) +
+                "</b>" +
+                (canReport
+                  ? ' <button class="secondary" data-report-period="' +
+                    esc(e.period) +
+                    '" data-report-kind="attendance" data-report-target="' +
+                    esc(r.date) +
+                    '">Báo sai ngày này</button>'
+                  : "") +
+                '</td><td data-l="Ca / vào–ra">' +
+                esc(r.shift) +
+                "<small>" +
+                esc(r.in) +
+                " – " +
+                esc(r.out) +
+                '</small></td><td data-l="Giờ thường">' +
+                r.regular +
+                '</td><td data-l="OT">' +
+                r.ot +
+                '</td><td data-l="Ghi chú công">' +
+                (r.warning
+                  ? '<span class="badge warning">' + esc(r.warning) + "</span>"
+                  : "—") +
+                "</td></tr>",
+            )
+            .join("") +
+          "</tbody></table></div>" +
+          (canReport ? reportButtons(e) : "")
+        );
       }
+      let empActiveTab = "salary",
+        empSelectedPeriod = "";
       async function employee() {
         const data = await api("/api/me");
-        employeeEntries = data.entries;
-        const entries = data.entries;
-        $("#app").innerHTML =
-          '<span class="eyebrow">TRANG CÁ NHÂN · ' +
-          esc(state.user.id) +
-          "</span><h1>Chào " +
-          esc(state.user.name) +
-          "</h1><p>Chỉ hiển thị công và lương quản lý đã công bố cho bạn.</p>" +
-          notificationsMarkup(data.notifications || []) +
-          requestList(data.requests || []) +
-          payrollHistory(entries) +
-          (!entries.length
-            ? '<div class="card">Chưa có bản công/lương được công bố.</div>'
-            : entries
-                .sort((a, b) => b.period.localeCompare(a.period))
-                .map(
-                  (e) =>
-                    '<section class="card"><small>Cập nhật ' +
-                    dt(e.publishedAt) +
-                    "</small>" +
-                    detail(e, true) +
-                    "</section>",
+        employeeEntries = data.entries || [];
+        const entries = [...employeeEntries].sort((a, b) =>
+            b.period.localeCompare(a.period),
+          ),
+          notices = data.notifications || [],
+          reqs = data.requests || [],
+          unread = notices.filter((n) => !n.read).length,
+          openReqs = reqs.filter((r) => r.status === "open").length;
+        if (!empSelectedPeriod || !entries.some((x) => x.period === empSelectedPeriod)) {
+          empSelectedPeriod = entries[0]?.period || "";
+        }
+        const paint = () => {
+          const cur =
+              entries.find((x) => x.period === empSelectedPeriod) || entries[0],
+            branchCode = String(state.user.id || "").split("-")[0] || "";
+          $("#app").innerHTML =
+            '<div class="emp-shell"><section class="emp-hero"><div><span class="eyebrow">CỔNG NHÂN VIÊN · ' +
+            esc(state.user.id) +
+            "</span><h1>Xin chào, " +
+            esc(state.user.name) +
+            "</h1><p>Chỉ hiển thị bảng công và lương đã được Quản lý kiểm tra và công bố cho riêng bạn.</p></div><div class=" +
+            '"emp-hero-meta"><span class="emp-chip">' +
+            (branchCode === "NVK"
+              ? "Chi nhánh Cây Trâm (NVK)"
+              : branchCode === "LVT"
+                ? "Chi nhánh LVT"
+                : "Nhân sự Đồng Quê") +
+            '</span><span class="emp-chip">' +
+            entries.length +
+            " kỳ đã công bố</span></div></section>" +
+            (cur
+              ? s5Strip([
+                  {
+                    label: "Lương dự kiến kỳ " + cur.period,
+                    value: money(cur.estimate),
+                    sub: "Cập nhật " + dt(cur.publishedAt),
+                    cls: "main",
+                  },
+                  {
+                    label: "Giờ thường / OT (" + cur.period + ")",
+                    value: cur.regular + " / " + cur.ot + " giờ",
+                    sub: "Công chuẩn " + cur.days + " ngày",
+                  },
+                  {
+                    label: "Đã nhận / Còn lại (" + cur.period + ")",
+                    value:
+                      money(cur.payment?.paid ?? 0) +
+                      " / " +
+                      money(cur.payment?.remaining ?? cur.estimate),
+                    sub:
+                      (cur.payment?.remaining || 0) > 0
+                        ? "Đang chờ thanh toán đủ"
+                        : "Đã thanh toán đủ",
+                  },
+                  {
+                    label: "Yêu cầu & Thông báo",
+                    value: openReqs + " chờ · " + unread + " mới",
+                    sub: reqs.length + " yêu cầu đã gửi",
+                    cls: openReqs || unread ? "warn" : "",
+                  },
+                ])
+              : "") +
+            '<div class="emp-nav-bar"><div class="ov-seg" role="tablist"><button type="button" data-emp-tab="salary" class="' +
+            (empActiveTab === "salary" ? "active" : "") +
+            '">Phiếu lương & Bảng công</button><button type="button" data-emp-tab="history" class="' +
+            (empActiveTab === "history" ? "active" : "") +
+            '">Lịch sử lương (' +
+            entries.length +
+            ')</button><button type="button" data-emp-tab="requests" class="' +
+            (empActiveTab === "requests" ? "active" : "") +
+            '">Yêu cầu kiểm tra (' +
+            reqs.length +
+            ')</button><button type="button" data-emp-tab="notices" class="' +
+            (empActiveTab === "notices" ? "active" : "") +
+            '">Thông báo (' +
+            unread +
+            " mới)</button></div>" +
+            (empActiveTab === "salary" && entries.length > 1
+              ? '<div class="emp-period-tabs">' +
+                entries
+                  .map(
+                    (e) =>
+                      '<button type="button" class="emp-period-btn ' +
+                      (e.period === cur.period ? "active" : "") +
+                      '" data-emp-period="' +
+                      esc(e.period) +
+                      '">Kỳ ' +
+                      esc(e.period) +
+                      "</button>",
+                  )
+                  .join("") +
+                "</div>"
+              : "") +
+            '</div><div id="empBody"></div></div>';
+
+          const body = $("#empBody");
+          if (empActiveTab === "salary") {
+            body.innerHTML = !cur
+              ? s5Empty(
+                  "Chưa có bản công/lương được công bố",
+                  "Khi quản lý công bố bảng lương tháng của bạn, chi tiết ngày công và phiếu lương sẽ hiển thị tại đây.",
                 )
-                .join(""));
-        bindEmployeeReports();
-        bindNotices(data.notifications || [], employee);
+              : '<section class="card"><div class="row spread"><small class="muted">Công bố lúc ' +
+                dt(cur.publishedAt) +
+                '</small><span class="badge">Kỳ ' +
+                esc(cur.period) +
+                "</span></div>" +
+                detail(cur, true) +
+                "</section>";
+            bindEmployeeReports();
+          } else if (empActiveTab === "history") {
+            body.innerHTML = payrollHistory(entries);
+          } else if (empActiveTab === "requests") {
+            body.innerHTML = requestList(reqs);
+          } else if (empActiveTab === "notices") {
+            body.innerHTML = notificationsMarkup(notices);
+            bindNotices(notices, employee);
+          }
+          document.querySelectorAll("[data-emp-tab]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                empActiveTab = b.dataset.empTab;
+                paint();
+              }),
+          );
+          document.querySelectorAll("[data-emp-period]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                empSelectedPeriod = b.dataset.empPeriod;
+                paint();
+              }),
+          );
+        };
+        paint();
       }
+
       function activation() {
         const d = modal(
           '<h2>Tự tạo mật khẩu</h2><p>Nhập tài khoản và mã quản lý cấp. Không gửi mật khẩu bạn tự đặt cho người khác.</p><form><label>Tài khoản</label><input name="id" required autocomplete="username"><label>Mã kích hoạt / đặt lại</label><input name="code" required autocomplete="off"><label>Mật khẩu của bạn (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><div class="row divider"><button type="submit">Tạo mật khẩu</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',

@@ -986,21 +986,138 @@
         min-height: 88px;
       }
     </style>
-      <style>
-      /* ===== Giao diện mới: gọn, hiện đại ===== */
-      :root { --bg: #f1f5f9; --primary: #0f766e; --line: #e2e8f0; }
-      body { background: var(--bg); }
-      .hero { border-radius: 20px; background: linear-gradient(135deg, #0f766e, #0e9488) !important; color: #fff !important; box-shadow: 0 12px 32px rgba(15,118,110,.25); }
-      .hero h1, .hero p { color: #fff !important; }
-      .card, .metric, .info { border-radius: 16px !important; box-shadow: 0 2px 4px rgba(15,23,42,.04), 0 10px 26px rgba(15,23,42,.05); }
-      .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
-      .metric .v { letter-spacing: -.5px; }
-      .btn { border-radius: 12px; }
-      .btn.primary { background: #0f766e; border-color: #0f766e; color: #fff; }
-      .tab.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+      <style id="dq-att-ds">
+      /* ===== Đồng bộ Design System Đồng Quê (Light / Dark) ===== */
+      :root,
+      html[data-theme="light"] {
+        --bg: #f3f6f4;
+        --card: #ffffff;
+        --text: #142019;
+        --muted: #56655c;
+        --line: #d5dfd9;
+        --soft: #eef3f0;
+        --soft2: #e4ece7;
+        --primary: #087f5b;
+        --primary-dark: #064e3b;
+        --accent: #a7e3cf;
+        --ok: #13795b;
+        --warn: #b45309;
+        --danger: #b42318;
+      }
+      html[data-theme="dark"] {
+        --bg: #111714;
+        --card: #1b2420;
+        --text: #f1f5f2;
+        --muted: #9baaa1;
+        --line: #303b35;
+        --soft: #151d19;
+        --soft2: #222d28;
+        --primary: #087f5b;
+        --primary-dark: #064e3b;
+        --accent: #a7e3cf;
+        --ok: #8fe3c2;
+        --warn: #f6c768;
+        --danger: #fca5a5;
+        color-scheme: dark;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+      }
+      .hero {
+        border-radius: 14px;
+        padding: 20px 24px;
+        background: var(--primary-dark) !important;
+        color: #fff !important;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 1px 2px rgba(9, 25, 18, 0.05), 0 8px 24px rgba(9, 25, 18, 0.06);
+      }
+      .hero h1,
+      .hero p {
+        color: #fff !important;
+      }
+      .hero p {
+        opacity: 0.85;
+      }
+      .hero .badge {
+        background: rgba(167, 227, 207, 0.14) !important;
+        color: var(--accent) !important;
+        border-color: rgba(167, 227, 207, 0.25) !important;
+      }
+      .hero .theme-toggle {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #fff !important;
+        border-color: rgba(255, 255, 255, 0.2) !important;
+      }
+      .card,
+      .metric,
+      .info {
+        border-radius: 12px !important;
+        border-color: var(--line) !important;
+        box-shadow: 0 1px 2px rgba(9, 25, 18, 0.04), 0 6px 18px rgba(9, 25, 18, 0.04);
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 12px;
+      }
+      .metric .v {
+        letter-spacing: -0.5px;
+      }
+      .btn {
+        border-radius: 9px;
+      }
+      .btn.primary {
+        background: var(--primary) !important;
+        border-color: var(--primary) !important;
+        color: #fff !important;
+      }
+      .tab {
+        border-radius: 8px 8px 0 0;
+      }
+      .tab.active {
+        background: var(--primary) !important;
+        color: #fff !important;
+        border-color: var(--primary) !important;
+      }
+      html[data-theme="dark"] .drop,
+      html[data-theme="dark"] .dailybar,
+      html[data-theme="dark"] .rule,
+      html[data-theme="dark"] .info,
+      html[data-theme="dark"] .assignbar {
+        background: var(--soft) !important;
+        border-color: var(--line) !important;
+        color: var(--muted) !important;
+      }
+      html[data-theme="dark"] th,
+      html[data-theme="dark"] #tableArea table.calendar-view thead th:nth-child(1),
+      html[data-theme="dark"] #tableArea table.calendar-view thead th:nth-child(2) {
+        background: var(--soft2) !important;
+        color: var(--text) !important;
+      }
+      html[data-theme="dark"] #tableArea table.calendar-view th:nth-child(1),
+      html[data-theme="dark"] #tableArea table.calendar-view td:nth-child(1),
+      html[data-theme="dark"] #tableArea table.calendar-view th:nth-child(2),
+      html[data-theme="dark"] #tableArea table.calendar-view td:nth-child(2) {
+        background: var(--card) !important;
+      }
+      html[data-theme="dark"] td {
+        border-bottom-color: var(--line) !important;
+        border-right-color: var(--line) !important;
+      }
+      html[data-theme="dark"] tbody tr:hover td,
+      html[data-theme="dark"] #tableArea table.calendar-view tbody tr:hover td:nth-child(1),
+      html[data-theme="dark"] #tableArea table.calendar-view tbody tr:hover td:nth-child(2) {
+        background: var(--soft2) !important;
+      }
       @media (max-width: 720px) {
-        .metrics { grid-template-columns: 1fr 1fr; }
-        .hero { border-radius: 14px; }
+        .metrics {
+          grid-template-columns: 1fr 1fr;
+        }
+        .hero {
+          border-radius: 12px;
+          padding: 16px;
+        }
       }
     </style>
   </head>
@@ -1332,13 +1449,14 @@
       }
       function safeThemeGet() {
         try {
-          return localStorage.getItem("xuatCongTheme");
+          return localStorage.getItem("dq-theme") || localStorage.getItem("xuatCongTheme");
         } catch (e) {
           return null;
         }
       }
       function safeThemeSet(v) {
         try {
+          localStorage.setItem("dq-theme", v);
           localStorage.setItem("xuatCongTheme", v);
         } catch (e) {}
       }
@@ -1369,6 +1487,11 @@
             applyTheme(next);
             safeThemeSet(next);
           });
+        window.addEventListener("message", (e) => {
+          if (e.data && e.data.type === "dq-theme") {
+            applyTheme(e.data.theme);
+          }
+        });
       }
       initTheme();
 
