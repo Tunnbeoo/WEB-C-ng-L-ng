@@ -3081,6 +3081,275 @@
           grid-template-columns: 1fr;
         }
       }
+
+      /* ---- Auto gửi Zalo (Studio Layout) ---- */
+      .zalo-studio-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+      .zalo-studio-header .eyebrow {
+        font-size: 11px;
+        letter-spacing: 1.6px;
+        font-weight: 700;
+        color: var(--primary);
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      .zalo-studio-header h1 {
+        font-size: clamp(26px, 3vw, 34px);
+        line-height: 1.15;
+        letter-spacing: -0.8px;
+        margin: 0 0 6px;
+        color: var(--text);
+      }
+      .zalo-studio-header p {
+        margin: 0;
+        color: var(--text-2);
+        font-size: 13.5px;
+      }
+      .zalo-tz-badge {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-2);
+        border-radius: 999px;
+        padding: 7px 14px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        white-space: nowrap;
+      }
+      .zalo-overview-banner {
+        background: linear-gradient(135deg, var(--primary-dark), #0b3b2d);
+        color: #fff;
+        border: 1px solid rgba(167, 227, 207, 0.22);
+        border-radius: var(--radius);
+        padding: 22px 26px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+        box-shadow: var(--shadow);
+      }
+      .zalo-overview-banner .eyebrow {
+        font-size: 11px;
+        letter-spacing: 1.5px;
+        font-weight: 700;
+        color: var(--accent);
+        text-transform: uppercase;
+        display: block;
+      }
+      .zalo-overview-banner strong {
+        display: block;
+        font-size: clamp(20px, 2.5vw, 26px);
+        font-weight: 700;
+        margin: 5px 0 4px;
+        color: #fff;
+      }
+      .zalo-overview-banner .sub {
+        font-size: 13px;
+        color: #cfe4d8;
+      }
+      .zalo-overview-banner .banner-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .zalo-subtle-btn {
+        background: rgba(255, 255, 255, 0.12) !important;
+        color: #fff !important;
+        border: 1px solid rgba(255, 255, 255, 0.28) !important;
+        border-radius: var(--radius-sm);
+        padding: 9px 15px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .zalo-subtle-btn:hover {
+        background: rgba(255, 255, 255, 0.2) !important;
+      }
+      .zalo-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      .zalo-sec-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .zalo-sec-head h2 {
+        margin: 0;
+        font-size: 18px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .zalo-sec-num {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary);
+        background: rgba(8, 127, 91, 0.12);
+        border: 1px solid rgba(8, 127, 91, 0.25);
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .zalo-note-box {
+        font-size: 12.5px;
+        background: rgba(217, 119, 6, 0.1);
+        color: var(--text);
+        border: 1px solid rgba(217, 119, 6, 0.28);
+        border-radius: var(--radius-sm);
+        padding: 12px 14px;
+        margin: 12px 0;
+        line-height: 1.5;
+      }
+      .zalo-inline-check {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 9px;
+        font-weight: 600;
+        font-size: 13.5px;
+        cursor: pointer;
+        margin: 12px 0 6px;
+        width: auto;
+      }
+      .zalo-inline-check input[type="checkbox"] {
+        width: 18px !important;
+        height: 18px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        accent-color: var(--primary);
+        flex-shrink: 0;
+      }
+      .zalo-recipient-card {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 15px 16px;
+        margin: 12px 0;
+        background: var(--surface-2);
+      }
+      .zalo-recipient-card > label:first-child {
+        margin-top: 0;
+      }
+      .zalo-recipient-card input[readonly] {
+        opacity: 0.85;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 12.5px;
+      }
+      .zalo-recipient-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px dashed var(--border);
+        font-size: 12.5px;
+        color: var(--text-2);
+      }
+      .zalo-days-pills {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 6px;
+      }
+      .zalo-days-pills label {
+        margin: 0;
+        position: relative;
+        cursor: pointer;
+      }
+      .zalo-days-pills input {
+        position: absolute;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        margin: 0;
+      }
+      .zalo-days-pills span {
+        display: inline-block;
+        padding: 9px 14px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text-2);
+        font-weight: 700;
+        font-size: 13px;
+        transition: all 0.15s ease;
+      }
+      .zalo-days-pills input:checked + span {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .zalo-preview-card {
+        background: rgba(8, 127, 91, 0.08) !important;
+        border-color: rgba(8, 127, 91, 0.26) !important;
+      }
+      .zalo-preview-group {
+        margin-top: 14px;
+      }
+      .zalo-preview-group h4 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        color: var(--text);
+      }
+      .zalo-bubble {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 15px 16px;
+        border-radius: 14px 14px 4px 14px;
+        box-shadow: var(--shadow);
+        color: var(--text);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      .zalo-bubble .mention {
+        color: #0ea5e9;
+        font-weight: 700;
+      }
+      .zalo-bubble .link {
+        color: var(--link);
+        display: block;
+        margin-top: 6px;
+        text-decoration: underline;
+      }
+      .zalo-log-item {
+        padding: 11px 0;
+        border-top: 1px solid var(--border);
+        font-size: 12.5px;
+      }
+      .zalo-log-item:first-child {
+        border-top: 0;
+        padding-top: 2px;
+      }
+      .zalo-log-item strong {
+        display: block;
+        font-size: 13px;
+        color: var(--text);
+        margin-bottom: 2px;
+      }
+      .zalo-log-item small {
+        display: block;
+        color: var(--text-2);
+        margin-bottom: 3px;
+      }
+      @media (max-width: 980px) {
+        .zalo-layout {
+          grid-template-columns: 1fr;
+        }
+      }
     </style>
   </head>
   <body>
@@ -7888,13 +8157,28 @@
           once: true,
         });
       }
-      let zaloPageGeneration = 0;
+      let zaloPageGeneration = 0,
+        zaloLatestData = null,
+        zaloSelectedId = "";
       const zaloDate = (v) =>
         v
           ? new Date(v).toLocaleString("vi-VN", {
               timeZone: "Asia/Ho_Chi_Minh",
             })
           : "Chưa có";
+      const zaloPrettyDate = (v) =>
+        v
+          ? new Date(v).toLocaleString("vi-VN", {
+              timeZone: "Asia/Ho_Chi_Minh",
+              weekday: "long",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            })
+          : "Chưa bật lịch";
       async function zaloPage() {
         const generation = ++zaloPageGeneration;
         $("#content").innerHTML =
@@ -7902,11 +8186,47 @@
         try {
           const data = await api("/api/admin/zalo/state", {});
           if (tab !== "zalo" || generation !== zaloPageGeneration) return;
+          zaloLatestData = data;
+          const campaigns = data.snapshot?.campaigns || [];
+          if (
+            !zaloSelectedId ||
+            !campaigns.some((c) => c.id === zaloSelectedId)
+          ) {
+            zaloSelectedId = campaigns[0]?.id || "";
+          }
           $("#content").innerHTML =
-            '<section class="card"><h2>Máy gửi Zalo</h2><p>Laptop cần bật, có mạng và mở Auto gửi. Web chỉ báo đã gửi khi laptop nhận xác nhận từ Zalo.</p><div id="zaloConnection"></div><button id="zaloRefresh" class="secondary">Cập nhật trạng thái</button><details><summary>Kết nối laptop lần đầu / đổi máy gửi</summary><p>Trên laptop mở Auto gửi → Kết nối web Công & Lương. Tạo mã tại đây rồi dán URL web và mã vào công cụ. Mã chỉ dùng cho lịch Zalo, không đọc công/lương.</p><button id="zaloPair" class="secondary">Tạo mã kết nối mới</button><div id="zaloPairResult"></div></details></section><div id="zaloSchedules"></div><section class="card"><h2>Lệnh từ web</h2><div id="zaloCommands"></div></section><section class="card"><h2>Nhật ký gửi Zalo</h2><div id="zaloHistory"></div></section>';
+            '<div class="zalo-studio-header">' +
+            '<div><div class="eyebrow">ĐỒNG QUÊ / CÔNG CỤ LÀM VIỆC</div><h1>Đúng hẹn, gửi đi.</h1><p>Link đăng ký lịch đến nhóm của bạn, vào thời gian bạn chọn.</p></div>' +
+            '<div class="row"><span class="zalo-tz-badge">GIỜ VIỆT NAM · UTC+7</span><button id="zaloRefresh" class="secondary" type="button">Cập nhật trạng thái</button></div>' +
+            "</div>" +
+            '<section class="card" id="zaloPickerCard" style="margin-bottom:16px"></section>' +
+            '<section class="zalo-overview-banner" id="zaloBanner"></section>' +
+            '<div class="zalo-layout">' +
+            '<div id="zaloMainCol">' +
+            '<section class="card" id="zaloConnCard">' +
+            '<div class="zalo-sec-head"><h2><span class="zalo-sec-num">01</span> Kết nối Zalo &amp; Máy gửi</h2><span id="zaloConnBadge" class="badge">Đang kiểm tra</span></div>' +
+            '<p id="zaloConnection" style="font-weight:600;margin:0 0 8px"></p>' +
+            '<div class="zalo-note-box">Dùng tài khoản cá nhân qua công cụ Auto gửi trên laptop. Phiên đăng nhập được mã hóa bằng tài khoản Windows trên máy gửi. Web chỉ báo <b>Đã gửi</b> khi laptop nhận xác nhận từ Zalo.</div>' +
+            '<p id="zaloVerifiedGroups" style="font-size:13px;font-weight:700;margin:8px 0 2px"></p>' +
+            '<small id="zaloAccountId" class="muted" style="display:block;margin-bottom:10px"></small>' +
+            '<details style="margin-top:10px"><summary>Kết nối laptop lần đầu / đổi máy gửi</summary><p style="margin:8px 0;font-size:13px;color:var(--text-2)">Trên laptop mở <b>Auto gửi → Kết nối web Công &amp; Lương</b>. Tạo mã tại đây rồi dán URL web và mã vào công cụ. Mã chỉ dùng cho lịch Zalo, không đọc công/lương.</p><button id="zaloPair" class="secondary" type="button">Tạo mã kết nối mới</button><div id="zaloPairResult" style="margin-top:10px"></div></details>' +
+            "</section>" +
+            '<div id="zaloSchedules"></div>' +
+            "</div>" +
+            '<aside id="zaloSideCol">' +
+            '<section class="card zalo-preview-card">' +
+            '<div class="eyebrow" style="font-size:11px;letter-spacing:1.4px;font-weight:700;color:var(--primary)">TIN NHẮN SẼ GỬI</div>' +
+            '<h2 id="zaloPreviewTitle" style="margin:6px 0 10px">Đăng ký lịch làm việc</h2>' +
+            '<div id="zaloPreviewBox"></div>' +
+            '<p class="muted" style="font-size:12px;margin:12px 0 0">Gửi từ tài khoản Zalo đã đăng nhập trên laptop. Việc cả nhóm nhận thông báo phụ thuộc quyền @ALL và cài đặt Zalo.</p>' +
+            "</section>" +
+            '<section class="card"><h2>Lệnh điều khiển từ web</h2><div id="zaloCommands"></div></section>' +
+            '<section class="card"><h2>Nhật ký gửi Zalo</h2><p class="muted" style="font-size:12px;margin:-4px 0 10px">Chỉ ghi “Đã gửi” khi Zalo trả xác nhận. Lần quá giờ trên 90 giây sẽ tự bỏ qua và không gửi bù.</p><div id="zaloHistory"></div></section>' +
+            "</aside>" +
+            "</div>";
           renderZaloStatus(data);
-          renderZaloSchedules(data.snapshot?.campaigns || []);
-          renderZaloCreate(data.snapshot?.campaigns || []);
+          renderZaloSchedules(campaigns);
+          renderZaloCreate(campaigns);
           $("#zaloRefresh").onclick = zaloPage;
           $("#zaloPair").onclick = async () => {
             if (
@@ -7933,6 +8253,7 @@
               }
               const next = await api("/api/admin/zalo/state", {});
               if (tab !== "zalo" || generation !== zaloPageGeneration) return;
+              zaloLatestData = next;
               renderZaloStatus(next);
               if (
                 !$("#zaloSchedules").children.length &&
@@ -7953,19 +8274,179 @@
             $("#content").textContent = "Chưa đọc được: " + e.message;
         }
       }
+      function renderZaloPreview(cardEl, campaign) {
+        const titleEl = $("#zaloPreviewTitle"),
+          boxEl = $("#zaloPreviewBox");
+        if (!titleEl || !boxEl) return;
+        if (!campaign || !cardEl) {
+          titleEl.textContent = "Chưa có lịch gửi";
+          boxEl.innerHTML =
+            '<p class="muted" style="font-size:13px">Kết nối laptop để tải cấu hình lịch và xem trước tin nhắn.</p>';
+          return;
+        }
+        titleEl.textContent = campaign.name || "Đăng ký lịch làm việc";
+        const msgInput = cardEl.querySelector("[data-zalo-message]"),
+          mentionInput = cardEl.querySelector("[data-zalo-mention]");
+        const text = (msgInput ? msgInput.value : campaign.message || "").trim(),
+          mentionAll = mentionInput
+            ? mentionInput.checked
+            : !!campaign.mentionAll;
+        const checkedIds = new Set(
+          [...cardEl.querySelectorAll("[data-zalo-recipient]:checked")].map(
+            (x) => x.value,
+          ),
+        );
+        const activeRecipients = (campaign.recipients || []).filter((r) =>
+          checkedIds.has(r.id),
+        );
+        if (!activeRecipients.length) {
+          boxEl.innerHTML =
+            '<p class="muted" style="font-size:13px">Chọn ít nhất một nhóm nhận để xem trước tin nhắn sẽ gửi.</p>';
+          return;
+        }
+        const groupsMap = zaloLatestData?.snapshot?.groups || {};
+        boxEl.innerHTML = activeRecipients
+          .map((r) => {
+            const vName =
+              r.groupLink && groupsMap[r.groupLink]?.name
+                ? " (" + groupsMap[r.groupLink].name + ")"
+                : "";
+            let bodyHtml = esc(text || "(Chưa nhập lời nhắn)");
+            if (mentionAll) {
+              if (/@ALL\b/i.test(text)) {
+                bodyHtml = bodyHtml.replace(
+                  /@ALL\b/i,
+                  '<span class="mention">@ALL</span>',
+                );
+              } else if (text) {
+                bodyHtml = '<span class="mention">@ALL</span> ' + bodyHtml;
+              }
+            }
+            return (
+              '<div class="zalo-preview-group">' +
+              "<h4>" +
+              esc(r.label || "Nhóm nhận") +
+              esc(vName) +
+              "</h4>" +
+              '<div class="zalo-bubble">' +
+              bodyHtml +
+              '<a class="link" href="' +
+              esc(r.formLink || "#") +
+              '" target="_blank" rel="noopener">' +
+              esc(r.formLink || "(Chưa có link Form)") +
+              "</a></div></div>"
+            );
+          })
+          .join("");
+      }
       function renderZaloStatus(data) {
+        zaloLatestData = data;
         const s = data.snapshot,
           online = s && Date.now() - Date.parse(s.at) < 90000;
+        const badge = $("#zaloConnBadge");
+        if (badge) {
+          badge.textContent = !data.paired
+            ? "Chưa ghép"
+            : !online
+              ? "Mất liên lạc"
+              : s.connected
+                ? "Đã kết nối"
+                : "Chưa đăng nhập Zalo";
+          badge.className =
+            "badge " + (online && s?.connected ? "" : "warning");
+        }
         $("#zaloConnection").textContent = !data.paired
           ? "Chưa kết nối laptop."
           : !online
-            ? "Laptop mất liên lạc / chưa mở công cụ."
+            ? "Laptop mất liên lạc / chưa mở công cụ Auto gửi."
             : (s.connected
-                ? "Laptop trực tuyến · Zalo đã đăng nhập"
+                ? "Đã đăng nhập tài khoản cá nhân trên laptop"
                 : "Laptop trực tuyến · Zalo chưa đăng nhập") +
               " · Cập nhật " +
               zaloDate(s.at) +
               (s.problem ? " · " + s.problem : "");
+        const groupsMap = s?.groups || {};
+        const groupNames = Object.values(groupsMap)
+          .map((g) => g?.name)
+          .filter(Boolean);
+        const vgEl = $("#zaloVerifiedGroups");
+        if (vgEl) {
+          vgEl.textContent = groupNames.length
+            ? groupNames.join(" · ")
+            : s?.connected
+              ? "Đã kết nối phiên Zalo trên laptop"
+              : "Nhóm sẽ được xác minh sau khi laptop đăng nhập Zalo.";
+        }
+        const accEl = $("#zaloAccountId");
+        if (accEl) {
+          accEl.textContent = s?.accountId
+            ? "ID tài khoản đang gửi: " + s.accountId
+            : "";
+        }
+        const campaigns = s?.campaigns || [];
+        const currentCamp =
+          campaigns.find((c) => c.id === zaloSelectedId) || campaigns[0] || null;
+        const bannerEl = $("#zaloBanner");
+        if (bannerEl) {
+          if (currentCamp) {
+            const enabledCount = (currentCamp.recipients || []).filter(
+              (r) => r.enabled,
+            ).length;
+            bannerEl.innerHTML =
+              "<div>" +
+              '<span class="eyebrow">LẦN GỬI TIẾP THEO</span>' +
+              "<strong>" +
+              esc(
+                currentCamp.enabled
+                  ? zaloPrettyDate(currentCamp.nextRun)
+                  : "Lịch này đang tạm dừng",
+              ) +
+              "</strong>" +
+              '<span class="sub">' +
+              esc(currentCamp.name) +
+              " · " +
+              enabledCount +
+              " nhóm nhận" +
+              (online && s?.connected ? "" : " · Kiểm tra kết nối laptop/Zalo") +
+              "</span></div>" +
+              '<div class="banner-actions">' +
+              '<button type="button" class="zalo-subtle-btn" id="zaloBannerSendNow" ' +
+              (!online ? "disabled" : "") +
+              ">Gửi ngay nhóm đã chọn</button>" +
+              '<button type="button" class="zalo-subtle-btn" id="zaloBannerToggle" ' +
+              (!online ? "disabled" : "") +
+              ">" +
+              (currentCamp.enabled ? "Tạm dừng lịch" : "Bật lại lịch") +
+              "</button></div>";
+            const bToggle = $("#zaloBannerToggle"),
+              bSend = $("#zaloBannerSendNow");
+            if (bToggle) {
+              bToggle.onclick = () => {
+                const targetBtn = document.querySelector(
+                  '[data-zalo-campaign="' +
+                    currentCamp.id +
+                    '"] [data-zalo-action="' +
+                    (currentCamp.enabled ? "pause" : "enable") +
+                    '"]',
+                );
+                if (targetBtn) targetBtn.click();
+              };
+            }
+            if (bSend) {
+              bSend.onclick = () => {
+                const targetBtn = document.querySelector(
+                  '[data-zalo-campaign="' +
+                    currentCamp.id +
+                    '"] [data-zalo-action="sendNow"]',
+                );
+                if (targetBtn) targetBtn.click();
+              };
+            }
+          } else {
+            bannerEl.innerHTML =
+              '<div><span class="eyebrow">LẦN GỬI TIẾP THEO</span><strong>Chưa có lịch gửi từ laptop</strong><span class="sub">Hãy mở Auto gửi trên laptop và kết nối với web Công &amp; Lương.</span></div>';
+          }
+        }
         const labels = {
           queued: "Chờ laptop",
           claimed: "Đang xử lý / chờ xác nhận",
@@ -7975,7 +8456,7 @@
           expired: "Hết hạn",
           cancelled: "Đã hủy",
           sent: "Đã gửi",
-          missed: "Bỏ qua",
+          missed: "Đã bỏ qua",
           pending: "Đang gửi",
         };
         const kindLabels = {
@@ -7989,29 +8470,30 @@
         );
         $("#zaloCommands").innerHTML = data.commands.length
           ? (hasPending
-              ? '<div class="row" style="margin-bottom:8px"><button type="button" class="secondary" data-zalo-cancel-all="1">Hủy tất cả lệnh chờ</button></div>'
+              ? '<div class="row" style="margin-bottom:10px"><button type="button" class="secondary" data-zalo-cancel-all="1">Hủy tất cả lệnh chờ</button></div>'
               : "") +
             data.commands
               .slice(0, 12)
               .map(
                 (c) =>
-                  "<p><b>" +
+                  '<div class="zalo-log-item"><strong>' +
                   esc(labels[c.status] || c.status) +
-                  "</b>" +
-                  (c.kind ? " (" + esc(kindLabels[c.kind] || c.kind) + ")" : "") +
-                  " · " +
-                  esc(zaloDate(c.at)) +
-                  " · " +
+                  (c.kind
+                    ? " · " + esc(kindLabels[c.kind] || c.kind)
+                    : "") +
+                  "</strong><small>" +
+                  esc(zaloPrettyDate(c.at)) +
+                  "</small><div>" +
                   esc(c.detail) +
                   (["queued", "claimed"].includes(c.status)
-                    ? ' <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;margin-left:6px" data-zalo-cancel-cmd="' +
+                    ? ' <button type="button" class="secondary" style="padding:3px 9px;font-size:11.5px;margin-left:6px" data-zalo-cancel-cmd="' +
                       esc(c.id) +
                       '">Hủy lệnh chờ</button>'
                     : "") +
-                  "</p>",
+                  "</div></div>",
               )
               .join("")
-          : "Chưa có lệnh từ web.";
+          : '<p class="muted" style="font-size:13px;margin:0">Chưa có lệnh từ web.</p>';
         $("#zaloCommands")
           .querySelectorAll("[data-zalo-cancel-cmd]")
           .forEach((btn) => {
@@ -8055,18 +8537,18 @@
           ? s.history
               .map(
                 (h) =>
-                  "<p><b>" +
+                  '<div class="zalo-log-item"><strong>' +
                   esc(h.label) +
-                  "</b> · " +
-                  esc(labels[h.status] || h.status) +
                   " · " +
-                  esc(zaloDate(h.at)) +
-                  "<br>" +
+                  esc(labels[h.status] || h.status) +
+                  "</strong><small>" +
+                  esc(zaloPrettyDate(h.at)) +
+                  "</small><div>" +
                   esc(h.detail) +
-                  "</p>",
+                  "</div></div>",
               )
               .join("")
-          : "Chưa có nhật ký nhận từ laptop.";
+          : '<p class="muted" style="font-size:13px;margin:0">Chưa có nhật ký nhận từ laptop.</p>';
         document
           .querySelectorAll("[data-zalo-action]")
           .forEach((b) => (b.disabled = !online));
@@ -8078,46 +8560,67 @@
         campaigns.forEach((c) =>
           (c.recipients || []).forEach((r) => seen.set(r.id, r)),
         );
-        const days = [
-          [1, "Thứ Hai"],
-          [2, "Thứ Ba"],
-          [3, "Thứ Tư"],
-          [4, "Thứ Năm"],
-          [5, "Thứ Sáu"],
-          [6, "Thứ Bảy"],
-          [0, "Chủ Nhật"],
+        const dayPills = [
+          [1, "T2"],
+          [2, "T3"],
+          [3, "T4"],
+          [4, "T5"],
+          [5, "T6"],
+          [6, "T7"],
+          [0, "CN"],
         ];
         $("#zaloSchedules").insertAdjacentHTML(
           "afterend",
-          '<section class="card" id="zaloCreate"><h2>Thêm lịch gửi mới</h2>' +
+          '<section class="card" id="zaloCreate"><details><summary style="font-weight:700;cursor:pointer">+ Thêm lịch gửi mới</summary>' +
+            '<div style="margin-top:14px">' +
             '<label>Tên lịch<input id="zcName" maxlength="60" placeholder="VD: Nhắc nộp báo cáo"></label>' +
-            '<label>Nội dung gửi<textarea id="zcMsg" rows="3" maxlength="1700"></textarea></label>' +
-            '<label><input type="checkbox" id="zcMention"> Nhắc @ALL</label>' +
-            '<div class="row"><label>Ngày gửi<select id="zcDay">' +
-            days.map(([d, n]) => '<option value="' + d + '">' + n + "</option>").join("") +
-            '</select></label><label>Giờ Việt Nam<input id="zcTime" type="time" value="09:00"></label></div>' +
-            "<p>Nhóm nhận:</p>" +
+            '<label>Lời nhắn<textarea id="zcMsg" rows="3" maxlength="1700" placeholder="Nhập nội dung tin nhắn..."></textarea></label>' +
+            '<label class="zalo-inline-check"><input type="checkbox" id="zcMention" checked> <span>Nhắc tất cả thành viên bằng @ALL</span></label>' +
+            '<label>Ngày trong tuần</label><div class="zalo-days-pills">' +
+            dayPills
+              .map(
+                ([d, n], idx) =>
+                  '<label><input type="checkbox" data-zc-day value="' +
+                  d +
+                  '" ' +
+                  (idx === 3 ? "checked" : "") +
+                  "><span>" +
+                  n +
+                  "</span></label>",
+              )
+              .join("") +
+            "</div>" +
+            '<div class="row" style="margin-top:12px"><label style="flex:1;margin:0">Giờ gửi (Giờ Việt Nam)<input id="zcTime" type="time" value="09:00"></label></div>' +
+            '<label style="margin-top:14px">Nhóm nhận:</label>' +
             ([...seen.values()]
               .map(
                 (r) =>
-                  '<label><input type="checkbox" data-zc-recipient value="' +
-                  esc(r.id) + '"> ' + esc(r.label) + "</label>",
+                  '<label class="zalo-inline-check" style="margin-right:16px"><input type="checkbox" data-zc-recipient value="' +
+                  esc(r.id) +
+                  '" checked> <span>' +
+                  esc(r.label) +
+                  "</span></label>",
               )
-              .join("") || "<p>Chưa có nhóm nào từ laptop.</p>") +
-            '<div class="row"><button id="zcCreate">Tạo lịch (bật hằng tuần)</button></div>' +
-            '<p id="zcResult" role="status"></p></section>',
+              .join("") || '<p class="muted">Chưa có nhóm nào từ laptop.</p>') +
+            '<div class="row" style="margin-top:16px"><button id="zcCreate" type="button">Tạo lịch (bật hằng tuần)</button></div>' +
+            '<p id="zcResult" role="status"></p></div></details></section>',
         );
         $("#zcCreate").onclick = async () => {
           const btn = $("#zcCreate");
           btn.disabled = true;
           try {
+            const chosenDays = [
+              ...document.querySelectorAll("[data-zc-day]:checked"),
+            ].map((x) => Number(x.value));
+            if (!chosenDays.length)
+              throw Error("Chọn ít nhất một ngày trong tuần.");
             await api("/api/admin/zalo/command", {
               kind: "create",
               payload: {
                 name: $("#zcName").value.trim(),
                 message: $("#zcMsg").value,
                 mentionAll: $("#zcMention").checked,
-                days: [Number($("#zcDay").value)],
+                days: chosenDays,
                 time: $("#zcTime").value,
                 enabled: true,
                 recipientIds: [
@@ -8137,72 +8640,187 @@
         };
       }
       function renderZaloSchedules(campaigns) {
-        $("#zaloSchedules").innerHTML = campaigns
+        const pickerCard = $("#zaloPickerCard");
+        if (!campaigns.length) {
+          if (pickerCard)
+            pickerCard.innerHTML =
+              '<label style="margin-top:0">Lịch muốn chỉnh</label><p class="muted" style="margin:0">Chưa có lịch gửi nào được đồng bộ từ laptop.</p>';
+          $("#zaloSchedules").innerHTML = "";
+          renderZaloPreview(null, null);
+          return;
+        }
+        if (
+          !zaloSelectedId ||
+          !campaigns.some((c) => c.id === zaloSelectedId)
+        ) {
+          zaloSelectedId = campaigns[0].id;
+        }
+        if (pickerCard) {
+          pickerCard.innerHTML =
+            '<label for="zaloCampaignSelect" style="margin-top:0">Lịch muốn chỉnh</label>' +
+            '<select id="zaloCampaignSelect">' +
+            campaigns
+              .map(
+                (c) =>
+                  '<option value="' +
+                  esc(c.id) +
+                  '" ' +
+                  (c.id === zaloSelectedId ? "selected" : "") +
+                  ">" +
+                  esc(c.name) +
+                  (c.enabled ? " · Đang bật" : " · Đang tắt / nháp") +
+                  "</option>",
+              )
+              .join("") +
+            "</select>" +
+            '<p class="muted" style="font-size:12.5px;margin:8px 0 0">Mỗi lịch có lời nhắn dùng chung; mỗi nhóm có link Form riêng. Bật/tắt từng lịch độc lập.</p>';
+          $("#zaloCampaignSelect").onchange = (ev) => {
+            zaloSelectedId = ev.target.value;
+            renderZaloStatus(zaloLatestData);
+            renderZaloSchedules(campaigns);
+          };
+        }
+        const groupsMap = zaloLatestData?.snapshot?.groups || {};
+        const dayPills = [
+          [1, "T2"],
+          [2, "T3"],
+          [3, "T4"],
+          [4, "T5"],
+          [5, "T6"],
+          [6, "T7"],
+          [0, "CN"],
+        ];
+        const visibleCampaigns = campaigns.filter(
+          (c) => c.id === zaloSelectedId,
+        );
+        $("#zaloSchedules").innerHTML = visibleCampaigns
           .map(
             (c) =>
-              '<section class="card" data-zalo-campaign="' +
+              '<div data-zalo-campaign="' +
               esc(c.id) +
-              '"><h2>' +
+              '">' +
+              '<section class="card">' +
+              '<div class="zalo-sec-head"><h2><span class="zalo-sec-num">02</span> Nội dung gửi</h2><span class="badge ' +
+              (c.enabled ? "" : "warning") +
+              '">' +
+              (c.enabled ? "Đang bật" : "Đang tắt") +
+              "</span></div>" +
+              '<label>Tên lịch<input type="text" value="' +
               esc(c.name) +
-              "</h2><p>" +
-              (c.enabled ? "Lịch đang bật" : "Lịch đang tắt") +
-              " · Lần gửi kế tiếp: " +
-              esc(zaloDate(c.nextRun)) +
-              '</p><label>Nội dung gửi<textarea data-zalo-message rows="3" maxlength="1700">' +
+              '" readonly></label>' +
+              '<label>Lời nhắn<textarea data-zalo-message rows="4" maxlength="1700">' +
               esc(c.message) +
-              '</textarea></label><label><input type="checkbox" data-zalo-mention ' +
+              "</textarea></label>" +
+              '<label class="zalo-inline-check"><input type="checkbox" data-zalo-mention ' +
               (c.mentionAll ? "checked" : "") +
-              '> Nhắc @ALL</label><div class="row"><label>Ngày gửi<select data-zalo-day>' +
-              [
-                [1, "Thứ Hai"],
-                [2, "Thứ Ba"],
-                [3, "Thứ Tư"],
-                [4, "Thứ Năm"],
-                [5, "Thứ Sáu"],
-                [6, "Thứ Bảy"],
-                [0, "Chủ Nhật"],
-              ]
-                .map(
-                  ([d, n]) =>
-                    '<option value="' +
-                    d +
-                    '" ' +
-                    (c.days.includes(d) ? "selected" : "") +
-                    ">" +
-                    n +
-                    "</option>",
-                )
-                .join("") +
-              '</select></label><label>Giờ Việt Nam<input data-zalo-time type="time" value="' +
-              esc(c.time) +
-              '"></label></div><p>Nhóm nhận và link Form đang cấu hình trên laptop:</p>' +
-              c.recipients
-                .map(
-                  (r) =>
-                    '<label><input type="checkbox" data-zalo-recipient value="' +
+              "> <span>Nhắc tất cả thành viên bằng @ALL</span></label>" +
+              '<h3 style="font-size:14.5px;margin:18px 0 8px">Nhóm nhận &amp; form riêng</h3>' +
+              (c.recipients || [])
+                .map((r) => {
+                  const verifiedName =
+                    r.groupLink && groupsMap[r.groupLink]?.name
+                      ? "Đã xác minh: " + groupsMap[r.groupLink].name
+                      : r.groupLink
+                        ? "Đã cấu hình trên laptop"
+                        : "Chưa có link nhóm";
+                  return (
+                    '<div class="zalo-recipient-card">' +
+                    "<label>Tên gợi nhớ<input type=\"text\" value=\"" +
+                    esc(r.label || "") +
+                    '" readonly></label>' +
+                    (r.groupLink
+                      ? '<label>Link nhóm nhận tin<input type="url" value="' +
+                        esc(r.groupLink) +
+                        '" readonly></label>'
+                      : "") +
+                    '<label>Link form riêng của nhóm<input type="url" value="' +
+                    esc(r.formLink || "") +
+                    '" readonly></label>' +
+                    '<div class="zalo-recipient-meta">' +
+                    '<label class="zalo-inline-check" style="margin:0"><input type="checkbox" data-zalo-recipient value="' +
                     esc(r.id) +
                     '" ' +
                     (r.enabled ? "checked" : "") +
-                    "> " +
-                    esc(r.label) +
-                    ' · <a href="' +
-                    esc(r.formLink) +
-                    '" target="_blank" rel="noopener">Mở Form</a></label>',
+                    "> <span>Gửi cho nhóm này</span></label>" +
+                    '<span>' +
+                    esc(verifiedName) +
+                    (r.formLink
+                      ? ' · <a href="' +
+                        esc(r.formLink) +
+                        '" target="_blank" rel="noopener">Mở Form ↗</a>'
+                      : "") +
+                    "</span></div></div>"
+                  );
+                })
+                .join("") +
+              "</section>" +
+              '<section class="card">' +
+              '<div class="zalo-sec-head"><h2><span class="zalo-sec-num">03</span> Thời gian gửi</h2></div>' +
+              '<label style="margin-top:0">Lặp lại<select disabled><option selected>Hằng tuần</option></select></label>' +
+              "<label>Ngày trong tuần</label>" +
+              '<div class="zalo-days-pills">' +
+              dayPills
+                .map(
+                  ([d, n]) =>
+                    '<label><input type="checkbox" data-zalo-day-pill value="' +
+                    d +
+                    '" ' +
+                    ((c.days || []).includes(d) ? "checked" : "") +
+                    "><span>" +
+                    n +
+                    "</span></label>",
                 )
                 .join("") +
-              '<div class="row"><button data-zalo-action="enable">Lưu và bật hằng tuần</button><button data-zalo-action="pause" class="secondary">Lưu và tắt lịch</button><button data-zalo-action="sendNow" class="secondary">Gửi ngay nhóm đã chọn</button><button data-zalo-action="delete" class="secondary">Xóa lịch</button></div><p data-zalo-result role="status"></p></section>',
+              "</div>" +
+              '<label>Giờ gửi (Giờ Việt Nam)<input data-zalo-time type="time" value="' +
+              esc(c.time) +
+              '"></label>' +
+              '<p class="muted" style="font-size:12.5px;margin:10px 0 16px">00:00 thứ Năm là đêm thứ Tư sang thứ Năm. Laptop cần bật, có mạng và không ngủ lúc gửi.</p>' +
+              '<div class="row">' +
+              '<button type="button" data-zalo-action="enable">Lưu và bật lịch</button>' +
+              '<button type="button" data-zalo-action="save" class="secondary">Lưu thay đổi</button>' +
+              '<button type="button" data-zalo-action="pause" class="secondary">Lưu nháp · tắt lịch</button>' +
+              '<button type="button" data-zalo-action="sendNow" class="secondary">Gửi ngay nhóm đã chọn</button>' +
+              '<button type="button" data-zalo-reload="1" class="secondary">Tải bản mới (bỏ sửa chưa lưu)</button>' +
+              (c.id !== "work-schedule"
+                ? '<button type="button" data-zalo-action="delete" class="danger">Xóa lịch</button>'
+                : "") +
+              "</div>" +
+              '<p data-zalo-result role="status" style="margin-top:12px;font-weight:600"></p>' +
+              "</section></div>",
           )
           .join("");
         document.querySelectorAll("[data-zalo-campaign]").forEach((el) => {
           const c = campaigns.find((c) => c.id === el.dataset.zaloCampaign);
+          const updatePreview = () => renderZaloPreview(el, c);
+          el.querySelectorAll(
+            "[data-zalo-message], [data-zalo-mention], [data-zalo-recipient]",
+          ).forEach((inp) => {
+            inp.addEventListener("input", updatePreview);
+            inp.addEventListener("change", updatePreview);
+          });
+          updatePreview();
+          const reloadBtn = el.querySelector("[data-zalo-reload]");
+          if (reloadBtn) {
+            reloadBtn.onclick = zaloPage;
+          }
           el.querySelectorAll("[data-zalo-action]").forEach(
             (btn) =>
               (btn.onclick = async () => {
+                const act = btn.dataset.zaloAction;
                 const recipientIds = [
                     ...el.querySelectorAll("[data-zalo-recipient]:checked"),
                   ].map((x) => x.value),
-                  manual = btn.dataset.zaloAction === "sendNow",
-                  del = btn.dataset.zaloAction === "delete";
+                  manual = act === "sendNow",
+                  del = act === "delete";
+                const chosenDays = [
+                  ...el.querySelectorAll("[data-zalo-day-pill]:checked"),
+                ].map((x) => Number(x.value));
+                if (!del && !manual && !chosenDays.length) {
+                  el.querySelector("[data-zalo-result]").textContent =
+                    "Chọn ít nhất một ngày trong tuần (T2–CN).";
+                  return;
+                }
                 if (del && !confirm('Xóa lịch "' + c.name + '" khỏi laptop?'))
                   return;
                 if (
@@ -8214,20 +8832,26 @@
                   )
                 )
                   return;
+                const enabledVal =
+                  act === "enable"
+                    ? true
+                    : act === "pause"
+                      ? false
+                      : !!c.enabled;
                 const payload = del
                   ? { revision: c.revision }
                   : manual
-                  ? { revision: c.revision, recipientIds }
-                  : {
-                      revision: c.revision,
-                      recipientIds,
-                      message: el.querySelector("[data-zalo-message]").value,
-                      mentionAll: el.querySelector("[data-zalo-mention]")
-                        .checked,
-                      time: el.querySelector("[data-zalo-time]").value,
-                      days: [Number(el.querySelector("[data-zalo-day]").value)],
-                      enabled: btn.dataset.zaloAction === "enable",
-                    };
+                    ? { revision: c.revision, recipientIds }
+                    : {
+                        revision: c.revision,
+                        recipientIds,
+                        message: el.querySelector("[data-zalo-message]").value,
+                        mentionAll: el.querySelector("[data-zalo-mention]")
+                          .checked,
+                        time: el.querySelector("[data-zalo-time]").value,
+                        days: chosenDays,
+                        enabled: enabledVal,
+                      };
                 const kind = del ? "delete" : manual ? "sendNow" : "save";
                 btn.disabled = true;
                 try {
@@ -8237,7 +8861,7 @@
                     payload,
                   });
                   el.querySelector("[data-zalo-result]").textContent =
-                    "Đã xếp lệnh, chờ laptop thực hiện. Xem kết quả ở Lệnh từ web; bấm Cập nhật trạng thái sau khi hoàn thành để sửa tiếp.";
+                    "Đã xếp lệnh, chờ laptop thực hiện. Xem kết quả ở Lệnh điều khiển từ web; bấm Cập nhật trạng thái sau khi hoàn thành.";
                   const next = await api("/api/admin/zalo/state", {});
                   renderZaloStatus(next);
                 } catch (e) {
