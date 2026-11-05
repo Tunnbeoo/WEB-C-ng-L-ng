@@ -7978,21 +7978,79 @@
           missed: "Bỏ qua",
           pending: "Đang gửi",
         };
+        const kindLabels = {
+          create: "Tạo lịch",
+          save: "Lưu lịch",
+          sendNow: "Gửi ngay",
+          delete: "Xóa lịch",
+        };
+        const hasPending = data.commands.some((c) =>
+          ["queued", "claimed"].includes(c.status),
+        );
         $("#zaloCommands").innerHTML = data.commands.length
-          ? data.commands
+          ? (hasPending
+              ? '<div class="row" style="margin-bottom:8px"><button type="button" class="secondary" data-zalo-cancel-all="1">Hủy tất cả lệnh chờ</button></div>'
+              : "") +
+            data.commands
               .slice(0, 12)
               .map(
                 (c) =>
                   "<p><b>" +
                   esc(labels[c.status] || c.status) +
-                  "</b> · " +
+                  "</b>" +
+                  (c.kind ? " (" + esc(kindLabels[c.kind] || c.kind) + ")" : "") +
+                  " · " +
                   esc(zaloDate(c.at)) +
                   " · " +
                   esc(c.detail) +
+                  (["queued", "claimed"].includes(c.status)
+                    ? ' <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;margin-left:6px" data-zalo-cancel-cmd="' +
+                      esc(c.id) +
+                      '">Hủy lệnh chờ</button>'
+                    : "") +
                   "</p>",
               )
               .join("")
           : "Chưa có lệnh từ web.";
+        $("#zaloCommands")
+          .querySelectorAll("[data-zalo-cancel-cmd]")
+          .forEach((btn) => {
+            btn.onclick = async () => {
+              btn.disabled = true;
+              try {
+                await api("/api/admin/zalo/command", {
+                  kind: "cancel",
+                  commandId: btn.dataset.zaloCancelCmd,
+                });
+                const next = await api("/api/admin/zalo/state", {});
+                renderZaloStatus(next);
+              } catch (e) {
+                notice(e.message);
+              } finally {
+                btn.disabled = false;
+              }
+            };
+          });
+        const cancelAllBtn = $("#zaloCommands").querySelector(
+          "[data-zalo-cancel-all]",
+        );
+        if (cancelAllBtn) {
+          cancelAllBtn.onclick = async () => {
+            cancelAllBtn.disabled = true;
+            try {
+              await api("/api/admin/zalo/command", {
+                kind: "cancel",
+                all: true,
+              });
+              const next = await api("/api/admin/zalo/state", {});
+              renderZaloStatus(next);
+            } catch (e) {
+              notice(e.message);
+            } finally {
+              cancelAllBtn.disabled = false;
+            }
+          };
+        }
         $("#zaloHistory").innerHTML = s?.history?.length
           ? s.history
               .map(
@@ -8069,6 +8127,8 @@
             });
             $("#zcResult").textContent =
               "Đã xếp lệnh tạo lịch, chờ laptop thực hiện. Bấm Cập nhật trạng thái sau ít phút để thấy lịch mới.";
+            const next = await api("/api/admin/zalo/state", {});
+            renderZaloStatus(next);
           } catch (e) {
             $("#zcResult").textContent = e.message;
           } finally {
@@ -8168,18 +8228,45 @@
                       days: [Number(el.querySelector("[data-zalo-day]").value)],
                       enabled: btn.dataset.zaloAction === "enable",
                     };
+                const kind = del ? "delete" : manual ? "sendNow" : "save";
                 btn.disabled = true;
                 try {
                   await api("/api/admin/zalo/command", {
-                    kind: del ? "delete" : manual ? "sendNow" : "save",
+                    kind,
                     campaignId: c.id,
                     payload,
                   });
                   el.querySelector("[data-zalo-result]").textContent =
                     "Đã xếp lệnh, chờ laptop thực hiện. Xem kết quả ở Lệnh từ web; bấm Cập nhật trạng thái sau khi hoàn thành để sửa tiếp.";
+                  const next = await api("/api/admin/zalo/state", {});
+                  renderZaloStatus(next);
                 } catch (e) {
-                  el.querySelector("[data-zalo-result]").textContent =
-                    e.message;
+                  if (
+                    String(e.message || "").includes("đang có lệnh chờ") &&
+                    confirm(
+                      e.message +
+                        "\n\nBạn có muốn hủy lệnh chờ cũ của lịch này để gửi ngay lệnh mới không?",
+                    )
+                  ) {
+                    try {
+                      await api("/api/admin/zalo/command", {
+                        kind,
+                        campaignId: c.id,
+                        payload,
+                        force: true,
+                      });
+                      el.querySelector("[data-zalo-result]").textContent =
+                        "Đã hủy lệnh chờ cũ và xếp lệnh mới thành công.";
+                      const next = await api("/api/admin/zalo/state", {});
+                      renderZaloStatus(next);
+                    } catch (e2) {
+                      el.querySelector("[data-zalo-result]").textContent =
+                        e2.message;
+                    }
+                  } else {
+                    el.querySelector("[data-zalo-result]").textContent =
+                      e.message;
+                  }
                 } finally {
                   btn.disabled = false;
                 }

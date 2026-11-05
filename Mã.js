@@ -18255,7 +18255,19 @@ function dqZaloCommands_(p) {
   const all = p.getProperties();
   return Object.keys(all)
     .filter((k) => k.startsWith("DQ_ZALO_CMD_"))
-    .map((k) => JSON.parse(all[k]))
+    .map((k) => {
+      const c = JSON.parse(all[k]);
+      if (
+        ["queued", "claimed"].includes(c.status) &&
+        Date.now() - Date.parse(c.at) > 300000
+      ) {
+        c.status = c.status === "queued" ? "expired" : "unknown";
+        c.detail =
+          "Lệnh hết hạn hoặc mất xác nhận; kiểm tra Zalo trước khi gửi lại.";
+        p.setProperty(k, JSON.stringify(c));
+      }
+      return c;
+    })
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 50);
 }
@@ -18279,6 +18291,23 @@ function dqZaloAdmin_(action, b, actor) {
     throw Error("Thao tác không hợp lệ.");
   if (!p.getProperty("DQ_ZALO_KEY_HASH"))
     throw Error("Hãy kết nối laptop trước.");
+  const cmds = dqZaloCommands_(p);
+  if (b.kind === "cancel") {
+    const targets = cmds.filter(
+      (c) =>
+        ["queued", "claimed"].includes(c.status) &&
+        ((b.commandId && c.id === b.commandId) ||
+          (b.campaignId && c.campaignId === b.campaignId) ||
+          b.all === true),
+    );
+    targets.forEach((c) => {
+      c.status = "cancelled";
+      c.detail = "Đã hủy lệnh chờ từ web.";
+      c.finishedAt = new Date().toISOString();
+      p.setProperty("DQ_ZALO_CMD_" + c.id, JSON.stringify(c));
+    });
+    return { ok: true, cancelled: targets.length };
+  }
   const snap = JSON.parse(p.getProperty("DQ_ZALO_SNAPSHOT") || "null");
   if (!snap || Date.now() - Date.parse(snap.at) > 90000)
     throw Error(
@@ -18299,18 +18328,42 @@ function dqZaloAdmin_(action, b, actor) {
   )
     throw Error("Lịch gửi không hợp lệ.");
   if (JSON.stringify(b).length > 6000) throw Error("Nội dung quá dài.");
-  const cmds = dqZaloCommands_(p);
-  if (
-    cmds.some(
-      (c) =>
-        ["queued", "claimed"].includes(c.status) &&
-        c.campaignId === b.campaignId &&
-        Date.now() - Date.parse(c.at) < 300000,
-    )
-  )
-    throw Error(
-      "Lịch này đang có lệnh chờ. Kiểm tra kết quả trước khi gửi tiếp.",
-    );
+  const activeCmds = cmds.filter(
+    (c) =>
+      ["queued", "claimed"].includes(c.status) &&
+      c.campaignId === b.campaignId &&
+      Date.now() - Date.parse(c.at) < 300000,
+  );
+  if (activeCmds.length) {
+    if (b.force === true) {
+      activeCmds.forEach((c) => {
+        c.status = "cancelled";
+        c.detail = "Đã hủy lệnh cũ để gửi lệnh mới.";
+        c.finishedAt = new Date().toISOString();
+        p.setProperty("DQ_ZALO_CMD_" + c.id, JSON.stringify(c));
+      });
+    } else {
+      activeCmds
+        .filter((c) => c.status === "queued" && c.kind === "save")
+        .forEach((c) => {
+          c.status = "cancelled";
+          c.detail = "Đã gộp/thay bằng thao tác mới.";
+          c.finishedAt = new Date().toISOString();
+          p.setProperty("DQ_ZALO_CMD_" + c.id, JSON.stringify(c));
+        });
+      const blocking = activeCmds.filter((c) =>
+        ["queued", "claimed"].includes(c.status),
+      );
+      if (blocking.length)
+        throw Error(
+          "Lịch này đang có lệnh chờ (" +
+            (blocking[0].status === "claimed"
+              ? "laptop đang xử lý"
+              : "chờ laptop nhận") +
+            "). Bấm Hủy lệnh chờ hoặc đợi hoàn tất rồi gửi tiếp.",
+        );
+    }
+  }
   const c = {
     id: Utilities.getUuid(),
     at: new Date().toISOString(),
