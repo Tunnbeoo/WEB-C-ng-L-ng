@@ -2035,6 +2035,12 @@
       .branch-card.lvt {
         border-top: 3px solid #2f6fd0;
       }
+      .branch-card.clt {
+        border-top: 3px solid #d97706;
+      }
+      .branch-card.ctdm {
+        border-top: 3px solid #7c3aed;
+      }
       .branch-card h3 {
         margin: 0 0 6px;
         font-size: 17px;
@@ -2631,6 +2637,12 @@
       }
       .ov-branch-card.lvt {
         border-top: 3px solid #2f6fd0;
+      }
+      .ov-branch-card.clt {
+        border-top: 3px solid #d97706;
+      }
+      .ov-branch-card.ctdm {
+        border-top: 3px solid #7c3aed;
       }
       .ov-branch-head {
         display: flex;
@@ -3363,6 +3375,58 @@
     <div id="notice" role="status" aria-live="polite"></div>
     <footer>Đồng Quê · Số liệu dự kiến, chưa phải xác nhận thanh toán</footer>
     <script>
+      const DQ_BRANCHES = ["NVK", "LVT", "CLT", "CTDM"];
+      const DQ_BRANCH_NAMES = {
+        NVK: "Cây Trâm (NVK)",
+        LVT: "Chi nhánh LVT",
+        CLT: "Củi Lái Thiêu (CLT)",
+        CTDM: "Củi Thủ Dầu Một (CTDM)",
+      };
+      function dqNormalizeBranch(v) {
+        const s = String(v || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/đ/gi, "d")
+          .toUpperCase()
+          .trim();
+        if (!s) return "";
+        if (
+          s === "CTDM" ||
+          /\bCTDM\b/.test(s) ||
+          (s.includes("CUI") && (s.includes("TDM") || s.includes("THU DAU"))) ||
+          s.includes("THU DAU MOT")
+        )
+          return "CTDM";
+        if (
+          s === "CLT" ||
+          /\bCLT\b/.test(s) ||
+          (s.includes("CUI") && s.includes("LAI THIEU")) ||
+          s.includes("LAI THIEU")
+        )
+          return "CLT";
+        if (s === "LVT" || /\bLVT\b/.test(s) || s.includes("LE VAN THO"))
+          return "LVT";
+        if (
+          s === "NVK" ||
+          /\bNVK\b/.test(s) ||
+          s.includes("CAY TRAM") ||
+          s.includes("NGUYEN VAN KHOI")
+        )
+          return "NVK";
+        return DQ_BRANCHES.includes(s) ? s : "";
+      }
+      function dqBranchOptionsHtml(selected = "", includeAllLabel = "") {
+        return (
+          (includeAllLabel
+            ? `<option value="">${includeAllLabel}</option>`
+            : "") +
+          DQ_BRANCHES.map(
+            (b) =>
+              `<option value="${b}"${selected === b ? " selected" : ""}>${DQ_BRANCH_NAMES[b]}</option>`,
+          ).join("")
+        );
+      }
+
       /* Shared validation. No passwords appear in validation messages. */
       const AccountImport = (() => {
         const fold = (s) =>
@@ -3377,9 +3441,11 @@
             throw Error("Mỗi lần nhập từ 1 đến 200 tài khoản.");
           const counts = new Map();
           const items = rows.map((r, i) => {
-            const branch = String(r.branch ?? "")
-                .trim()
-                .toUpperCase(),
+            const branch =
+                dqNormalizeBranch(r.branch) ||
+                String(r.branch ?? "")
+                  .trim()
+                  .toUpperCase(),
               employeeId = String(r.employeeId ?? "").trim(),
               name = String(r.name ?? "").trim(),
               key = branch + "|" + employeeId,
@@ -3399,8 +3465,8 @@
           });
           return items.map((r) => {
             let error = r.issue || "";
-            if (!["NVK", "LVT"].includes(r.branch))
-              error = "Quán phải là NVK hoặc LVT.";
+            if (!DQ_BRANCHES.includes(r.branch))
+              error = "Quán phải là NVK, LVT, CLT hoặc CTDM.";
             else if (!/^[\p{L}\p{N}_-]{1,40}$/u.test(r.employeeId))
               error = "ID thiếu hoặc không hợp lệ.";
             else if (!r.name || r.name.length > 120)
@@ -3644,12 +3710,792 @@
       const ACCOUNT_TEMPLATE_BASE64 =
         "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";
 
+      function extractBiff8Sheets_(buffer) {
+        const u8 = new Uint8Array(buffer);
+        const dv = new DataView(buffer);
+        if (u8.length < 512 || u8[0] !== 0xd0 || u8[1] !== 0xcf)
+          throw Error("File không phải định dạng .xls BIFF8 hợp lệ.");
+        const sectorSize = 1 << dv.getUint16(0x1e, true);
+        const miniSectorSize = 1 << dv.getUint16(0x20, true);
+        const firstDirSec = dv.getInt32(0x30, true);
+        const miniCutoff = dv.getUint32(0x38, true) || 4096;
+        const firstMiniFatSec = dv.getInt32(0x3c, true);
+        const miniFatCount = dv.getInt32(0x40, true);
+        let difatSec = dv.getInt32(0x44, true);
+        const fatSecList = [];
+        for (let i = 0; i < 109; i++) {
+          const s = dv.getInt32(0x4c + i * 4, true);
+          if (s >= 0) fatSecList.push(s);
+        }
+        let guard = 0;
+        while (difatSec >= 0 && guard++ < 200) {
+          const off = (difatSec + 1) * sectorSize;
+          if (off + sectorSize > u8.length) break;
+          const perSec = sectorSize / 4 - 1;
+          for (let i = 0; i < perSec; i++) {
+            const s = dv.getInt32(off + i * 4, true);
+            if (s >= 0) fatSecList.push(s);
+          }
+          difatSec = dv.getInt32(off + sectorSize - 4, true);
+        }
+        const fat = [];
+        for (const s of fatSecList) {
+          const off = (s + 1) * sectorSize;
+          for (let i = 0; i < sectorSize && off + i + 4 <= u8.length; i += 4)
+            fat.push(dv.getInt32(off + i, true));
+        }
+        const readChain = (startSec, maxLen = 64 * 1024 * 1024) => {
+          const chunks = [];
+          let total = 0,
+            s = startSec,
+            steps = 0;
+          while (s >= 0 && s < fat.length && total < maxLen && steps++ < 100000) {
+            const off = (s + 1) * sectorSize,
+              end = Math.min(u8.length, off + sectorSize);
+            if (end > off) {
+              chunks.push(u8.subarray(off, end));
+              total += end - off;
+            }
+            s = fat[s];
+          }
+          const res = new Uint8Array(total);
+          let p = 0;
+          for (const c of chunks) {
+            res.set(c, p);
+            p += c.length;
+          }
+          return res;
+        };
+        const dirBytes = readChain(firstDirSec),
+          dirDv = new DataView(dirBytes.buffer, dirBytes.byteOffset, dirBytes.byteLength),
+          td16 = new TextDecoder("utf-16le"),
+          tdLatin = new TextDecoder("latin1");
+        let rootEntry = null,
+          wbEntry = null;
+        for (let off = 0; off + 128 <= dirBytes.length; off += 128) {
+          const type = dirBytes[off + 66],
+            nLen = Math.min(64, dirDv.getUint16(off + 64, true)),
+            name = td16.decode(dirBytes.subarray(off, off + Math.max(0, nLen - 2)));
+          const entry = {
+            name,
+            type,
+            start: dirDv.getInt32(off + 116, true),
+            size: dirDv.getUint32(off + 120, true),
+          };
+          if (type === 5 && !rootEntry) rootEntry = entry;
+          if (type === 2 && /^(Workbook|Book)$/i.test(name)) {
+            wbEntry = entry;
+            break;
+          }
+        }
+        if (!wbEntry) throw Error("Không tìm thấy luồng Workbook trong file .xls");
+        let wbBytes;
+        if (wbEntry.size < miniCutoff && rootEntry && rootEntry.start >= 0 && firstMiniFatSec >= 0) {
+          const miniStream = readChain(rootEntry.start, rootEntry.size),
+            miniFatBytes = readChain(firstMiniFatSec, miniFatCount * sectorSize),
+            mDv = new DataView(miniFatBytes.buffer, miniFatBytes.byteOffset, miniFatBytes.byteLength),
+            miniFat = [];
+          for (let i = 0; i + 4 <= miniFatBytes.length; i += 4) miniFat.push(mDv.getInt32(i, true));
+          wbBytes = new Uint8Array(wbEntry.size);
+          let s = wbEntry.start,
+            p = 0,
+            steps = 0;
+          while (s >= 0 && p < wbEntry.size && steps++ < 100000) {
+            const take = Math.min(miniSectorSize, wbEntry.size - p);
+            wbBytes.set(miniStream.subarray(s * miniSectorSize, s * miniSectorSize + take), p);
+            p += take;
+            s = miniFat[s] ?? -2;
+          }
+        } else {
+          wbBytes = readChain(wbEntry.start, wbEntry.size).subarray(0, wbEntry.size);
+        }
+        const wDv = new DataView(wbBytes.buffer, wbBytes.byteOffset, wbBytes.byteLength),
+          records = [];
+        for (let pos = 0; pos + 4 <= wbBytes.length; ) {
+          const op = wDv.getUint16(pos, true),
+            len = wDv.getUint16(pos + 2, true),
+            dataEnd = Math.min(wbBytes.length, pos + 4 + len);
+          records.push({ op, off: pos + 4, len: dataEnd - (pos + 4) });
+          pos = dataEnd;
+        }
+        const readSst = (startIdx) => {
+          const chunks = [{ off: records[startIdx].off, end: records[startIdx].off + records[startIdx].len }];
+          for (let k = startIdx + 1; k < records.length && records[k].op === 0x003c; k++)
+            chunks.push({ off: records[k].off, end: records[k].off + records[k].len });
+          let ci = 0,
+            pos = chunks[0].off + 8;
+          const totalCount = wDv.getUint32(chunks[0].off + 4, true);
+          const ensureB = (n) => {
+            while (ci < chunks.length && pos >= chunks[ci].end) {
+              ci++;
+              if (ci < chunks.length) pos = chunks[ci].off;
+            }
+            return ci < chunks.length && pos + n <= chunks[ci].end;
+          };
+          const u8b = () => {
+            ensureB(1);
+            return wbBytes[pos++];
+          };
+          const u16b = () => {
+            if (ci < chunks.length && pos + 2 <= chunks[ci].end) {
+              const v = wDv.getUint16(pos, true);
+              pos += 2;
+              return v;
+            }
+            return u8b() | (u8b() << 8);
+          };
+          const u32b = () => (u8b() | (u8b() << 8) | (u8b() << 16) | (u8b() << 24)) >>> 0;
+          const skipB = (n) => {
+            let rem = n;
+            while (rem > 0 && ci < chunks.length) {
+              const avail = chunks[ci].end - pos;
+              if (avail <= 0) {
+                ci++;
+                if (ci < chunks.length) pos = chunks[ci].off;
+                continue;
+              }
+              const take = Math.min(avail, rem);
+              pos += take;
+              rem -= take;
+            }
+          };
+          const sst = [];
+          for (let i = 0; i < totalCount && ci < chunks.length; i++) {
+            if (!ensureB(3)) break;
+            const cch = u16b(),
+              flags = u8b();
+            let u16 = flags & 1;
+            const rt = flags & 8 ? u16b() : 0,
+              ext = flags & 4 ? u32b() : 0;
+            let text = "",
+              rem = cch;
+            while (rem > 0 && ci < chunks.length) {
+              if (pos >= chunks[ci].end) {
+                ci++;
+                if (ci >= chunks.length) break;
+                pos = chunks[ci].off;
+                u16 = wbBytes[pos++] & 1;
+              }
+              const bpc = u16 ? 2 : 1,
+                availC = Math.floor((chunks[ci].end - pos) / bpc);
+              if (availC <= 0) {
+                ci++;
+                if (ci < chunks.length) {
+                  pos = chunks[ci].off;
+                  u16 = wbBytes[pos++] & 1;
+                }
+                continue;
+              }
+              const take = Math.min(rem, availC),
+                slice = wbBytes.subarray(pos, pos + take * bpc);
+              text += u16 ? td16.decode(slice) : tdLatin.decode(slice);
+              pos += take * bpc;
+              rem -= take;
+            }
+            if (rt) skipB(rt * 4);
+            if (ext) skipB(ext);
+            sst.push(text);
+          }
+          return sst;
+        };
+        const decodeRk = (rk) => {
+          const d100 = rk & 1,
+            isInt = rk & 2;
+          let v;
+          if (isInt) v = rk >> 2;
+          else {
+            const ab = new ArrayBuffer(8);
+            new DataView(ab).setUint32(4, rk & 0xfffffffc, true);
+            v = new DataView(ab).getFloat64(0, true);
+          }
+          return d100 ? v / 100 : v;
+        };
+        let sst = [];
+        const bounds = [];
+        for (let i = 0; i < records.length; i++) {
+          const rec = records[i];
+          if (rec.op === 0x0085 && rec.len >= 8) {
+            const off = wDv.getUint32(rec.off, true),
+              cch = wbBytes[rec.off + 6],
+              u16 = wbBytes[rec.off + 7] & 1,
+              sBytes = wbBytes.subarray(rec.off + 8, Math.min(rec.off + rec.len, rec.off + 8 + cch * (u16 ? 2 : 1)));
+            bounds.push({ off, name: u16 ? td16.decode(sBytes) : tdLatin.decode(sBytes) });
+          } else if (rec.op === 0x00fc) sst = readSst(i);
+        }
+        return bounds.map((b) => {
+          const rowMap = new Map();
+          const setC = (r, c, v) => {
+            if (!rowMap.has(r)) rowMap.set(r, []);
+            rowMap.get(r)[c] = v;
+          };
+          let lastF = null;
+          for (let pos = b.off; pos + 4 <= wbBytes.length; ) {
+            const op = wDv.getUint16(pos, true),
+              len = wDv.getUint16(pos + 2, true),
+              off = pos + 4;
+            if (op === 0x000a) break;
+            if (op === 0x00fd && len >= 10) {
+              setC(wDv.getUint16(off, true), wDv.getUint16(off + 2, true), sst[wDv.getUint32(off + 6, true)] ?? "");
+            } else if ((op === 0x0204 || op === 0x00d6) && len >= 8) {
+              const r = wDv.getUint16(off, true),
+                c = wDv.getUint16(off + 2, true),
+                cch = wDv.getUint16(off + 6, true),
+                sOff = off + 8;
+              setC(r, c, tdLatin.decode(wbBytes.subarray(sOff, sOff + cch)));
+            } else if (op === 0x0203 && len >= 14) {
+              setC(wDv.getUint16(off, true), wDv.getUint16(off + 2, true), wDv.getFloat64(off + 6, true));
+            } else if (op === 0x027e && len >= 10) {
+              setC(wDv.getUint16(off, true), wDv.getUint16(off + 2, true), decodeRk(wDv.getInt32(off + 6, true)));
+            } else if (op === 0x00bd && len >= 6) {
+              const r = wDv.getUint16(off, true),
+                c0 = wDv.getUint16(off + 2, true),
+                n = Math.floor((len - 6) / 6);
+              for (let j = 0; j < n; j++) setC(r, c0 + j, decodeRk(wDv.getInt32(off + 4 + j * 6 + 2, true)));
+            } else if (op === 0x0006 && len >= 20) {
+              const r = wDv.getUint16(off, true),
+                c = wDv.getUint16(off + 2, true);
+              lastF = { r, c };
+              if (wDv.getUint16(off + 12, true) !== 0xffff) setC(r, c, wDv.getFloat64(off + 6, true));
+            } else if (op === 0x0207 && lastF && len >= 3) {
+              const cch = wDv.getUint16(off, true),
+                u16 = wbBytes[off + 2] & 1,
+                sb = wbBytes.subarray(off + 3, off + 3 + cch * (u16 ? 2 : 1));
+              setC(lastF.r, lastF.c, u16 ? td16.decode(sb) : tdLatin.decode(sb));
+              lastF = null;
+            }
+            pos = Math.min(wbBytes.length, off + len);
+          }
+          const maxR = rowMap.size ? Math.max(...rowMap.keys()) : -1,
+            rows = [];
+          for (let r = 0; r <= maxR; r++) rows.push(rowMap.get(r) || []);
+          return { name: b.name, rows };
+        });
+      }
+
+      async function extractXlsxSheets_(buffer) {
+        const bytes = new Uint8Array(buffer),
+          dv = new DataView(buffer),
+          entries = Object.create(null);
+        let end = -1;
+        for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+          if (dv.getUint32(i, true) === 0x06054b50) {
+            end = i;
+            break;
+          }
+        }
+        if (end < 0) throw Error("File Excel bị hỏng hoặc không phải .xlsx.");
+        const count = dv.getUint16(end + 10, true);
+        let offset = dv.getUint32(end + 16, true);
+        for (let i = 0; i < count; i++) {
+          if (offset + 46 > bytes.length || dv.getUint32(offset, true) !== 0x02014b50) break;
+          const method = dv.getUint16(offset + 10, true),
+            size = dv.getUint32(offset + 20, true),
+            nl = dv.getUint16(offset + 28, true),
+            el = dv.getUint16(offset + 30, true),
+            cl = dv.getUint16(offset + 32, true),
+            local = dv.getUint32(offset + 42, true);
+          const name = new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nl));
+          offset += 46 + nl + el + cl;
+          if (!name.startsWith("xl/")) continue;
+          const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+          let data = bytes.slice(start, start + size);
+          if (method === 8) {
+            const ds = new DecompressionStream("deflate-raw");
+            data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer());
+          }
+          entries[name] = new TextDecoder("utf-8").decode(data);
+        }
+        const xml = (s) => new DOMParser().parseFromString(s || "", "application/xml");
+        const wb = xml(entries["xl/workbook.xml"]),
+          rels = xml(entries["xl/_rels/workbook.xml.rels"]);
+        const shared = entries["xl/sharedStrings.xml"]
+          ? [...xml(entries["xl/sharedStrings.xml"]).getElementsByTagNameNS("*", "si")].map((si) =>
+              [...si.getElementsByTagNameNS("*", "t")].map((t) => t.textContent || "").join(""),
+            )
+          : [];
+        const relMap = new Map();
+        for (const r of rels.getElementsByTagNameNS("*", "Relationship")) {
+          let t = r.getAttribute("Target") || "";
+          t = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, "");
+          relMap.set(r.getAttribute("Id") || "", t);
+        }
+        return [...wb.getElementsByTagNameNS("*", "sheet")]
+          .map((s) => {
+            const rid = s.getAttribute("r:id") || s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || "";
+            const path = relMap.get(rid);
+            if (!path || !entries[path]) return null;
+            const rowMap = new Map();
+            for (const row of xml(entries[path]).getElementsByTagNameNS("*", "row")) {
+              const rnum = Number(row.getAttribute("r") || 0) - 1,
+                arr = [];
+              for (const c of row.getElementsByTagNameNS("*", "c")) {
+                const letters = (c.getAttribute("r") || "").match(/^[A-Z]+/)?.[0];
+                if (!letters) continue;
+                let col = 0;
+                for (const l of letters) col = col * 26 + l.charCodeAt(0) - 64;
+                const type = c.getAttribute("t") || "",
+                  v = c.getElementsByTagNameNS("*", "v")[0]?.textContent || "";
+                const val =
+                  type === "s"
+                    ? shared[Number(v)] ?? ""
+                    : type === "inlineStr"
+                      ? [...c.getElementsByTagNameNS("*", "t")].map((t) => t.textContent || "").join("")
+                      : type === "str"
+                        ? v
+                        : v === ""
+                          ? ""
+                          : Number(v);
+                arr[col - 1] = val;
+              }
+              if (rnum >= 0) rowMap.set(rnum, arr);
+            }
+            const maxR = rowMap.size ? Math.max(...rowMap.keys()) : -1,
+              rows = [];
+            for (let r = 0; r <= maxR; r++) rows.push(rowMap.get(r) || []);
+            return { name: s.getAttribute("name") || "Sheet", rows };
+          })
+          .filter(Boolean);
+      }
+
+      async function readPayrollExcelWorkbook(file, branchHint) {
+        if (file.size > 12 * 1024 * 1024)
+          throw Error("File bảng lương quá lớn (giới hạn 12 MB).");
+        const buf = await file.arrayBuffer(),
+          u8 = new Uint8Array(buf);
+        const sheets =
+          u8.length >= 8 && u8[0] === 0xd0 && u8[1] === 0xcf
+            ? extractBiff8Sheets_(buf)
+            : await extractXlsxSheets_(buf);
+        const foldN = (s) =>
+          String(s ?? "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/gi, "d")
+            .toUpperCase()
+            .replace(/[^A-Z0-9 ]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        const slugId = (name) =>
+          foldN(name)
+            .replace(/\s+/g, "_")
+            .slice(0, 34) || "NV";
+        const numVal = (v) => {
+          if (typeof v === "number" && Number.isFinite(v)) return v;
+          const n = Number(String(v ?? "").replace(/[^\d.-]/g, ""));
+          return Number.isFinite(n) ? n : 0;
+        };
+        const knownIdByName = new Map();
+        if (typeof adminData !== "undefined" && adminData) {
+          const addKnown = (br, idVal, nm) => {
+            if (br !== branchHint || !idVal || !nm) return;
+            const fn = foldN(nm);
+            if (!fn) return;
+            const arr = knownIdByName.get(fn) || [];
+            if (!arr.includes(idVal)) arr.push(idVal);
+            knownIdByName.set(fn, arr);
+          };
+          (adminData.salaryProfiles || []).forEach((p) => {
+            const br = p.branch || String(p.key || "").split("|")[0];
+            const idVal = p.id || String(p.key || "").split("|").slice(1).join("|");
+            addKnown(br, idVal, p.name);
+          });
+          (adminData.employeeGroups || []).forEach((g) => {
+            const idVal = String(g.key || "").split("|").slice(1).join("|");
+            addKnown(g.branch, idVal, g.name);
+          });
+        }
+        const hasBLSheets = sheets.some((s) => {
+          const n = foldN(s.name);
+          return n.includes("BL KHU TRONG") || n.includes("BL KHU NGOAI");
+        });
+        const orderedSheets = hasBLSheets
+          ? [
+              ...sheets.filter((s) => {
+                const n = foldN(s.name);
+                return n.includes("BL KHU TRONG") || n.includes("BL KHU NGOAI");
+              }),
+              ...sheets.filter((s) => foldN(s.name).includes("DSNV")),
+            ]
+          : sheets;
+        const out = [],
+          seen = new Set();
+        for (const sh of orderedSheets) {
+          const sn = foldN(sh.name);
+          if (
+            (!hasBLSheets && (sn.includes("DSNV") || sn.includes("DANH SACH"))) ||
+            sn.includes("TONG HOP") ||
+            sn.includes("LD NGOAI") ||
+            sn.includes("CHUYEN KHOAN") ||
+            sn.includes("BAO CAO")
+          )
+            continue;
+          const baseSheetTeam = sn.includes("NGOAI")
+            ? "outside"
+            : sn.includes("TRONG")
+              ? "inside"
+              : "";
+          const sheetIsPT = /\bPT\b|PART\s*TIME/.test(sn);
+          const sheetIsFT = /\bFT\b|FULL\s*TIME/.test(sn);
+          const grid = sh.rows || [];
+          let hdr = -1,
+            cId = -1,
+            cName = -1,
+            cType = -1,
+            cRate = -1,
+            cHours = -1,
+            cAllowCols = [],
+            cAdv = -1,
+            cHeld = -1,
+            cTet = -1,
+            cBhxh = -1,
+            cAia = -1,
+            cAdjCols = [];
+          for (let r = 0; r < Math.min(grid.length, 25); r++) {
+            const rawLine = Array.from(grid[r] || [], (c) => String(c ?? "").trim());
+            const line = rawLine.map((c) => foldN(c));
+            const cn = line.findIndex(
+              (c) =>
+                c.includes("TEN NHAN VIEN") ||
+                c.includes("HO VA TEN") ||
+                c === "HO TEN" ||
+                c === "TEN" ||
+                c === "NAME" ||
+                c.includes("EMPLOYEE NAME") ||
+                c.includes("FULL NAME"),
+            );
+            const ci = line.findIndex(
+              (c) =>
+                c === "ID" ||
+                c === "MA NV" ||
+                c === "ID NV" ||
+                c === "MA NHAN VIEN" ||
+                c === "CODE" ||
+                c === "EMPLOYEE CODE",
+            );
+            const cHourly = rawLine.findIndex((raw, idx) => {
+              const fn = line[idx];
+              return /\$\s*\/\s*h|[dđ]\s*\/\s*h|\/gi[oơ]/i.test(raw) || (fn === "H" && raw.includes("/"));
+            });
+            const cBase = line.findIndex(
+              (c) => c.includes("LUONG CO BAN") || c.includes("MUC LUONG") || c === "LUONG",
+            );
+            const cr = cHourly >= 0 ? cHourly : cBase;
+            if (cn >= 0 && (ci >= 0 || cr >= 0)) {
+              hdr = r;
+              cId = ci;
+              cName = cn;
+              cType = line.findIndex((c) => c.includes("HINH THUC") || c.includes("LOAI"));
+              cRate = cr;
+              cHours = line.findIndex(
+                (c) =>
+                  c.includes("GIO CONG CHUAN") ||
+                  c.includes("GIO CHUAN") ||
+                  c.includes("CA CHUAN") ||
+                  c.includes("HRS CONG CHUAN") ||
+                  c === "HRS",
+              );
+              cAllowCols = line
+                .map((c, idx) =>
+                  c.includes("PHU CAP") || (c.includes("CHUYEN CAN") && !c.includes("TRU"))
+                    ? idx
+                    : -1,
+                )
+                .filter((idx) => idx >= 0);
+              cAdv = line.findIndex(
+                (c) => c.includes("TAM UNG") || c.includes("UNG LUONG") || c === "UNG",
+              );
+              cTet = line.findIndex(
+                (c) => c.includes("GIU TET") || c.includes("LUONG TET"),
+              );
+              cHeld = line.findIndex(
+                (c) =>
+                  !c.includes("TET") &&
+                  (c.includes("LUONG GIAM") ||
+                    c.includes("LUONG GIU") ||
+                    c.includes("GIU LUONG")),
+              );
+              cBhxh = line.findIndex((c) => c.includes("BHXH"));
+              cAia = line.findIndex((c) => c.includes("AIA"));
+              cAdjCols = line
+                .map((c, idx) =>
+                  c.includes("KHAU TRU") ||
+                  c.includes("TRU CHUYEN CAN") ||
+                  c.includes("TRU DI TRE") ||
+                  c.includes("TRU TIEN DP") ||
+                  c.includes("PHAT")
+                    ? idx
+                    : -1,
+                )
+                .filter((idx) => idx >= 0);
+              break;
+            }
+          }
+          if (hdr < 0) continue;
+          if (cRate < 0 && grid[hdr][4]) cRate = 4;
+          if (cHours < 0 && grid[hdr][6]) cHours = 6;
+          else if (cHours < 0 && grid[hdr][5]) cHours = 5;
+          let sectionTyp = sheetIsPT ? "hourly" : sheetIsFT ? "monthly" : "";
+          let sectionTeam = baseSheetTeam;
+          let skipSection = false;
+          for (let r = hdr + 1; r < grid.length; r++) {
+            const row = grid[r] || [],
+              name = String(row[cName] ?? "").trim(),
+              fn = foldN(name);
+            const rowPrefix = foldN([row[0], row[1], row[2], row[3]].join(" "));
+            if (rowPrefix.includes("LD NGOAI") || rowPrefix.includes("LAO DONG NGOAI")) {
+              skipSection = true;
+              continue;
+            }
+            if (rowPrefix.includes("KHU TRONG")) {
+              sectionTeam = "inside";
+              skipSection = false;
+              continue;
+            }
+            if (rowPrefix.includes("KHU NGOAI")) {
+              sectionTeam = "outside";
+              skipSection = false;
+              continue;
+            }
+            if (/\bFULL\s*TIME\b|\bFULLTIME\b/.test(rowPrefix) || fn === "FULL TIME" || fn === "FULLTIME") {
+              sectionTyp = "monthly";
+              continue;
+            }
+            if (/\bPART\s*TIME\b|\bPARTTIME\b/.test(rowPrefix) || fn === "PART TIME" || fn === "PARTTIME") {
+              sectionTyp = "hourly";
+              continue;
+            }
+            if (skipSection) continue;
+            if (!name || fn.startsWith("TONG") || fn === "TOTAL" || fn.includes("GHI CHU")) continue;
+            const rawId =
+              cId >= 0
+                ? String(row[cId] ?? "")
+                    .trim()
+                    .replace(/^['‘’"“”`]+/, "")
+                    .trim()
+                : "";
+            let empId = rawId
+              ? /^\d+$/.test(rawId)
+                ? String(parseInt(rawId, 10))
+                : rawId.replace(/\s+/g, "_").toUpperCase()
+              : "";
+            if (!empId) {
+              const nameCands = knownIdByName.get(fn) || [];
+              empId = nameCands.length === 1 ? nameCands[0] : slugId(name);
+            }
+            const rate = Math.round(Math.max(0, numVal(row[cRate]))),
+              rawHrs = cHours >= 0 ? Math.max(0, numVal(row[cHours])) : 0,
+              hrs = rawHrs > 0 && rawHrs <= 24 ? rawHrs : 0;
+            if (rate <= 0) continue;
+            const tTxt = cType >= 0 ? foldN(row[cType]) : "";
+            const isHourly =
+              sheetIsPT ||
+              tTxt.includes("PT") ||
+              tTxt.includes("PART") ||
+              tTxt.includes("GIO") ||
+              (sectionTyp === "hourly" && !tTxt) ||
+              (rate > 0 && rate < 500000);
+            const finalKey = branchHint + "|" + empId;
+            if (seen.has(finalKey)) continue;
+            seen.add(finalKey);
+            const sumCols = (cols) => Math.round(cols.reduce((s, ci) => s + Math.max(0, numVal(row[ci])), 0));
+            const inferredTeam =
+              /TRONG|BEP|TAP VU|THOT|CHAO|KHO|RUA CHEN/.test(tTxt)
+                ? "inside"
+                : /NGOAI|PHUC VU|PHA CHE|THU NGAN|TIEP THUC|ORDER|LE TAN|BAO VE/.test(tTxt)
+                  ? "outside"
+                  : "";
+            const rowTeam = sectionTeam || baseSheetTeam || inferredTeam;
+            out.push({
+              branch: branchHint,
+              id: empId,
+              name,
+              group: rowTeam === "inside" ? "TEAM TRONG" : rowTeam === "outside" ? "TEAM NGOÀI" : "",
+              team: rowTeam,
+              type: isHourly ? "hourly" : "monthly",
+              employment: isHourly ? "PT" : "FT",
+              hoursPerDay: isHourly ? 0 : hrs || 9,
+              ftKind: !isHourly && hrs >= 12 ? "stay" : "normal",
+              rate,
+              allowance: sumCols(cAllowCols),
+              advance: cAdv >= 0 ? Math.round(Math.max(0, numVal(row[cAdv]))) : 0,
+              heldSalary: cHeld >= 0 ? Math.round(Math.max(0, numVal(row[cHeld]))) : 0,
+              tetReserve: cTet >= 0 ? Math.round(Math.max(0, numVal(row[cTet]))) : 0,
+              socialInsurance: cBhxh >= 0 ? Math.round(Math.max(0, numVal(row[cBhxh]))) : 0,
+              aiaInsurance: cAia >= 0 ? Math.round(Math.max(0, numVal(row[cAia]))) : 0,
+              adjustment: sumCols(cAdjCols),
+              source: `${file.name} / ${sh.name}`,
+            });
+          }
+        }
+        return out;
+      }
+
+      function openSalarySheetImporter(defaultBranch = "NVK", defaultPeriod = "") {
+        const now = new Date(),
+          defPeriod =
+            defaultPeriod ||
+            filters.period ||
+            `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+        const defBr = dqNormalizeBranch(defaultBranch || filters.branch) || "NVK";
+        const d = modal(
+          `<h2>Nạp bảng lương tháng mới (.xlsx / .xls)</h2>
+          <p class="muted">Khi có thay đổi nhân sự hoặc mức lương mỗi tháng, nạp file Excel bảng lương để cập nhật hồ sơ lương &amp; áp dụng cho tháng đã chọn (hỗ trợ cả 4 chi nhánh NVK, LVT, CLT, CTDM).</p>
+          <div class="grid">
+            <div><label>Chi nhánh</label><select id="impSalBranch">${dqBranchOptionsHtml(defBr)}</select></div>
+            <div><label>Áp dụng cho tháng</label><input id="impSalPeriod" type="month" value="${esc(defPeriod)}" required></div>
+          </div>
+          <label>Chọn file bảng lương (.xlsx hoặc .xls)</label>
+          <input id="impSalFile" type="file" accept=".xlsx,.xls">
+          <label class="row" style="margin-top:8px"><input id="impSalApplyTerms" type="checkbox" checked> Tự động cập nhật mức lương &amp; giờ chuẩn cho tháng này (nếu chưa chốt)</label>
+          <label class="row"><input id="impSalDeductions" type="checkbox"> Nạp luôn Phụ cấp, Tạm ứng, Lương giam, BHXH có trong file</label>
+          <p id="impSalStatus" class="muted" role="status">Chọn file Excel để xem trước danh sách nhân viên.</p>
+          <div id="impSalPreview" class="table" style="max-height:260px;overflow:auto"></div>
+          <div class="row divider"><button id="impSalSave" disabled>Nạp &amp; lưu bảng lương</button><button class="secondary" data-close>Đóng</button></div>`,
+        );
+        let parsedRows = [];
+        const fileInp = d.querySelector("#impSalFile"),
+          brSel = d.querySelector("#impSalBranch"),
+          perInp = d.querySelector("#impSalPeriod"),
+          stat = d.querySelector("#impSalStatus"),
+          prev = d.querySelector("#impSalPreview"),
+          saveBtn = d.querySelector("#impSalSave");
+        const parseFile = async () => {
+          const f = fileInp.files?.[0];
+          if (!f) return;
+          const autoBr = dqNormalizeBranch(f.name);
+          if (autoBr) brSel.value = autoBr;
+          try {
+            stat.textContent = "Đang đọc " + f.name + "…";
+            parsedRows = await readPayrollExcelWorkbook(f, brSel.value);
+            if (!parsedRows.length) {
+              stat.textContent = "Không tìm thấy bảng lương hợp lệ trong file (cần cột Tên, Mức lương hoặc ID).";
+              prev.innerHTML = "";
+              saveBtn.disabled = true;
+              return;
+            }
+            const ft12 = parsedRows.filter((r) => r.type === "monthly" && r.hoursPerDay >= 12).length;
+            const ft9 = parsedRows.filter((r) => r.type === "monthly" && r.hoursPerDay < 12).length;
+            const pt = parsedRows.filter((r) => r.type === "hourly").length;
+            stat.textContent = `Đọc được ${parsedRows.length} nhân viên (${ft12} FT 12h · ${ft9} FT <12h · ${pt} PT).`;
+            prev.innerHTML = `<table><thead><tr><th>ID</th><th>Họ tên</th><th>Nhóm</th><th>Loại</th><th>Lương</th><th>Giờ chuẩn</th></tr></thead><tbody>${parsedRows
+              .map(
+                (r) =>
+                  `<tr><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.group || "—")}</td><td>${esc(r.employment)}</td><td>${money(r.rate)}</td><td>${r.type === "monthly" ? r.hoursPerDay + "h" : "Theo giờ"}</td></tr>`,
+              )
+              .join("")}</tbody></table>`;
+            saveBtn.disabled = false;
+          } catch (err) {
+            stat.textContent = "Lỗi đọc file: " + err.message;
+            prev.innerHTML = "";
+            saveBtn.disabled = true;
+          }
+        };
+        fileInp.onchange = parseFile;
+        brSel.onchange = () => fileInp.files?.[0] && parseFile();
+        saveBtn.onclick = async () => {
+          if (!parsedRows.length) return;
+          saveBtn.disabled = true;
+          try {
+            const res = await api("/api/admin/import-salary-sheet", {
+              branch: brSel.value,
+              period: perInp.value,
+              source: fileInp.files?.[0]?.name || "Excel",
+              applyToTerms: d.querySelector("#impSalApplyTerms").checked,
+              importDeductions: d.querySelector("#impSalDeductions").checked,
+              rows: parsedRows.map((r) => ({ ...r, branch: brSel.value })),
+            });
+            d.close();
+            if (document.body.classList.contains("attendance-mode")) {
+              adminData = await api("/api/admin/state");
+              adminLoadedAt = Date.now();
+              setSync(true);
+              const frame = $("#attendanceFrame");
+              if (frame?.contentWindow) {
+                try {
+                  frame.contentWindow.postMessage(
+                    { type: "dq-payroll-profiles", profiles: adminData?.salaryProfiles || [] },
+                    "*",
+                  );
+                } catch {}
+              }
+            } else {
+              await admin();
+            }
+            try {
+              localStorage.setItem(
+                "dq-custom-payroll-profiles-v1",
+                JSON.stringify(adminData?.salaryProfiles || []),
+              );
+            } catch {}
+            notify(
+              `Đã nạp ${res.count} hồ sơ lương (${res.branch} · ${res.period}), cập nhật ${res.appliedTerms} cấu hình tháng.`,
+            );
+          } catch (err) {
+            stat.textContent = "Không lưu được: " + err.message;
+            saveBtn.disabled = false;
+          }
+        };
+      }
+
+      function openBackupRestoreModal() {
+        const d = modal(
+          `<h2>Khôi phục / Ghép dữ liệu bảng lương cũ (.json)</h2>
+          <p class="muted">Dùng file <code>dongque-backup.json</code> tải từ bản Apps Script cũ để đưa toàn bộ dữ liệu công, bảng lương, hồ sơ và tài khoản sang bản mới này.</p>
+          <label>Chọn file sao lưu (.json)</label>
+          <input id="restoreJsonFile" type="file" accept=".json,application/json">
+          <label class="row" style="margin-top:8px"><input id="restoreOverwrite" type="checkbox"> Ghi đè các kỳ chưa chốt &amp; hồ sơ trùng (bỏ tick để chỉ ghép phần còn thiếu)</label>
+          <p id="restoreStatus" class="muted" role="status">Chọn file JSON để kiểm tra nội dung trước khi khôi phục.</p>
+          <div class="row divider"><button id="restoreRunBtn" disabled>Khôi phục dữ liệu vào hệ thống</button><button class="secondary" data-close>Đóng</button></div>`,
+        );
+        let parsed = null;
+        const inp = d.querySelector("#restoreJsonFile"),
+          stat = d.querySelector("#restoreStatus"),
+          btn = d.querySelector("#restoreRunBtn");
+        inp.onchange = async () => {
+          const f = inp.files?.[0];
+          if (!f) return;
+          try {
+            parsed = JSON.parse(await f.text());
+            const b = Object.keys(parsed.batches || {}).length,
+              t = Object.keys(parsed.terms || {}).length,
+              p = Object.keys(parsed.salaryProfiles || {}).length,
+              u = (parsed.users || []).length;
+            stat.textContent = `Sẵn sàng: ${b} kỳ công, ${t} cấu hình lương, ${p} hồ sơ nhân sự, ${u} tài khoản.`;
+            btn.disabled = false;
+          } catch (err) {
+            parsed = null;
+            btn.disabled = true;
+            stat.textContent = "File JSON không hợp lệ: " + err.message;
+          }
+        };
+        btn.onclick = async () => {
+          if (!parsed) return;
+          btn.disabled = true;
+          try {
+            const res = await api("/api/admin/restore-backup", {
+              backup: parsed,
+              overwrite: d.querySelector("#restoreOverwrite").checked,
+            });
+            d.close();
+            await admin();
+            notify(
+              `Đã đưa sang ${res.batches} kỳ công, ${res.terms} cấu hình lương, ${res.profiles} hồ sơ, ${res.users} tài khoản.`,
+            );
+          } catch (err) {
+            stat.textContent = "Lỗi khôi phục: " + err.message;
+            btn.disabled = false;
+          }
+        };
+      }
+
       let accountFilters = { query: "", branch: "", status: "" };
       function setupAccountTools() {
         const toolbar = document.createElement("div");
         toolbar.className = "account-tools";
         toolbar.innerHTML =
-          '<div class="row"><button id="bulkAccounts" class="secondary">Nhập tài khoản từ Excel</button><button id="accountTemplate" class="secondary">Tải mẫu Excel</button></div><div class="account-filters"><label>Tìm tên / ID<input id="accountSearch" placeholder="Ví dụ: Minh Trung hoặc NVK-59"></label><label>Quán<select id="accountBranch"><option value="">Tất cả quán</option><option>NVK</option><option>LVT</option></select></label><label>Trạng thái<select id="accountStatus"><option value="">Tất cả trạng thái</option><option value="pending">Chờ duyệt</option><option value="active">Nhân viên đang hoạt động</option><option value="locked">Đã khóa</option><option value="admin">Quản trị</option></select></label></div><p id="accountCount" class="muted" role="status"></p>';
+          '<div class="row"><button id="bulkAccounts" class="secondary">Nhập tài khoản từ Excel</button><button id="accountTemplate" class="secondary">Tải mẫu Excel</button></div><div class="account-filters"><label>Tìm tên / ID<input id="accountSearch" placeholder="Ví dụ: Minh Trung hoặc NVK-59"></label><label>Quán<select id="accountBranch">' +
+          dqBranchOptionsHtml("", "Tất cả quán") +
+          '</select></label><label>Trạng thái<select id="accountStatus"><option value="">Tất cả trạng thái</option><option value="pending">Chờ duyệt</option><option value="active">Nhân viên đang hoạt động</option><option value="locked">Đã khóa</option><option value="admin">Quản trị</option></select></label></div><p id="accountCount" class="muted" role="status"></p>';
         const table = $("#content .table");
         table.before(toolbar);
         $("#accountSearch").value = accountFilters.query;
@@ -4289,7 +5135,7 @@
             { label: "Chờ xử lý", value: String(count("open")), cls: count("open") ? "warn" : "" },
             { label: "Đã xử lý", value: String(count("resolved")) },
             { label: "Giữ nguyên", value: String(count("rejected")) },
-            { label: "Tổng yêu cầu", value: String(all.length), sub: filters.branch || "Hai quán" },
+            { label: "Tổng yêu cầu", value: String(all.length), sub: filters.branch || "Tất cả chi nhánh" },
           ]) +
           '<section class="card s5-bar"><div class="s5-toolbar"><label>Tìm nhân viên / nội dung<input id="reqQ" type="search"></label><label>Trạng thái<select id="requestStatus"><option value="">Tất cả</option><option value="open">Chờ xử lý</option><option value="resolved">Đã xử lý</option><option value="rejected">Giữ nguyên</option></select></label></div></section><div id="requestRows"></div>';
         $("#reqQ").value = s5ReqState.q;
@@ -4434,7 +5280,7 @@
                 cls: sum((e) => e.warnings) ? "warn" : "",
               },
             ]) +
-            '<div class="row" style="margin:-6px 0 16px"><button type="button" class="secondary" id="s5PayrollCsv">Xuất CSV bảng lương đang lọc</button></div>';
+            '<div class="row" style="margin:-6px 0 16px"><button type="button" class="secondary" id="s5PayrollCsv">Xuất CSV bảng lương đang lọc</button><button type="button" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls)</button><button type="button" class="secondary" data-open-restore-backup>↑ Khôi phục / Ghép dữ liệu cũ (.json)</button></div>';
           $("#s5PayrollCsv").onclick = () =>
             s5Csv("Bang-luong-du-kien.csv", [
               ["Kỳ", "Quán", "ID", "Tên", "Giờ thường", "Giờ OT", "Lương chính", "OT", "Phụ cấp", "Dự kiến thực nhận", "Đã trả", "Còn lại", "Trạng thái kỳ"],
@@ -4550,13 +5396,11 @@
         }
         strip.innerHTML = s5Strip([
           {
-            label: "Tổng nhân sự hai quán",
+            label: "Tổng nhân sự các chi nhánh",
             value: String(groups.length),
-            sub:
-              groups.filter((p) => p.branch === "NVK").length +
-              " NVK · " +
-              groups.filter((p) => p.branch === "LVT").length +
-              " LVT",
+            sub: DQ_BRANCHES.map(
+              (b) => groups.filter((p) => p.branch === b).length + " " + b,
+            ).join(" · "),
             cls: "main",
           },
           {
@@ -4798,11 +5642,15 @@
         generation: 0,
         busy: false,
       };
+      let hubRenderGen = 0;
       function stopSheetRefresh() {
         clearTimeout(sheetView.timer);
         sheetView.timer = null;
         sheetView.generation++;
         sheetView.busy = false;
+        hubRenderGen++;
+        if (typeof ovRenderGen !== "undefined") ovRenderGen++;
+        if (typeof zaloPageGeneration !== "undefined") zaloPageGeneration++;
       }
       function sheetCol(n) {
         let s = "";
@@ -4813,16 +5661,27 @@
       async function sheetsPage() {
         stopSheetRefresh();
         const generation = sheetView.generation;
+        if (!$("#content")) return;
         $("#content").innerHTML =
           '<section class="card"><p>Đang kết nối ba file…</p></section>';
         try {
           const catalog = await api("/api/admin/sheets/catalog", {});
-          if (tab !== "sheets" || generation !== sheetView.generation) return;
+          if (
+            tab !== "sheets" ||
+            generation !== sheetView.generation ||
+            document.body.classList.contains("attendance-mode") ||
+            !$("#content")
+          )
+            return;
           sheetView.catalog = catalog;
           renderSheetControls();
           await readSheetPage();
         } catch (e) {
-          if (tab === "sheets")
+          if (
+            tab === "sheets" &&
+            !document.body.classList.contains("attendance-mode") &&
+            $("#content")
+          )
             $("#content").innerHTML =
               '<section class="card"><h2>Chưa kết nối được</h2><p>' +
               esc(e.message) +
@@ -4831,6 +5690,7 @@
         }
       }
       function renderSheetControls() {
+        if (!$("#content")) return;
         const sources = sheetView.catalog.sources,
           source =
             sources.find((s) => s.key === sheetView.source) || sources[0];
@@ -4887,7 +5747,7 @@
         $("#sheetTab").onchange = (e) => {
           stopSheetRefresh();
           sheetView.data = null;
-          $("#sheetBody").innerHTML = "";
+          if ($("#sheetBody")) $("#sheetBody").innerHTML = "";
           sheetView.sheetId = Number(e.target.value);
           sheetView.start = 1;
           readSheetPage();
@@ -4895,31 +5755,49 @@
         $("#sheetReload").onclick = () => readSheetPage();
         $("#sheetCatalog").onclick = sheetsPage;
         if (source.error) {
-          $("#sheetStatus").textContent = source.error;
-          $("#sheetTab").disabled = true;
+          if ($("#sheetStatus")) $("#sheetStatus").textContent = source.error;
+          if ($("#sheetTab")) $("#sheetTab").disabled = true;
         }
       }
       async function readSheetPage() {
         clearTimeout(sheetView.timer);
-        if (sheetView.busy || sheetView.sheetId == null || tab !== "sheets")
+        if (
+          sheetView.busy ||
+          sheetView.sheetId == null ||
+          tab !== "sheets" ||
+          document.body.classList.contains("attendance-mode")
+        )
           return;
         const generation = sheetView.generation;
         sheetView.busy = true;
-        $("#sheetReload").disabled = true;
-        $("#sheetStatus").textContent = "Đang đọc dữ liệu mới…";
+        if ($("#sheetReload")) $("#sheetReload").disabled = true;
+        if ($("#sheetStatus"))
+          $("#sheetStatus").textContent = "Đang đọc dữ liệu mới…";
         try {
           const data = await api("/api/admin/sheets/table", {
             source: sheetView.source,
             sheetId: sheetView.sheetId,
             start: sheetView.start,
           });
-          if (generation !== sheetView.generation || tab !== "sheets") return;
+          if (
+            generation !== sheetView.generation ||
+            tab !== "sheets" ||
+            document.body.classList.contains("attendance-mode") ||
+            !$("#sheetBody")
+          )
+            return;
           sheetView.data = data;
           renderSourceTable();
-          $("#sheetStatus").textContent =
-            "Đã đọc thành công lúc " + dt(data.checkedAt) + ".";
+          if ($("#sheetStatus"))
+            $("#sheetStatus").textContent =
+              "Đã đọc thành công lúc " + dt(data.checkedAt) + ".";
         } catch (e) {
-          if (generation === sheetView.generation && tab === "sheets")
+          if (
+            generation === sheetView.generation &&
+            tab === "sheets" &&
+            !document.body.classList.contains("attendance-mode") &&
+            $("#sheetStatus")
+          )
             $("#sheetStatus").textContent =
               "Chưa cập nhật: " +
               e.message +
@@ -5265,13 +6143,18 @@
       }
       async function openAttendance() {
         try {
+          stopSheetRefresh();
+          clearTimeout(attendanceReadTimer);
+          document.body.classList.add("attendance-mode");
           notify("Đang mở trang chấm công…");
           const html = await api("/api/admin/attendance");
+          stopSheetRefresh();
           document.body.classList.remove("admin-mode");
           document.body.classList.add("attendance-mode");
           $("#app").innerHTML =
-            '<div class="attendance-toolbar"><button id="backToAdmin">← Quản trị lương</button><label class="attendance-upload">Chọn file chấm công<input id="attendanceUpload" type="file" accept=".xls,.xlsx" disabled></label><span id="attendanceStatus" role="status">Đang khởi tạo…</span></div><iframe id="attendanceFrame" title="Xử lý chấm công" sandbox="allow-scripts allow-same-origin allow-modals allow-downloads"></iframe>';
+            '<div class="attendance-toolbar"><button id="backToAdmin">← Quản trị lương</button><label class="attendance-upload">Chọn file chấm công<input id="attendanceUpload" type="file" accept=".xls,.xlsx,.csv,.txt" disabled></label><button type="button" class="secondary" data-open-salary-import>+ Nạp bảng lương (.xlsx/.xls)</button><span id="attendanceStatus" role="status">Đang khởi tạo…</span></div><iframe id="attendanceFrame" title="Xử lý chấm công" sandbox="allow-scripts allow-same-origin allow-modals allow-downloads"></iframe>';
           $("#backToAdmin").onclick = () => {
+            clearTimeout(attendanceReadTimer);
             document.body.classList.remove("attendance-mode");
             admin();
           };
@@ -5279,25 +6162,30 @@
             const f = e.target.files?.[0];
             if (!f) return;
             const input = e.target;
+            const statusEl = $("#attendanceStatus");
             input.disabled = true;
-            $("#attendanceStatus").textContent = "Đang đọc " + f.name + "…";
+            if (statusEl) statusEl.textContent = "Đang đọc " + f.name + "…";
             clearTimeout(attendanceReadTimer);
             attendanceReadTimer = setTimeout(() => {
-              input.disabled = false;
-              $("#attendanceStatus").textContent =
-                "Bộ đọc chưa phản hồi. Hãy mở lại Chấm công rồi chọn lại file.";
+              if ($("#attendanceUpload")) $("#attendanceUpload").disabled = false;
+              if ($("#attendanceStatus"))
+                $("#attendanceStatus").textContent =
+                  "Bộ đọc chưa phản hồi. Hãy mở lại Chấm công rồi chọn lại file.";
             }, 45000);
             try {
               const bytes = await f.arrayBuffer();
-              $("#attendanceFrame").contentWindow.postMessage(
+              const frame = $("#attendanceFrame");
+              if (!frame?.contentWindow) throw Error("Khung đọc chấm công chưa sẵn sàng.");
+              frame.contentWindow.postMessage(
                 { type: "dq-attendance-file", name: f.name, bytes },
                 "*",
                 [bytes],
               );
             } catch (err) {
               clearTimeout(attendanceReadTimer);
-              $("#attendanceStatus").textContent =
-                "Không đọc được file: " + err.message;
+              if ($("#attendanceStatus"))
+                $("#attendanceStatus").textContent =
+                  "Không đọc được file: " + err.message;
               input.disabled = false;
             } finally {
               input.value = "";
@@ -5305,25 +6193,40 @@
           };
           $("#attendanceFrame").srcdoc = html;
         } catch (e) {
+          if (!$("#attendanceFrame"))
+            document.body.classList.remove("attendance-mode");
           notify(e.message);
         }
       }
       window.addEventListener("message", (e) => {
         const frame = $("#attendanceFrame");
         if (!frame || e.source !== frame.contentWindow) return;
+        const uploadEl = $("#attendanceUpload"),
+          statusEl = $("#attendanceStatus");
         if (e.data?.type === "dq-attendance-ready") {
           try {
             frame.contentWindow.postMessage({ type: "dq-theme", theme: currentTheme() }, "*");
+            frame.contentWindow.postMessage(
+              { type: "dq-payroll-profiles", profiles: adminData?.salaryProfiles || [] },
+              "*",
+            );
+            if (filters.branch) {
+              frame.contentWindow.postMessage(
+                { type: "dq-set-branch", branch: filters.branch },
+                "*",
+              );
+            }
           } catch (err) {}
-          $("#attendanceUpload").disabled = false;
-          $("#attendanceStatus").textContent =
-            "Chọn file .xls hoặc .xlsx để bắt đầu.";
-          $("#notice").className = "";
+          if (uploadEl) uploadEl.disabled = false;
+          if (statusEl)
+            statusEl.textContent =
+              "Chọn file .xls, .xlsx hoặc .csv để bắt đầu.";
+          if ($("#notice")) $("#notice").className = "";
         }
         if (e.data?.type === "dq-attendance-status") {
           clearTimeout(attendanceReadTimer);
-          $("#attendanceStatus").textContent = e.data.text;
-          $("#attendanceUpload").disabled = false;
+          if (statusEl) statusEl.textContent = e.data.text;
+          if (uploadEl) uploadEl.disabled = false;
         }
         if (e.data?.type === "dq-attendance-height") {
           const h = Number(e.data.height);
@@ -5341,6 +6244,7 @@
           return;
         try {
           const result = await api("/api/admin/import", ev.data.payload);
+          adminLoadedAt = 0;
           ev.source.postMessage(
             { type: "dq-import-result", id: ev.data.id, result },
             "*",
@@ -5353,6 +6257,16 @@
         }
       });
       document.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-open-salary-import]")) {
+          e.preventDefault();
+          openSalarySheetImporter(filters.branch || "NVK", filters.period || "");
+          return;
+        }
+        if (e.target.closest("[data-open-restore-backup]")) {
+          e.preventDefault();
+          openBackupRestoreModal();
+          return;
+        }
         const a = e.target.closest("a");
         if (!a) return;
         if (a.getAttribute("href") === "/attendance") {
@@ -5536,7 +6450,7 @@
                 "</div>",
             )
             .join("") +
-          '</nav><div class="side-bottom"><b>NVK &amp; LVT</b><p>Hai quán · một nơi quản lý</p><a href="/api/admin/backup">↓ Tải bản sao lưu</a><button type="button" class="side-collapse" id="sideCollapse" aria-label="Thu gọn menu">' +
+          '</nav><div class="side-bottom"><b>4 chi nhánh Đồng Quê</b><p>NVK · LVT · CLT · CTDM</p><a href="/api/admin/backup">↓ Tải bản sao lưu</a><button type="button" class="secondary" data-open-restore-backup style="width:100%;margin:4px 0">↑ Ghép dữ liệu cũ (.json)</button><button type="button" class="secondary" data-open-salary-import style="width:100%;margin:0 0 6px">+ Nạp bảng lương tháng</button><button type="button" class="side-collapse" id="sideCollapse" aria-label="Thu gọn menu">' +
           ICON.chevrons +
           "<span>Thu gọn</span></button></div></aside>"
         );
@@ -5558,7 +6472,9 @@
         $("#who").innerHTML =
           '<div class="hdr">' +
           (isAdmin
-            ? '<select id="hdrBranch" aria-label="Chi nhánh"><option value="">Tất cả chi nhánh</option><option value="NVK">Cây Trâm (NVK)</option><option value="LVT">LVT</option></select><select id="hdrPeriod" aria-label="Kỳ dữ liệu"><option value="">Kỳ mặc định</option></select><span class="sync" id="hdrSync" role="status">Đang tải…</span><button type="button" class="icon-btn" id="hdrRefresh" aria-label="Làm mới dữ liệu" title="Làm mới dữ liệu">' +
+            ? '<select id="hdrBranch" aria-label="Chi nhánh">' +
+              dqBranchOptionsHtml("", "Tất cả chi nhánh") +
+              '</select><select id="hdrPeriod" aria-label="Kỳ dữ liệu"><option value="">Kỳ mặc định</option></select><span class="sync" id="hdrSync" role="status">Đang tải…</span><button type="button" class="icon-btn" id="hdrRefresh" aria-label="Làm mới dữ liệu" title="Làm mới dữ liệu">' +
               ICON.refresh +
               '</button><button type="button" class="icon-btn" id="hdrBell" aria-label="Thông báo" title="Thông báo">' +
               ICON.bell +
@@ -5632,10 +6548,23 @@
           syncHeaderFilters();
           $("#hdrBranch").onchange = () => {
             filters.branch = $("#hdrBranch").value;
+            if (document.body.classList.contains("attendance-mode")) {
+              const frame = $("#attendanceFrame");
+              if (frame?.contentWindow) {
+                try {
+                  frame.contentWindow.postMessage(
+                    { type: "dq-set-branch", branch: filters.branch },
+                    "*",
+                  );
+                } catch {}
+              }
+              return;
+            }
             switchTab(tab);
           };
           $("#hdrPeriod").onchange = () => {
             filters.period = $("#hdrPeriod").value;
+            if (document.body.classList.contains("attendance-mode")) return;
             switchTab(tab);
           };
           $("#hdrBell").onclick = () => switchTab("notifications");
@@ -5646,7 +6575,22 @@
             try {
               ovRevenueCache = null;
               ovCogsCache = {};
-              await admin();
+              if (document.body.classList.contains("attendance-mode")) {
+                adminData = await api("/api/admin/state");
+                adminLoadedAt = Date.now();
+                setSync(true);
+                const frame = $("#attendanceFrame");
+                if (frame?.contentWindow) {
+                  try {
+                    frame.contentWindow.postMessage(
+                      { type: "dq-payroll-profiles", profiles: adminData?.salaryProfiles || [] },
+                      "*",
+                    );
+                  } catch {}
+                }
+              } else {
+                await admin();
+              }
             } catch (e) {
               setSync(false);
               notify(e.message);
@@ -5697,7 +6641,7 @@
       }
       function forgotPasswordModal() {
         const d = modal(
-          '<h2>Quên mật khẩu hoặc chờ duyệt?</h2><p>Hệ thống bảo mật hai lớp theo Quán + ID nhân viên. Bạn có thể xử lý theo một trong hai cách:</p><div class="banner"><b>Cách 1 — Có mã kích hoạt từ Quản lý:</b><br>Nếu quản lý đã cấp mã đặt lại mật khẩu, bấm nút bên dưới để tự tạo mật khẩu mới.</div><div class="auth-pending-notice"><div><b>Cách 2 — Tài khoản mới đăng ký chờ duyệt:</b><br>Tài khoản định dạng <code>NVK-ID</code> hoặc <code>LVT-ID</code> vừa đăng ký cần Quản lý xác minh đúng người trên bảng lương trước khi mở quyền đăng nhập.</div></div><div class="row divider"><button type="button" id="goActivateFromHelp">Nhập mã kích hoạt</button><button type="button" class="secondary" data-close>Đã hiểu</button></div>',
+          '<h2>Quên mật khẩu hoặc chờ duyệt?</h2><p>Hệ thống bảo mật hai lớp theo Quán + ID nhân viên. Bạn có thể xử lý theo một trong hai cách:</p><div class="banner"><b>Cách 1 — Có mã kích hoạt từ Quản lý:</b><br>Nếu quản lý đã cấp mã đặt lại mật khẩu, bấm nút bên dưới để tự tạo mật khẩu mới.</div><div class="auth-pending-notice"><div><b>Cách 2 — Tài khoản mới đăng ký chờ duyệt:</b><br>Tài khoản định dạng <code>NVK-ID</code>, <code>LVT-ID</code>, <code>CLT-ID</code> hoặc <code>CTDM-ID</code> vừa đăng ký cần Quản lý xác minh đúng người trên bảng lương trước khi mở quyền đăng nhập.</div></div><div class="row divider"><button type="button" id="goActivateFromHelp">Nhập mã kích hoạt</button><button type="button" class="secondary" data-close>Đã hiểu</button></div>',
         );
         const btn = d.querySelector("#goActivateFromHelp");
         if (btn)
@@ -5715,15 +6659,15 @@
         const checkIco =
           '<i><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></i>';
         $("#app").innerHTML =
-          '<section class="auth-shell"><div class="auth-brand"><div><div class="auth-brand-top"><div class="auth-logo-mark"><span>ĐQ</span>ĐỒNG QUÊ · F&amp;B ERP</div><span class="auth-pill">Thiết lập lần đầu</span></div><h1>Quản trị tập trung.<br>Rõ từng khoản lương.</h1><p>Khởi tạo tài khoản Quản trị viên duy nhất nắm toàn quyền phê duyệt nhân sự, chấm công, bảng lương và đối soát vận hành hai chi nhánh.</p>' +
+          '<section class="auth-shell"><div class="auth-brand"><div><div class="auth-brand-top"><div class="auth-logo-mark"><span>ĐQ</span>ĐỒNG QUÊ · F&amp;B ERP</div><span class="auth-pill">Thiết lập lần đầu</span></div><h1>Quản trị tập trung.<br>Rõ từng khoản lương.</h1><p>Khởi tạo tài khoản Quản trị viên duy nhất nắm toàn quyền phê duyệt nhân sự, chấm công, bảng lương và đối soát vận hành 4 chi nhánh.</p>' +
           authIllustration() +
           '<ul class="auth-features"><li>' +
           checkIco +
           "<span>Công chuẩn mỗi tháng = số ngày trong tháng − 2 ngày off.</span></li><li>" +
           checkIco +
-          "<span>Tự động nạp dữ liệu công &amp; cấu hình lương nội bộ hai chi nhánh.</span></li><li>" +
+          "<span>Tự động giữ dữ liệu công/lương cũ và nạp bảng lương mới các chi nhánh.</span></li><li>" +
           checkIco +
-          '<span>Mã hóa mật khẩu PBKDF2 600.000 vòng ngay trên trình duyệt.</span></li></ul></div><div class="auth-branches"><div class="auth-branch-chip"><b>Cây Trâm (NVK)</b><small>Quản lý công, lương &amp; doanh thu</small></div><div class="auth-branch-chip"><b>Chi nhánh LVT</b><small>Quản lý công, lương &amp; COGS</small></div></div></div><form class="card auth-panel" id="setup"><div class="auth-panel-head"><span class="eyebrow">BƯỚC KHỞI TẠO HỆ THỐNG</span><h2>Tạo tài khoản quản trị</h2><p>Bạn tự đặt mật khẩu riêng tại đây; hệ thống không lưu mật khẩu dạng văn bản thuần.</p></div><label>Họ tên quản trị viên</label><input name="name" required autocomplete="name" placeholder="Ví dụ: Nguyễn Văn An"><label>Tên đăng nhập</label><input name="id" required pattern="[a-zA-Z0-9._-]+" autocomplete="username" placeholder="Ví dụ: admin"><label>Mật khẩu riêng (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><button class="wide" type="submit">Khởi tạo hệ thống quản trị →</button></form></section>';
+          '<span>Mã hóa mật khẩu PBKDF2 600.000 vòng ngay trên trình duyệt.</span></li></ul></div><div class="auth-branches"><div class="auth-branch-chip"><b>Cây Trâm (NVK)</b><small>Công, lương &amp; doanh thu</small></div><div class="auth-branch-chip"><b>Chi nhánh LVT</b><small>Công, lương &amp; COGS</small></div><div class="auth-branch-chip"><b>Củi Lái Thiêu (CLT)</b><small>Quản lý công &amp; lương CLT</small></div><div class="auth-branch-chip"><b>Củi TDM (CTDM)</b><small>Quản lý công &amp; lương TDM</small></div></div></div><form class="card auth-panel" id="setup"><div class="auth-panel-head"><span class="eyebrow">BƯỚC KHỞI TẠO HỆ THỐNG</span><h2>Tạo tài khoản quản trị</h2><p>Bạn tự đặt mật khẩu riêng tại đây; hệ thống không lưu mật khẩu dạng văn bản thuần.</p></div><label>Họ tên quản trị viên</label><input name="name" required autocomplete="name" placeholder="Ví dụ: Nguyễn Văn An"><label>Tên đăng nhập</label><input name="id" required pattern="[a-zA-Z0-9._-]+" autocomplete="username" placeholder="Ví dụ: admin"><label>Mật khẩu riêng (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><button class="wide" type="submit">Khởi tạo hệ thống quản trị →</button></form></section>';
         handle($("#setup"), async (b) => {
           if (b.password !== b.repeat) throw Error("Hai mật khẩu không khớp.");
           await api("/api/setup", b);
@@ -5743,7 +6687,7 @@
           checkIco +
           "<span>Mỗi nhân viên có tài khoản riêng, chỉ xem bảng lương đã công bố của chính mình.</span></li><li>" +
           checkIco +
-          '<span>Gửi yêu cầu kiểm tra công / lương trực tiếp cho Quản lý trên web.</span></li></ul></div><div class="auth-branches"><div class="auth-branch-chip"><b>Chi nhánh Cây Trâm (NVK)</b><small>Mã đăng nhập: NVK-ID (vd: NVK-59)</small></div><div class="auth-branch-chip"><b>Chi nhánh LVT</b><small>Mã đăng nhập: LVT-ID (vd: LVT-12)</small></div></div></div><form id="login" class="card auth-panel"><div class="auth-panel-head"><span class="eyebrow">ĐĂNG NHẬP HỆ THỐNG</span><h2>Chào mừng trở lại</h2><p>Nhập tài khoản Quản trị hoặc mã Quán + ID nhân viên để tiếp tục.</p></div><label for="loginId">Tài khoản đăng nhập</label><input id="loginId" name="id" required autocomplete="username" placeholder="VD: NVK-59, LVT-12 hoặc tài khoản Admin"><label for="loginPassword">Mật khẩu</label><div class="login-password"><input id="loginPassword" name="password" type="password" required maxlength="128" autocomplete="current-password" placeholder="Nhập mật khẩu của bạn"><button type="button" id="toggleLoginPassword" class="secondary" aria-controls="loginPassword" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></div><div class="auth-help-row"><span class="muted">Bảo mật phiên 6 giờ</span><button type="button" id="forgotPasswordBtn" class="link-btn">Quên mật khẩu / Chờ duyệt?</button></div><button class="wide" type="submit">Đăng nhập vào hệ thống →</button><div class="divider"><small class="muted">Dành cho nhân viên mới hoặc vừa được cấp mã:</small><div class="auth-actions-grid"><button type="button" id="registerAccount" class="secondary">Đăng ký nhân viên mới</button><button type="button" id="activateAccount" class="secondary">Kích hoạt bằng mã</button></div></div><div class="auth-pending-notice"><div><b>Trạng thái tài khoản chờ duyệt:</b> Sau khi gửi đăng ký, tài khoản ở trạng thái <i>Chờ quản lý xác minh Quán + ID</i>. Bạn có thể đăng nhập ngay khi quản lý bấm duyệt.</div></div></form></section>';
+          '<span>Gửi yêu cầu kiểm tra công / lương trực tiếp cho Quản lý trên web.</span></li></ul></div><div class="auth-branches"><div class="auth-branch-chip"><b>Cây Trâm (NVK)</b><small>Mã: NVK-ID (vd: NVK-59)</small></div><div class="auth-branch-chip"><b>Chi nhánh LVT</b><small>Mã: LVT-ID (vd: LVT-12)</small></div><div class="auth-branch-chip"><b>Củi Lái Thiêu (CLT)</b><small>Mã: CLT-ID</small></div><div class="auth-branch-chip"><b>Củi TDM (CTDM)</b><small>Mã: CTDM-ID</small></div></div></div><form id="login" class="card auth-panel"><div class="auth-panel-head"><span class="eyebrow">ĐĂNG NHẬP HỆ THỐNG</span><h2>Chào mừng trở lại</h2><p>Nhập tài khoản Quản trị hoặc mã Quán + ID nhân viên để tiếp tục.</p></div><label for="loginId">Tài khoản đăng nhập</label><input id="loginId" name="id" required autocomplete="username" placeholder="VD: NVK-59, LVT-12, CLT-1, CTDM-ANH_VI hoặc Admin"><label for="loginPassword">Mật khẩu</label><div class="login-password"><input id="loginPassword" name="password" type="password" required maxlength="128" autocomplete="current-password" placeholder="Nhập mật khẩu của bạn"><button type="button" id="toggleLoginPassword" class="secondary" aria-controls="loginPassword" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></div><div class="auth-help-row"><span class="muted">Bảo mật phiên 6 giờ</span><button type="button" id="forgotPasswordBtn" class="link-btn">Quên mật khẩu / Chờ duyệt?</button></div><button class="wide" type="submit">Đăng nhập vào hệ thống →</button><div class="divider"><small class="muted">Dành cho nhân viên mới hoặc vừa được cấp mã:</small><div class="auth-actions-grid"><button type="button" id="registerAccount" class="secondary">Đăng ký nhân viên mới</button><button type="button" id="activateAccount" class="secondary">Kích hoạt bằng mã</button></div></div><div class="auth-pending-notice"><div><b>Trạng thái tài khoản chờ duyệt:</b> Sau khi gửi đăng ký, tài khoản ở trạng thái <i>Chờ quản lý xác minh Quán + ID</i>. Bạn có thể đăng nhập ngay khi quản lý bấm duyệt.</div></div></form></section>';
         $("#toggleLoginPassword").onclick = () => {
           const input = $("#loginPassword"),
             button = $("#toggleLoginPassword"),
@@ -5790,7 +6734,7 @@
         ["requests", "06", "Yêu cầu kiểm tra"],
         ["payments", "07", "Thanh toán"],
         ["notifications", "08", "Thông báo"],
-        ["sheets", "09", "Dữ liệu hai quán"],
+        ["sheets", "09", "Dữ liệu các quán"],
         ["zalo", "10", "Auto gửi Zalo"],
       ];
       let filters = { branch: "", period: "", search: "" };
@@ -5808,13 +6752,15 @@
           }
           adminLoadedAt = Date.now();
         }
+        if (document.body.classList.contains("attendance-mode")) return;
+        document.body.classList.remove("attendance-mode");
         document.body.classList.add("admin-mode");
         $("#app").innerHTML =
           sidebarMarkup() + '<div class="workspace"><div class="row spread page-heading"><div><span class="eyebrow">ĐỒNG QUÊ / ' +
           sections.find((x) => x[0] === tab)[2] +
           "</span><h1>" +
           {
-            hub: "Trung tâm quản lý hai quán",
+            hub: "Trung tâm quản lý hệ thống",
             overview: "Một ngày làm việc rõ ràng.",
             payroll: "Bảng lương dự kiến",
             accounts: "Đội ngũ & tài khoản",
@@ -5985,12 +6931,12 @@
         alert: svgIcon('<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h16.9a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'),
       };
       function parseCogsReport(report) {
-        const out = { NVK: [], LVT: [], hourly: report?.hourly || null };
+        const out = { NVK: [], LVT: [], CLT: [], CTDM: [], hourly: report?.hourly || null };
         if (!report || !Array.isArray(report.rows)) return out;
         report.rows.slice(1).forEach((r) => {
           const iso = parseDMYtoISO(r[0]);
-          const br = String(r[1] || "").trim();
-          if (!iso || (br !== "NVK" && br !== "LVT")) return;
+          const br = dqNormalizeBranch(r[1]) || String(r[1] || "").trim().toUpperCase();
+          if (!iso || !DQ_BRANCHES.includes(br)) return;
           const rev = parseSheetNumber(r[2]);
           const estCost = parseSheetNumber(r[3]);
           const actCost = parseSheetNumber(r[4]);
@@ -6024,7 +6970,7 @@
               : "Toàn kỳ " + (month || "");
         return (
           '<div class="ov-branch-grid">' +
-          ["NVK", "LVT"]
+          DQ_BRANCHES.filter((branch) => !filters.branch || filters.branch === branch)
             .map((branch) => {
               const b = bs.find((x) => x.branch === branch);
               const st = calcBatchStats(b ? [b] : []);
@@ -6053,13 +6999,17 @@
                   : "Chưa đủ dữ liệu";
               const rule =
                 branch === "LVT"
-                  ? "Quy tắc ca 12h LVT: tính 2 lượt quẹt (vào – ra), trừ 3h nghỉ."
-                  : "Quy tắc ca 12h NVK: tính đủ 4 lượt quẹt (2 cặp lên – xuống ca).";
+                  ? "Ca 12h LVT: 2 lượt quẹt − 3h nghỉ · FT <12h có OT."
+                  : branch === "CLT"
+                    ? "Củi Lái Thiêu: Báo cáo Vào/Ra · FT 12h không OT · PT theo giờ."
+                    : branch === "CTDM"
+                      ? "Củi Thủ Dầu Một: Báo cáo Vào/Ra · FT 12h không OT · PT theo giờ."
+                      : "Ca 12h NVK: 4 lượt quẹt · FT 9h OT (ngày − 2) · PT theo giờ.";
               return (
                 '<section class="card ov-branch-card ' +
                 branch.toLowerCase() +
                 '"><div class="ov-branch-head"><div><h3>' +
-                (branch === "NVK" ? "Cây Trâm (NVK)" : "Chi nhánh LVT") +
+                esc(DQ_BRANCH_NAMES[branch] || branch) +
                 '</h3><small class="muted">' +
                 esc(revNote) +
                 "</small></div>" +
@@ -6119,7 +7069,7 @@
         const unpaidEmps = curStats.emps.filter(
           (e) => (e.payment?.remaining || 0) > 0,
         );
-        const missingBranches = ["NVK", "LVT"].filter(
+        const missingBranches = DQ_BRANCHES.filter(
           (br) =>
             (!filters.branch || filters.branch === br) &&
             !bs.some((b) => b.branch === br),
@@ -6196,7 +7146,7 @@
               ? "Quán " + missingBranches.join(", ") + " chưa nhập công kỳ " + (month || "")
               : curStats.missingCount
                 ? curStats.missingCount + " nhân viên thiếu cấu hình mức lương"
-                : "Hai quán đã nhập công & đủ mức lương",
+                : "Các chi nhánh đã nhập công & đủ mức lương",
             sub: missingBranches.length
               ? "Tải file máy chấm công để tạo bảng công kỳ này"
               : "Kiểm tra ca thiếu lượt hoặc nhân viên mới chưa có mức lương",
@@ -6329,21 +7279,16 @@
         const dailyCostSub = costDates.length
           ? "Từ bảng COGS ngày · kỳ " + (month || "")
           : "Tổng giờ công thực tế mỗi ngày trong kỳ (chưa có cột chi phí ngày)";
-        // 5. So sánh chi phí nhân sự hai chi nhánh
-        const nvkSt = calcBatchStats(bs.filter((b) => b.branch === "NVK"));
-        const lvtSt = calcBatchStats(bs.filter((b) => b.branch === "LVT"));
-        const branchCostItems = [
-          {
-            label: "Cây Trâm (NVK)",
-            value: nvkSt.grossCost || nvkSt.estimate,
-            tip: "NVK: " + money(nvkSt.grossCost || nvkSt.estimate),
-          },
-          {
-            label: "Chi nhánh LVT",
-            value: lvtSt.grossCost || lvtSt.estimate,
-            tip: "LVT: " + money(lvtSt.grossCost || lvtSt.estimate),
-          },
-        ];
+        // 5. So sánh chi phí nhân sự các chi nhánh
+        const branchCostItems = DQ_BRANCHES.map((br) => {
+          const bSt = calcBatchStats(bs.filter((b) => b.branch === br));
+          const val = bSt.grossCost || bSt.estimate;
+          return {
+            label: DQ_BRANCH_NAMES[br] || br,
+            value: val,
+            tip: br + ": " + money(val),
+          };
+        });
         // 6. Cơ cấu nhân sự theo nhóm / hình thức
         const grpCounts = [
           { label: "Team trong · FT", value: 0, color: "#087f5b" },
@@ -6460,7 +7405,7 @@
             true,
           ) +
           chartBox(
-            "5. So sánh chi phí nhân sự hai chi nhánh",
+            "5. So sánh chi phí nhân sự các chi nhánh",
             "Kỳ " + (month || "hiện tại") + " · Lương gộp + OT + phụ cấp",
             branchCostItems.some((x) => x.value > 0)
               ? hubBarChart(branchCostItems, 0)
@@ -6529,7 +7474,13 @@
         const pendingUsers = adminData.users.filter((u) => u.pending).length;
 
         const paint = () => {
-          if (tab !== "overview" || gen !== ovRenderGen) return;
+          if (
+            tab !== "overview" ||
+            gen !== ovRenderGen ||
+            document.body.classList.contains("attendance-mode") ||
+            !$("#content")
+          )
+            return;
           const cogsMonth = ovCogsCache[month] || null;
           const revDaily = ovRevenueCache?.daily || [];
           const revCurDays = revDaily.filter((d) => d.date.startsWith(month));
@@ -6540,22 +7491,15 @@
             (d) =>
               d.date.startsWith(prevMonth) && Number(d.date.slice(8)) <= dayLimit,
           );
-          const cogsRevNVK = (cogsMonth?.NVK || []).reduce(
-            (s, r) => s + r.revenue,
-            0,
-          );
-          const cogsRevLVT = (cogsMonth?.LVT || []).reduce(
-            (s, r) => s + r.revenue,
-            0,
-          );
+          const revFor = (br) =>
+            (cogsMonth?.[br] || []).reduce((s, r) => s + r.revenue, 0);
           const nvkRev =
-            cogsRevNVK || revCurDays.reduce((s, d) => s + d.total, 0);
-          const totalRev =
-            filters.branch === "NVK"
+            revFor("NVK") || revCurDays.reduce((s, d) => s + d.total, 0);
+          const totalRev = filters.branch
+            ? filters.branch === "NVK"
               ? nvkRev
-              : filters.branch === "LVT"
-                ? cogsRevLVT
-                : nvkRev + cogsRevLVT;
+              : revFor(filters.branch)
+            : nvkRev + revFor("LVT") + revFor("CLT") + revFor("CTDM");
           const prevRev = revPrevDays.reduce((s, d) => s + d.total, 0);
           const laborCost = curStats.grossCost || curStats.estimate;
           const prevLaborCost = prevStats.grossCost || prevStats.estimate;
@@ -6691,7 +7635,7 @@
                 " ngày</span>",
             ) +
             "</div>" +
-            '<div class="ov-sec-head"><div><h2>So sánh hai chi nhánh · Cây Trâm (NVK) &amp; LVT</h2><small class="muted">Đối chiếu doanh thu, nhân sự, giờ công, chi phí và tỷ lệ nhân sự/doanh thu</small></div><div class="ov-seg" role="group" aria-label="Chế độ so sánh"><button type="button" data-ov-mode="day" class="' +
+            '<div class="ov-sec-head"><div><h2>So sánh các chi nhánh · NVK · LVT · Củi CLT · Củi CTDM</h2><small class="muted">Đối chiếu doanh thu, nhân sự, giờ công, chi phí và tỷ lệ nhân sự/doanh thu</small></div><div class="ov-seg" role="group" aria-label="Chế độ so sánh"><button type="button" data-ov-mode="day" class="' +
             (ovCompareMode === "day" ? "active" : "") +
             '">Theo ngày</button><button type="button" data-ov-mode="week" class="' +
             (ovCompareMode === "week" ? "active" : "") +
@@ -6796,7 +7740,9 @@
         const toolbar = document.createElement("div");
         toolbar.className = "filterbar card";
         toolbar.innerHTML =
-          '<div><label for="branchFilter">Quán</label><select id="branchFilter"><option value="">Tất cả quán</option><option>NVK</option><option>LVT</option></select></div><div><label for="periodFilter">Tháng</label><select id="periodFilter"><option value="">Tất cả tháng</option>' +
+          '<div><label for="branchFilter">Quán</label><select id="branchFilter">' +
+          dqBranchOptionsHtml("", "Tất cả quán") +
+          '</select></div><div><label for="periodFilter">Tháng</label><select id="periodFilter"><option value="">Tất cả tháng</option>' +
           [...new Set(adminData.batches.map((b) => b.period))]
             .sort()
             .reverse()
@@ -6862,7 +7808,7 @@
         );
         if (!bs.length) {
           $("#content").innerHTML =
-            '<div class="card empty"><h2>Bắt đầu bằng dữ liệu công</h2><p>Mở “Xử lý & nhập chấm công”, chọn đúng quán rồi tải file như trang chấm công hiện tại.<br>Dữ liệu được lưu ở bản nháp trước khi nhân viên được xem.</p></div>';
+            '<div class="card empty"><h2>Bắt đầu bằng dữ liệu công hoặc bảng lương</h2><p>Mở “Xử lý &amp; nhập chấm công”, chọn đúng quán rồi tải file (.xls, .xlsx, .csv), hoặc nạp bảng lương / khôi phục bản sao lưu cũ.<br>Dữ liệu được lưu ở bản nháp trước khi nhân viên được xem.</p><div class="row" style="justify-content:center;margin-top:12px"><button type="button" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls)</button><button type="button" class="secondary" data-open-restore-backup>↑ Khôi phục / Ghép dữ liệu cũ (.json)</button></div></div>';
           return;
         }
         $("#content").innerHTML = bs
@@ -6873,7 +7819,7 @@
           )
           .map(
             (b, i) =>
-              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div><button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button><button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>${b.locked ? '<span class="badge">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ thường / OT</th><th>Dự kiến</th><th>Kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${e.regular} / ${e.ot} giờ</td><td><b>${money(e.estimate)}</b></td><td>${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</td><td><button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button><button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></td></tr>`).join("")}</tbody></table></div></section>`,
+              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div><button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button><button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>${b.locked ? '<span class="badge">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ thường / OT</th><th>Dự kiến</th><th>Kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${e.regular} / ${e.ot} giờ</td><td><b>${money(e.estimate)}</b></td><td>${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.adjustedCount ? `<small class="muted">${e.adjustedCount} ngày đổi giờ tăng cường</small>` : ""}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</td><td><button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button><button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></td></tr>`).join("")}</tbody></table></div></section>`,
           )
           .join("");
         document.querySelectorAll("[data-history]").forEach(
@@ -6956,9 +7902,9 @@
           }),
         };
         const d = modal(
-          `<h2>${esc(e.name)} · ${esc(e.period)}</h2><p class="muted">Công chuẩn tháng: ${e.days} ngày. Lưu thay đổi sẽ thu hồi bản công bố của quán/tháng để kiểm tra lại.</p><form id="terms"><label>Hình thức</label><select name="type"><option value="monthly" ${t.type === "monthly" ? "selected" : ""}>Lương tháng</option><option value="hourly" ${t.type === "hourly" ? "selected" : ""}>Lương giờ</option></select><div class="grid"><div><label>Loại FT</label><select name="ftKind"><option value="normal" ${t.ftKind !== "stay" ? "selected" : ""}>FT thường</option><option value="stay" ${t.ftKind === "stay" ? "selected" : ""}>FT (ở lại)</option></select></div><div><label>Ngày công chuẩn mỗi tháng</label><select name="daysMode"><option value="minus2" ${t.daysMode !== "full" ? "selected" : ""}>Có 2 ngày off mỗi tháng (tổng ngày − 2)</option><option value="full" ${t.daysMode === "full" ? "selected" : ""}>Full tháng, không có ngày off (tổng ngày)</option></select></div><div><label>Giờ chuẩn mỗi ngày</label><select name="hoursPerDay"><option value="9" ${Number(t.hoursPerDay) === 9 ? "selected" : ""}>9 giờ</option><option value="12" ${Number(t.hoursPerDay) === 12 ? "selected" : ""}>12 giờ</option>${[9, 12].includes(Number(t.hoursPerDay)) ? "" : `<option value="${esc(t.hoursPerDay)}" selected>${esc(t.hoursPerDay || "Chọn…")} giờ</option>`}</select></div>${[
+          `<h2>${esc(e.name)} · ${esc(e.period)}</h2><p class="muted">Công chuẩn tháng: ${e.days} ngày. Lưu thay đổi sẽ thu hồi bản công bố của quán/tháng để kiểm tra lại.</p><div class="banner" id="termsOtPreview"></div><form id="terms"><label>Hình thức</label><select name="type"><option value="monthly" ${t.type === "monthly" ? "selected" : ""}>Lương tháng</option><option value="hourly" ${t.type === "hourly" ? "selected" : ""}>Lương giờ</option></select><div class="grid"><div><label>Loại FT</label><select name="ftKind"><option value="normal" ${t.ftKind !== "stay" ? "selected" : ""}>FT thường (có OT khi trên chuẩn)</option><option value="stay" ${t.ftKind === "stay" ? "selected" : ""}>FT 12h / ở lại (không OT)</option></select></div><div><label>Ngày công chuẩn mỗi tháng</label><select name="daysMode"><option value="minus2" ${t.daysMode !== "full" ? "selected" : ""}>Có 2 ngày off mỗi tháng (tổng ngày − 2)</option><option value="full" ${t.daysMode === "full" ? "selected" : ""}>Full tháng, không có ngày off (tổng ngày)</option></select></div><div><label>Giờ chuẩn mỗi ngày</label><select name="hoursPerDay"><option value="9" ${Number(t.hoursPerDay) === 9 ? "selected" : ""}>9 giờ</option><option value="12" ${Number(t.hoursPerDay) === 12 ? "selected" : ""}>12 giờ</option>${[9, 12].includes(Number(t.hoursPerDay)) ? "" : `<option value="${esc(t.hoursPerDay)}" selected>${esc(t.hoursPerDay || "Chọn…")} giờ</option>`}</select></div>${[
             ["rate", "Mức lương (đ/tháng hoặc đ/giờ)"],
-            ["otRate", "Mức trả OT (đ/giờ) — trống nếu chưa xác nhận"],
+            ["otRate", "Mức trả OT (đ/giờ) — để trống để tự tính theo quy tắc"],
             ["allowance", "Phụ cấp tháng đã xác nhận"],
             ["advance", "Tạm ứng đã chi"],
             ["heldSalary", "Lương giam — giữ thêm tháng này"],
@@ -6975,6 +7921,34 @@
               "",
             )}</div><label>Ghi chú / căn cứ điều chỉnh</label><textarea name="note">${esc(t.note)}</textarea><div class="row divider"><button type="submit">Lưu cấu hình tháng này</button><button type="button" class="secondary" data-close>Hủy</button></div></form>`,
         );
+        const termsForm = d.querySelector("#terms");
+        const previewEl = d.querySelector("#termsOtPreview");
+        const updateOtPreview = () => {
+          const [py, pm] = String(e.period || "").split("-").map(Number);
+          const calDays = py && pm ? new Date(py, pm, 0).getDate() : 30;
+          const otDays = Math.max(1, calDays - 2);
+          const type = termsForm.type.value;
+          const ftKind = termsForm.ftKind.value;
+          const hrs = Number(termsForm.hoursPerDay.value || 0);
+          const rate = Number(termsForm.rate.value || 0);
+          const otInp = termsForm.otRate.value === "" ? null : Number(termsForm.otRate.value);
+          if (type === "hourly") {
+            const eff = otInp > 0 ? otInp : rate;
+            previewEl.innerHTML = `<b>Quy tắc Part-time (PT):</b> Làm bao nhiêu tính bấy nhiêu giờ (lương OT mặc định = ${money(Math.round(eff))}/giờ).`;
+          } else if (hrs >= 12 || ftKind === "stay") {
+            previewEl.innerHTML = "<b>Quy tắc OT FT 12h / ở lại:</b> Không có OT (lương OT = 0 đ).";
+          } else {
+            const autoRate = hrs > 0 ? rate / otDays / hrs : 0;
+            const eff = otInp > 0 ? otInp : autoRate;
+            previewEl.innerHTML = `<b>Công thức OT FT (${hrs}h):</b> Lương ÷ (${calDays} − 2 = ${otDays} ngày) ÷ ${hrs}h = <b>${money(Math.round(autoRate))}/giờ</b>${otInp > 0 ? ` (đang ghi tay: <b>${money(Math.round(eff))}/giờ</b>)` : ""}.`;
+          }
+        };
+        termsForm.hoursPerDay.addEventListener("change", () => {
+          termsForm.ftKind.value = Number(termsForm.hoursPerDay.value) >= 12 ? "stay" : "normal";
+          updateOtPreview();
+        });
+        termsForm.querySelectorAll("select,input").forEach((el) => el.addEventListener("input", updateOtPreview));
+        updateOtPreview();
         handle(d.querySelector("form"), async (b) => {
           const [branch, employeeId] = e.key.split("|");
           await api("/api/admin/terms", {
@@ -7085,7 +8059,9 @@
         );
         $("#addUser").onclick = () => {
           const d = modal(
-            '<h2>Cấp tài khoản riêng</h2><form><label>Quán</label><select name="branch"><option>NVK</option><option>LVT</option></select><label>ID nhân viên</label><input name="employeeId" required><label>Họ tên</label><input name="name" required><label>Mật khẩu bạn đặt (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><div class="row divider"><button type="submit">Tạo tài khoản</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',
+            '<h2>Cấp tài khoản riêng</h2><form><label>Quán</label><select name="branch">' +
+              dqBranchOptionsHtml() +
+              '</select><label>ID nhân viên</label><input name="employeeId" required><label>Họ tên</label><input name="name" required><label>Mật khẩu bạn đặt (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><div class="row divider"><button type="submit">Tạo tài khoản</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',
           );
           handle(d.querySelector("form"), async (b) => {
             if (b.password !== b.repeat)
@@ -7158,6 +8134,12 @@
                 : money(t.rate) + "/giờ") +
               '</b></div><div class="emp-kv-row"><span>Lương theo giờ thường</span><b>' +
               money(e.base) +
+              '</b></div><div class="emp-kv-row"><span>Đơn giá OT</span><b>' +
+              (t.type === "monthly" && (t.hoursPerDay >= 12 || t.ftKind === "stay")
+                ? "Không có OT (FT 12h)"
+                : e.effectiveOtRate
+                  ? money(e.effectiveOtRate) + "/giờ"
+                  : "—") +
               '</b></div><div class="emp-kv-row"><span>Lương tăng ca (OT)</span><b>' +
               money(e.overtime) +
               '</b></div><div class="emp-kv-row"><span>Phụ cấp đã xác nhận</span><b>' +
@@ -7178,6 +8160,7 @@
               (t.note ? '<p class="muted"><b>Ghi chú cấu hình:</b> ' + esc(t.note) + "</p>" : "")
             : "") +
           '<div class="banner">Đây là số dự kiến trên dữ liệu đã nhập, chưa phải xác nhận đã trả lương.' +
+          (e.adjustedCount ? " Có <b>" + e.adjustedCount + " ngày</b> đã điều chỉnh giờ thực tế / tăng cường." : "") +
           (e.warnings ? " Có <b>" + e.warnings + " ngày</b> được ghi cảnh báo để đối chiếu." : "") +
           '</div><div class="table"><table class="s5-table"><thead><tr><th>Ngày</th><th>Ca / vào–ra</th><th>Giờ thường</th><th>OT</th><th>Ghi chú công</th></tr></thead><tbody>' +
           e.rows
@@ -7204,9 +8187,20 @@
                 '</td><td data-l="OT">' +
                 r.ot +
                 '</td><td data-l="Ghi chú công">' +
+                (r.adjusted || r.adjustmentNote
+                  ? '<span class="badge">Đổi giờ: ' +
+                    esc(r.rawHours ?? r.total) +
+                    "h → " +
+                    esc(r.total) +
+                    "h</span>" +
+                    (r.adjustmentNote ? "<small>" + esc(r.adjustmentNote) + "</small>" : "") +
+                    " "
+                  : "") +
                 (r.warning
                   ? '<span class="badge warning">' + esc(r.warning) + "</span>"
-                  : "—") +
+                  : r.adjusted || r.adjustmentNote
+                    ? ""
+                    : "—") +
                 "</td></tr>",
             )
             .join("") +
@@ -7240,11 +8234,7 @@
             esc(state.user.name) +
             "</h1><p>Chỉ hiển thị bảng công và lương đã được Quản lý kiểm tra và công bố cho riêng bạn.</p></div><div class=" +
             '"emp-hero-meta"><span class="emp-chip">' +
-            (branchCode === "NVK"
-              ? "Chi nhánh Cây Trâm (NVK)"
-              : branchCode === "LVT"
-                ? "Chi nhánh LVT"
-                : "Nhân sự Đồng Quê") +
+            esc(DQ_BRANCH_NAMES[branchCode] || "Nhân sự Đồng Quê") +
             '</span><span class="emp-chip">' +
             entries.length +
             " kỳ đã công bố</span></div></section>" +
@@ -7369,7 +8359,9 @@
 
       function registration() {
         const d = modal(
-          '<h2>Nhân viên tự đăng ký</h2><p>Quản lý sẽ xác minh Quán + ID trước khi cho phép đăng nhập xem công/lương. Nếu đã có tài khoản, liên hệ quản lý để đặt lại mật khẩu.</p><form><label>Quán</label><select name="branch"><option>NVK</option><option>LVT</option></select><label>ID nhân viên</label><input name="employeeId" maxlength="40" required><label>Họ tên</label><input name="name" maxlength="120" required autocomplete="name"><label>Mật khẩu riêng (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><div class="row divider"><button type="submit">Gửi đăng ký</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',
+          '<h2>Nhân viên tự đăng ký</h2><p>Quản lý sẽ xác minh Quán + ID trước khi cho phép đăng nhập xem công/lương. Nếu đã có tài khoản, liên hệ quản lý để đặt lại mật khẩu.</p><form><label>Quán</label><select name="branch">' +
+            dqBranchOptionsHtml() +
+            '</select><label>ID nhân viên</label><input name="employeeId" maxlength="40" required><label>Họ tên</label><input name="name" maxlength="120" required autocomplete="name"><label>Mật khẩu riêng (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><div class="row divider"><button type="submit">Gửi đăng ký</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',
         );
         handle(d.querySelector("form"), async (b) => {
           if (b.password !== b.repeat) throw Error("Hai mật khẩu không khớp.");
@@ -7774,14 +8766,24 @@
         try {
           data = await api("/api/admin/revenue", {});
         } catch (e) {
-          if (tab === "hub" && box)
+          if (
+            tab === "hub" &&
+            !document.body.classList.contains("attendance-mode") &&
+            box &&
+            document.body.contains(box)
+          )
             box.innerHTML =
               '<section class="card"><h2>Doanh thu</h2><p class="muted">Không đọc được bảng "nguồn doanh thu CT": ' +
               esc(e.message) +
               "</p></section>";
           return;
         }
-        if (tab !== "hub" || !$("#hubDash")) return;
+        if (
+          tab !== "hub" ||
+          document.body.classList.contains("attendance-mode") ||
+          !$("#hubDash")
+        )
+          return;
         const daily = data.daily;
         if (!daily.length) {
           $("#hubDash").innerHTML =
@@ -7891,6 +8893,12 @@
           "</small></div>" +
           body +
           "</section>";
+        if (
+          tab !== "hub" ||
+          document.body.classList.contains("attendance-mode") ||
+          !$("#hubDash")
+        )
+          return;
         $("#hubDash").innerHTML =
           '<div class="dq-banner"><div><span class="eyebrow">TRUNG TÂM QUẢN LÝ · CÂY TRÂM</span><h2>Doanh thu tháng ' +
           month.slice(5) +
@@ -8039,17 +9047,33 @@
           );
         $("#hubExport").onclick = () => exportHubPayroll(review);
         hubRevenueDashboard();
-        try {
-          const catalog = await api("/api/admin/sheets/catalog", {});
-          if (tab !== "hub") return;
-          const rows = catalog.sources.flatMap((source) =>
-            source.error
-              ? [{ source, error: source.error }]
-              : source.sheets.map((sheet) => ({ source, sheet })),
-          );
-          const render = () => {
-            const q = hubFold($("#hubSearch").value);
-            $("#hubSources").innerHTML =
+        const hubGen = ++hubRenderGen;
+        (async () => {
+          try {
+            const catalog = await api("/api/admin/sheets/catalog", {});
+            if (
+              tab !== "hub" ||
+              hubGen !== hubRenderGen ||
+              document.body.classList.contains("attendance-mode")
+            )
+              return;
+            if (!$("#hubSearch") || !$("#hubSources")) return;
+            const rows = catalog.sources.flatMap((source) =>
+              source.error
+                ? [{ source, error: source.error }]
+                : source.sheets.map((sheet) => ({ source, sheet })),
+            );
+            const render = () => {
+              if (
+                tab !== "hub" ||
+                hubGen !== hubRenderGen ||
+                document.body.classList.contains("attendance-mode") ||
+                !$("#hubSearch") ||
+                !$("#hubSources")
+              )
+                return;
+              const q = hubFold($("#hubSearch").value);
+              $("#hubSources").innerHTML =
               rows
                 .filter(
                   (r) =>
@@ -8091,13 +9115,20 @@
                 }),
             );
           };
-          $("#hubSearch").oninput = render;
+          if ($("#hubSearch")) $("#hubSearch").oninput = render;
           render();
         } catch (e) {
-          if (tab === "hub")
-            $("#hubSources").textContent =
+          const sourcesEl = $("#hubSources");
+          if (
+            tab === "hub" &&
+            hubGen === hubRenderGen &&
+            !document.body.classList.contains("attendance-mode") &&
+            sourcesEl
+          )
+            sourcesEl.textContent =
               "Không đọc được danh sách: " + e.message;
         }
+        })();
       }
       function exportHubPayroll(review) {
         const rows = [
@@ -8181,11 +9212,22 @@
           : "Chưa bật lịch";
       async function zaloPage() {
         const generation = ++zaloPageGeneration;
+        if (
+          document.body.classList.contains("attendance-mode") ||
+          !$("#content")
+        )
+          return;
         $("#content").innerHTML =
           '<section class="card">Đang đọc máy gửi Zalo…</section>';
         try {
           const data = await api("/api/admin/zalo/state", {});
-          if (tab !== "zalo" || generation !== zaloPageGeneration) return;
+          if (
+            tab !== "zalo" ||
+            generation !== zaloPageGeneration ||
+            document.body.classList.contains("attendance-mode") ||
+            !$("#content")
+          )
+            return;
           zaloLatestData = data;
           const campaigns = data.snapshot?.campaigns || [];
           if (
@@ -8237,41 +9279,70 @@
               return;
             try {
               const result = await api("/api/admin/zalo/pair", {});
-              $("#zaloPairResult").innerHTML =
-                '<p>Sao chép mã dưới đây vào công cụ trên laptop. Không gửi mã cho nhân viên.</p><input id="zaloPairCode" readonly aria-label="Mã kết nối máy gửi"><p>Mở lại web để ẩn mã sau khi kết nối.</p>';
-              $("#zaloPairCode").value = result.secret;
+              if ($("#zaloPairResult")) {
+                $("#zaloPairResult").innerHTML =
+                  '<p>Sao chép mã dưới đây vào công cụ trên laptop. Không gửi mã cho nhân viên.</p><input id="zaloPairCode" readonly aria-label="Mã kết nối máy gửi"><p>Mở lại web để ẩn mã sau khi kết nối.</p>';
+                if ($("#zaloPairCode")) $("#zaloPairCode").value = result.secret;
+              }
             } catch (e) {
-              notice(e.message);
+              notify(e.message);
             }
           };
           const refresh = async () => {
-            if (tab !== "zalo" || generation !== zaloPageGeneration) return;
+            if (
+              tab !== "zalo" ||
+              generation !== zaloPageGeneration ||
+              document.body.classList.contains("attendance-mode")
+            )
+              return;
             try {
               if (document.hidden) {
                 setTimeout(refresh, 30000);
                 return;
               }
               const next = await api("/api/admin/zalo/state", {});
-              if (tab !== "zalo" || generation !== zaloPageGeneration) return;
+              if (
+                tab !== "zalo" ||
+                generation !== zaloPageGeneration ||
+                document.body.classList.contains("attendance-mode")
+              )
+                return;
               zaloLatestData = next;
               renderZaloStatus(next);
+              const schedEl = $("#zaloSchedules");
               if (
-                !$("#zaloSchedules").children.length &&
+                schedEl &&
+                !schedEl.children.length &&
                 next.snapshot?.campaigns?.length
               )
                 renderZaloSchedules(next.snapshot.campaigns);
             } catch (e) {
-              if (tab === "zalo")
-                $("#zaloConnection").textContent =
-                  "Chưa cập nhật: " + e.message;
+              const connEl = $("#zaloConnection");
+              if (
+                tab === "zalo" &&
+                generation === zaloPageGeneration &&
+                !document.body.classList.contains("attendance-mode") &&
+                connEl
+              )
+                connEl.textContent = "Chưa cập nhật: " + e.message;
             }
-            if (tab === "zalo" && generation === zaloPageGeneration)
+            if (
+              tab === "zalo" &&
+              generation === zaloPageGeneration &&
+              !document.body.classList.contains("attendance-mode")
+            )
               setTimeout(refresh, 30000);
           };
           setTimeout(refresh, 30000);
         } catch (e) {
-          if (tab === "zalo")
-            $("#content").textContent = "Chưa đọc được: " + e.message;
+          const contentEl = $("#content");
+          if (
+            tab === "zalo" &&
+            generation === zaloPageGeneration &&
+            !document.body.classList.contains("attendance-mode") &&
+            contentEl
+          )
+            contentEl.textContent = "Chưa đọc được: " + e.message;
         }
       }
       function renderZaloPreview(cardEl, campaign) {
@@ -8355,16 +9426,19 @@
           badge.className =
             "badge " + (online && s?.connected ? "" : "warning");
         }
-        $("#zaloConnection").textContent = !data.paired
-          ? "Chưa kết nối laptop."
-          : !online
-            ? "Laptop mất liên lạc / chưa mở công cụ Auto gửi."
-            : (s.connected
-                ? "Đã đăng nhập tài khoản cá nhân trên laptop"
-                : "Laptop trực tuyến · Zalo chưa đăng nhập") +
-              " · Cập nhật " +
-              zaloDate(s.at) +
-              (s.problem ? " · " + s.problem : "");
+        const connEl = $("#zaloConnection");
+        if (connEl) {
+          connEl.textContent = !data.paired
+            ? "Chưa kết nối laptop."
+            : !online
+              ? "Laptop mất liên lạc / chưa mở công cụ Auto gửi."
+              : (s.connected
+                  ? "Đã đăng nhập tài khoản cá nhân trên laptop"
+                  : "Laptop trực tuyến · Zalo chưa đăng nhập") +
+                " · Cập nhật " +
+                zaloDate(s.at) +
+                (s.problem ? " · " + s.problem : "");
+        }
         const groupsMap = s?.groups || {};
         const groupNames = Object.values(groupsMap)
           .map((g) => g?.name)
@@ -8468,72 +9542,83 @@
         const hasPending = data.commands.some((c) =>
           ["queued", "claimed"].includes(c.status),
         );
-        $("#zaloCommands").innerHTML = data.commands.length
-          ? (hasPending
-              ? '<div class="row" style="margin-bottom:10px"><button type="button" class="secondary" data-zalo-cancel-all="1">Hủy tất cả lệnh chờ</button></div>'
-              : "") +
-            data.commands
-              .slice(0, 12)
-              .map(
-                (c) =>
-                  '<div class="zalo-log-item"><strong>' +
-                  esc(labels[c.status] || c.status) +
-                  (c.kind
-                    ? " · " + esc(kindLabels[c.kind] || c.kind)
-                    : "") +
-                  "</strong><small>" +
-                  esc(zaloPrettyDate(c.at)) +
-                  "</small><div>" +
-                  esc(c.detail) +
-                  (["queued", "claimed"].includes(c.status)
-                    ? ' <button type="button" class="secondary" style="padding:3px 9px;font-size:11.5px;margin-left:6px" data-zalo-cancel-cmd="' +
-                      esc(c.id) +
-                      '">Hủy lệnh chờ</button>'
-                    : "") +
-                  "</div></div>",
-              )
-              .join("")
-          : '<p class="muted" style="font-size:13px;margin:0">Chưa có lệnh từ web.</p>';
-        $("#zaloCommands")
-          .querySelectorAll("[data-zalo-cancel-cmd]")
-          .forEach((btn) => {
-            btn.onclick = async () => {
-              btn.disabled = true;
+        const cmdsEl = $("#zaloCommands");
+        if (cmdsEl) {
+          cmdsEl.innerHTML = data.commands.length
+            ? (hasPending
+                ? '<div class="row" style="margin-bottom:10px"><button type="button" class="secondary" data-zalo-cancel-all="1">Hủy tất cả lệnh chờ</button></div>'
+                : "") +
+              data.commands
+                .slice(0, 12)
+                .map(
+                  (c) =>
+                    '<div class="zalo-log-item"><strong>' +
+                    esc(labels[c.status] || c.status) +
+                    (c.kind
+                      ? " · " + esc(kindLabels[c.kind] || c.kind)
+                      : "") +
+                    "</strong><small>" +
+                    esc(zaloPrettyDate(c.at)) +
+                    "</small><div>" +
+                    esc(c.detail) +
+                    (["queued", "claimed"].includes(c.status)
+                      ? ' <button type="button" class="secondary" style="padding:3px 9px;font-size:11.5px;margin-left:6px" data-zalo-cancel-cmd="' +
+                        esc(c.id) +
+                        '">Hủy lệnh chờ</button>'
+                      : "") +
+                    "</div></div>",
+                )
+                .join("")
+            : '<p class="muted" style="font-size:13px;margin:0">Chưa có lệnh từ web.</p>';
+          cmdsEl
+            .querySelectorAll("[data-zalo-cancel-cmd]")
+            .forEach((btn) => {
+              btn.onclick = async () => {
+                btn.disabled = true;
+                try {
+                  await api("/api/admin/zalo/command", {
+                    kind: "cancel",
+                    commandId: btn.dataset.zaloCancelCmd,
+                  });
+                  const next = await api("/api/admin/zalo/state", {});
+                  if (
+                    tab === "zalo" &&
+                    !document.body.classList.contains("attendance-mode")
+                  )
+                    renderZaloStatus(next);
+                } catch (e) {
+                  notify(e.message);
+                } finally {
+                  btn.disabled = false;
+                }
+              };
+            });
+          const cancelAllBtn = cmdsEl.querySelector("[data-zalo-cancel-all]");
+          if (cancelAllBtn) {
+            cancelAllBtn.onclick = async () => {
+              cancelAllBtn.disabled = true;
               try {
                 await api("/api/admin/zalo/command", {
                   kind: "cancel",
-                  commandId: btn.dataset.zaloCancelCmd,
+                  all: true,
                 });
                 const next = await api("/api/admin/zalo/state", {});
-                renderZaloStatus(next);
+                if (
+                  tab === "zalo" &&
+                  !document.body.classList.contains("attendance-mode")
+                )
+                  renderZaloStatus(next);
               } catch (e) {
-                notice(e.message);
+                notify(e.message);
               } finally {
-                btn.disabled = false;
+                cancelAllBtn.disabled = false;
               }
             };
-          });
-        const cancelAllBtn = $("#zaloCommands").querySelector(
-          "[data-zalo-cancel-all]",
-        );
-        if (cancelAllBtn) {
-          cancelAllBtn.onclick = async () => {
-            cancelAllBtn.disabled = true;
-            try {
-              await api("/api/admin/zalo/command", {
-                kind: "cancel",
-                all: true,
-              });
-              const next = await api("/api/admin/zalo/state", {});
-              renderZaloStatus(next);
-            } catch (e) {
-              notice(e.message);
-            } finally {
-              cancelAllBtn.disabled = false;
-            }
-          };
+          }
         }
-        $("#zaloHistory").innerHTML = s?.history?.length
+        const histEl = $("#zaloHistory");
+        if (histEl) {
+          histEl.innerHTML = s?.history?.length
           ? s.history
               .map(
                 (h) =>
@@ -8549,6 +9634,7 @@
               )
               .join("")
           : '<p class="muted" style="font-size:13px;margin:0">Chưa có nhật ký nhận từ laptop.</p>';
+        }
         document
           .querySelectorAll("[data-zalo-action]")
           .forEach((b) => (b.disabled = !online));
@@ -9025,9 +10111,11 @@
         const section = document.createElement("section");
         section.className = "card staff-directory";
         section.innerHTML =
-          '<h2>Nhân viên theo team</h2><p class="muted">Phân loại từ sheet khu trong/ngoài và hàng Full Time/Part Time của bảng lương tháng 9/2026. Người chưa có tài khoản vẫn xuất hiện ở đây.</p>' +
+          '<h2>Nhân viên theo team</h2><p class="muted">Phân loại từ bảng lương các tháng đã nạp và sheet khu trong/ngoài. Người chưa có tài khoản vẫn xuất hiện ở đây.</p>' +
           groupSummary(employeeGroups()) +
-          '<div class="row"><label>Quán<select id="staffBranch"><option value="">Hai quán</option><option>NVK</option><option>LVT</option></select></label>' +
+          '<div class="row"><label>Quán<select id="staffBranch">' +
+          dqBranchOptionsHtml("", "Tất cả quán") +
+          "</select></label>" +
           groupOptions() +
           '<label>Tìm tên / ID<input id="staffQuery" type="search"></label></div><div class="staff-directory-rows"></div>';
         $("#content").prepend(section);

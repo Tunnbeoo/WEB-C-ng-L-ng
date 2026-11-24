@@ -2,7 +2,8 @@
 function doGet() {
   return HtmlService.createHtmlOutputFromFile("Index")
     .setTitle("Đồng Quê · Công & lương")
-    .addMetaTag("viewport", "width=device-width, initial-scale=1");
+    .addMetaTag("viewport", "width=device-width, initial-scale=1")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 function dqWebCall(action, payload, token) {
   return DQWEB.call(action, payload, token);
@@ -25,6 +26,49 @@ const DQ_SHEET_SOURCES = [
     id: "1kA6eV8mSe4aY0SXp5Xty-qOSIi_N0cb6JRHYQ3svGNE",
   },
 ];
+const DQ_BRANCHES = ["NVK", "LVT", "CLT", "CTDM"];
+const DQ_BRANCH_LABELS = {
+  NVK: "NVK · Cây Trâm",
+  LVT: "LVT",
+  CLT: "Củi Lái Thiêu",
+  CTDM: "Củi Thủ Dầu Một",
+};
+function dqNormalizeBranch_(v) {
+  const raw = String(v || "").trim();
+  if (!raw) return "";
+  const s = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  if (
+    s === "CTDM" ||
+    /\bCTDM\b/.test(s) ||
+    s.includes("THU DAU") ||
+    s.includes("CUI TDM") ||
+    /\bTDM\b/.test(s)
+  )
+    return "CTDM";
+  if (
+    s === "CLT" ||
+    /\bCLT\b/.test(s) ||
+    s.includes("LAI THIEU") ||
+    s.includes("CUI LT")
+  )
+    return "CLT";
+  if (s === "LVT" || /\bLVT\b/.test(s) || s.includes("LE VAN THO"))
+    return "LVT";
+  if (
+    s === "NVK" ||
+    /\bNVK\b/.test(s) ||
+    s.includes("CAY TRAM") ||
+    s.includes("NGUYEN VAN KHOI")
+  )
+    return "NVK";
+  return DQ_BRANCHES.includes(s) ? s : "";
+}
 function dqVisibleSourceSheet_(s) {
   return !/^__/.test(s.getName());
 }
@@ -396,8 +440,19 @@ const DQWEB = (() => {
     return v;
   }
   function employeeKey(branch, id) {
-    ensure(["NVK", "LVT"].includes(branch), "Chọn NVK hoặc LVT.");
-    id = String(id ?? "").trim();
+    branch =
+      dqNormalizeBranch_(branch) ||
+      String(branch || "")
+        .trim()
+        .toUpperCase();
+    ensure(
+      DQ_BRANCHES.includes(branch),
+      "Chọn chi nhánh hợp lệ (NVK, LVT, CLT, CTDM).",
+    );
+    id = String(id ?? "")
+      .trim()
+      .replace(/^['‘’"“”`]+/, "")
+      .trim();
     ensure(/^[\p{L}\p{N}_-]{1,40}$/u.test(id), "ID không hợp lệ.");
     return branch + "|" + id;
   }
@@ -407,8 +462,11 @@ const DQWEB = (() => {
       "Dữ liệu phải xuất từ trang chấm công của Đồng Quê.",
     );
     const month = period(input.period),
-      branch = input.branch;
-    ensure(["NVK", "LVT"].includes(branch), "Chọn rõ quán trước khi gửi công.");
+      branch = dqNormalizeBranch_(input.branch) || input.branch;
+    ensure(
+      DQ_BRANCHES.includes(branch),
+      "Chọn rõ quán trước khi gửi công (NVK, LVT, CLT, CTDM).",
+    );
     ensure(
       Array.isArray(input.detail) &&
         input.detail.length > 0 &&
@@ -418,14 +476,19 @@ const DQWEB = (() => {
     const seen = new Set(),
       names = new Map();
     const rows = input.detail.map((row) => {
-      const id = String(row["ID Người"] ?? "").trim(),
+      const id = String(row["ID Người"] ?? "")
+          .trim()
+          .replace(/^['‘’"“”`]+/, "")
+          .trim(),
         key = employeeKey(branch, id),
-        name = text(row["Tên"]);
+        rawName = text(row["Tên"]).replace(/\s+/g, " ");
       ensure(
-        !names.has(key) || names.get(key) === name,
+        !names.has(key) ||
+          names.get(key).toLowerCase() === rawName.toLowerCase(),
         "Một ID có nhiều tên: " + id,
       );
-      names.set(key, name);
+      if (!names.has(key)) names.set(key, rawName);
+      const name = names.get(key);
       const m = String(row["Ngày"]).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
       ensure(m, "Ngày công không hợp lệ.");
       const date = m[3] + "-" + m[2] + "-" + m[1];
@@ -437,9 +500,10 @@ const DQWEB = (() => {
       );
       ensure(!seen.has(key + "|" + date), "Trùng công " + id + " ngày " + date);
       seen.add(key + "|" + date);
-      const sourceBranch = row["Chi nhánh hồ sơ"];
+      const sourceBranch =
+        dqNormalizeBranch_(row["Chi nhánh hồ sơ"]) || row["Chi nhánh hồ sơ"];
       ensure(
-        !["NVK", "LVT"].includes(sourceBranch) || sourceBranch === branch,
+        !DQ_BRANCHES.includes(sourceBranch) || sourceBranch === branch,
         "Hồ sơ khác quán: " + id,
       );
       const regular = amount(row["Giờ thường"], "Giờ thường", 24),
@@ -449,6 +513,20 @@ const DQWEB = (() => {
         Math.abs(regular + ot - total) < 0.035,
         "Giờ thường + OT không khớp tổng: " + id + " ngày " + date,
       );
+      const rawHoursNum = Number(row["Giờ quẹt gốc"]);
+      const rawHours =
+        Number.isFinite(rawHoursNum) && rawHoursNum >= 0 && rawHoursNum <= 24
+          ? rawHoursNum
+          : total;
+      const adjNote = String(
+        row["Báo cáo tăng cường / Thay đổi"] || row["Ghi chú thay đổi"] || "",
+      ).slice(0, 500);
+      const adjusted =
+        String(row["Đã đổi giờ thực tế"] || "")
+          .trim()
+          .toUpperCase() === "CÓ" ||
+        adjNote.indexOf("Đã đổi:") >= 0 ||
+        adjNote.indexOf("Tăng cường") >= 0;
       return {
         key,
         id,
@@ -458,6 +536,9 @@ const DQWEB = (() => {
         regular,
         ot,
         total,
+        rawHours,
+        adjusted,
+        adjustmentNote: adjNote,
         warning: String(row["Cảnh báo"] || "").slice(0, 1000),
         shift: String(row["Loại ca"] || "").slice(0, 200),
         in: String(row["Giờ vào"] || "").slice(0, 10),
@@ -501,12 +582,27 @@ const DQWEB = (() => {
       note: String(v.note || "").slice(0, 1000),
     };
   }
+  function otRateForTerms(periodMonth, terms) {
+    if (!terms) return 0;
+    if (terms.type === "monthly") {
+      if (terms.hoursPerDay >= 12 || terms.ftKind === "stay") return 0;
+      if (terms.otRate != null && terms.otRate > 0) return terms.otRate;
+      const otDays = standardDays(periodMonth, "minus2");
+      return terms.hoursPerDay > 0
+        ? terms.rate / otDays / terms.hoursPerDay
+        : 0;
+    }
+    return terms.otRate != null && terms.otRate > 0
+      ? terms.otRate
+      : terms.rate;
+  }
   function calculate(batch, key, terms) {
     const rows = batch.rows.filter((r) => r.key === key),
       days = standardDays(batch.period, terms?.daysMode),
       regular = rows.reduce((a, r) => a + r.regular, 0),
-      ot = rows.reduce((a, r) => a + r.ot, 0),
-      warnings = rows.filter((r) => r.warning).length;
+      rawOt = rows.reduce((a, r) => a + r.ot, 0),
+      warnings = rows.filter((r) => r.warning).length,
+      adjustedCount = rows.filter((r) => r.adjusted).length;
     const problems = [];
     if (!terms) problems.push("Chưa cấu hình mức lương tháng này");
     else {
@@ -519,13 +615,16 @@ const DQWEB = (() => {
     if (
       rows.some((r) => !Number.isFinite(r.regular) || !Number.isFinite(r.ot)) ||
       !Number.isFinite(regular) ||
-      !Number.isFinite(ot)
+      !Number.isFinite(rawOt)
     )
       problems.push("Giờ công chưa hợp lệ");
     if (terms?.type === "monthly" && !(terms.hoursPerDay > 0))
       problems.push("Thiếu giờ chuẩn/ngày");
-    if (ot > 0 && terms?.otRate == null)
-      problems.push("Chưa xác nhận mức lương OT");
+    const isFT12 =
+      terms?.type === "monthly" &&
+      (terms.hoursPerDay >= 12 || terms.ftKind === "stay");
+    const ot = isFT12 ? 0 : rawOt;
+    const effectiveOtRate = otRateForTerms(batch.period, terms);
     let base = null,
       overtime = null,
       estimate = null;
@@ -536,7 +635,7 @@ const DQWEB = (() => {
             ? terms.rate
             : terms.rate / days / terms.hoursPerDay),
       );
-      overtime = Math.round(ot * (terms.otRate ?? 0));
+      overtime = isFT12 ? 0 : Math.round(ot * effectiveOtRate);
       estimate =
         base +
         overtime +
@@ -565,7 +664,8 @@ const DQWEB = (() => {
       days,
       regular: Math.round(regular * 100) / 100,
       ot: Math.round(ot * 100) / 100,
-      workedDays: rows.length,
+      effectiveOtRate: Math.round(effectiveOtRate || 0),
+      adjustedCount,
       warnings,
       problems,
       terms: terms || null,
@@ -580,14 +680,34 @@ const DQWEB = (() => {
 
   function applySalaryProfiles(db, batch) {
     const added = [];
+    const profiles = Object.values(db.salaryProfiles || {});
     for (const key of new Set(batch.rows.map((r) => r.key))) {
-      const slot = batch.period + "|" + key,
-        p = db.salaryProfiles?.[key];
-      if (!p || db.terms[slot]) continue;
+      const slot = batch.period + "|" + key;
+      if (db.terms[slot]) continue;
+      let p = db.salaryProfiles?.[key];
+      if (!p) {
+        const rowId = key.split("|").slice(1).join("|");
+        const isNumRowId = /^\d+$/.test(rowId);
+        const rowName = batch.rows.find((r) => r.key === key)?.name || "";
+        const normRow = dqGroupFold_(rowName);
+        if (normRow) {
+          p = profiles.find(
+            (x) =>
+              x &&
+              Number(x.rate) > 0 &&
+              (x.branch || String(x.key || "").split("|")[0]) === batch.branch &&
+              !(isNumRowId && /^\d+$/.test(String(x.id || "")) && String(x.id) !== rowId) &&
+              dqGroupFold_(x.name) === normRow,
+          );
+        }
+      }
+      if (!p || !(Number(p.rate) > 0)) continue;
+      const hrs = p.type === "monthly" ? p.hoursPerDay || 9 : 0;
       db.terms[slot] = validateTerms({
         type: p.type,
+        ftKind: p.type === "monthly" && hrs >= 12 ? "stay" : "normal",
         rate: p.rate,
-        hoursPerDay: p.hoursPerDay,
+        hoursPerDay: hrs,
         otRate: null,
         allowance: 0,
         advance: 0,
@@ -596,7 +716,7 @@ const DQWEB = (() => {
         tetReserve: 0,
         socialInsurance: 0,
         aiaInsurance: 0,
-        note: `Mức cơ bản từ ${p.source}. Nguồn tháng ${p.sourcePeriod}; áp dụng kỳ ${batch.period}. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.`,
+        note: `Mức cơ bản từ ${p.source}. Nguồn tháng ${p.sourcePeriod}; áp dụng kỳ ${batch.period}. OT tự tính theo quy tắc hiện hành (FT 12h không OT; FT <12h chia tổng ngày − 2 và giờ chuẩn; PT theo giờ).`,
       });
       added.push(key);
     }
@@ -609,7 +729,8 @@ const DQWEB = (() => {
 
   function assertPeriodEditable(db, branch, month) {
     period(month);
-    ensure(["NVK", "LVT"].includes(branch), "Quán không hợp lệ.");
+    branch = dqNormalizeBranch_(branch) || branch;
+    ensure(DQ_BRANCHES.includes(branch), "Quán không hợp lệ.");
     const locked = Object.values(db.batches)
       .filter((b) => b.branch === branch && b.locked && b.period >= month)
       .sort((a, b) => a.period.localeCompare(b.period))[0];
@@ -763,9 +884,10 @@ const DQWEB = (() => {
     return { key: slot, before: old || null, after: value };
   }
   function setPayrollLock(db, b, actor) {
-    const month = period(b.period);
-    ensure(["NVK", "LVT"].includes(b.branch), "Quán không hợp lệ.");
-    const batch = db.batches[month + "|" + b.branch];
+    const month = period(b.period),
+      branch = dqNormalizeBranch_(b.branch) || b.branch;
+    ensure(DQ_BRANCHES.includes(branch), "Quán không hợp lệ.");
+    const batch = db.batches[month + "|" + branch];
     ensure(batch, "Chưa có kỳ công.");
     ensure(typeof b.locked === "boolean", "Trạng thái chốt không hợp lệ.");
     if (b.locked) {
@@ -782,7 +904,7 @@ const DQWEB = (() => {
       batch.locked = true;
       batch.lockedAt = new Date().toISOString();
       batch.lockedBy = actor;
-      return { period: month, branch: b.branch, locked: true };
+      return { period: month, branch, locked: true };
     }
     ensure(batch.locked, "Kỳ chưa chốt.");
     const reason = text(b.reason, 1000);
@@ -792,7 +914,7 @@ const DQWEB = (() => {
     batch.reopenReason = reason;
     batch.published = false;
     batch.publishedAt = null;
-    return { period: month, branch: b.branch, locked: false, reason };
+    return { period: month, branch, locked: false, reason };
   }
 
   const reportFields = [
@@ -1075,10 +1197,15 @@ const DQWEB = (() => {
         throw Error("Mỗi lần nhập từ 1 đến 200 tài khoản.");
       const counts = new Map();
       const items = rows.map((r, i) => {
-        const branch = String(r.branch ?? "")
+        const branch =
+            dqNormalizeBranch_(r.branch) ||
+            String(r.branch ?? "")
+              .trim()
+              .toUpperCase(),
+          employeeId = String(r.employeeId ?? "")
             .trim()
-            .toUpperCase(),
-          employeeId = String(r.employeeId ?? "").trim(),
+            .replace(/^['‘’"“”`]+/, "")
+            .trim(),
           name = String(r.name ?? "").trim(),
           key = branch + "|" + employeeId,
           id = branch + "-" + employeeId;
@@ -1097,8 +1224,8 @@ const DQWEB = (() => {
       });
       return items.map((r) => {
         let error = r.issue || "";
-        if (!["NVK", "LVT"].includes(r.branch))
-          error = "Quán phải là NVK hoặc LVT.";
+        if (!DQ_BRANCHES.includes(r.branch))
+          error = "Quán phải là NVK, LVT, CLT hoặc CTDM.";
         else if (!/^[\p{L}\p{N}_-]{1,40}$/u.test(r.employeeId))
           error = "ID thiếu hoặc không hợp lệ.";
         else if (!r.name || r.name.length > 120)
@@ -1180,22 +1307,96 @@ const DQWEB = (() => {
   function props() {
     return PropertiesService.getScriptProperties();
   }
+  function linkedDbId_(nextId) {
+    try {
+      const commonId = DQ_SHEET_SOURCES[2]?.id;
+      if (!commonId) return "";
+      const book = SpreadsheetApp.openById(commonId);
+      let sh = book.getSheetByName("__DQ_WEB_DB");
+      if (nextId) {
+        if (!sh) {
+          sh = book.insertSheet("__DQ_WEB_DB");
+          sh.hideSheet();
+        }
+        sh.getRange("A1:B1").setValues([["DQ_DATABASE", nextId]]);
+        return nextId;
+      }
+      if (!sh) return "";
+      const tag = String(sh.getRange("A1").getValue() || "").trim();
+      const val = String(sh.getRange("B1").getValue() || "").trim();
+      return tag === "DQ_DATABASE" ? val : "";
+    } catch (e) {
+      return "";
+    }
+  }
   function storage() {
-    const id = props().getProperty("DQ_DATABASE");
-    if (!id) return null;
+    let id = props().getProperty("DQ_DATABASE");
+    if (!id) {
+      id = linkedDbId_();
+      if (id) {
+        try {
+          const linked = SpreadsheetApp.openById(id);
+          if (linked && linked.getSheetByName("Storage")) {
+            props().setProperty("DQ_DATABASE", id);
+            return linked;
+          }
+        } catch (e) {}
+      }
+      return null;
+    }
     return SpreadsheetApp.openById(id);
+  }
+  function mergeMigrationSeed_(db, includeUsers = true) {
+    const seed = dqMigrationSeed_();
+    db.version = db.version || 2;
+    db.users = Array.isArray(db.users) ? db.users : [];
+    db.batches = db.batches || {};
+    db.terms = db.terms || {};
+    db.salaryProfiles = db.salaryProfiles || {};
+    db.employeeGroups = db.employeeGroups || {};
+    db.audit = Array.isArray(db.audit) ? db.audit : [];
+    for (const [k, b] of Object.entries(seed.batches || {})) {
+      if (!db.batches[k]) db.batches[k] = b;
+    }
+    for (const [k, t] of Object.entries(seed.terms || {})) {
+      if (!db.terms[k]) db.terms[k] = t;
+    }
+    for (const [k, p] of Object.entries(seed.salaryProfiles || {})) {
+      const cur = db.salaryProfiles[k];
+      if (
+        !cur ||
+        (!cur.manual &&
+          String(p.sourcePeriod || "") > String(cur.sourcePeriod || ""))
+      ) {
+        db.salaryProfiles[k] = p;
+      }
+    }
+    if (includeUsers) {
+      for (const u of seed.users || []) {
+        if (
+          !db.users.some((x) => x.id === u.id || (u.key && x.key === u.key))
+        ) {
+          db.users.push(u);
+        }
+      }
+    }
+    return db;
   }
   function load() {
     const book = storage();
     if (!book)
-      return {
-        version: 2,
-        users: [],
-        batches: {},
-        terms: {},
-        salaryProfiles: {},
-        audit: [],
-      };
+      return mergeMigrationSeed_(
+        {
+          version: 2,
+          users: [],
+          batches: {},
+          terms: {},
+          salaryProfiles: {},
+          employeeGroups: {},
+          audit: [],
+        },
+        false,
+      );
     const rows = book.getSheetByName("Storage").getDataRange().getValues();
     const count = Number(rows[0][0]),
       expected = rows[0][1];
@@ -1211,9 +1412,10 @@ const DQWEB = (() => {
       equal(digest(raw), expected),
       "Kiểm tra dữ liệu không khớp. Cần phục hồi từ Previous.",
     );
-    return JSON.parse(
+    const parsed = JSON.parse(
       Utilities.newBlob(Utilities.base64Decode(raw)).getDataAsString("UTF-8"),
     );
+    return mergeMigrationSeed_(parsed, true);
   }
   function write(db) {
     let book = storage();
@@ -1243,6 +1445,7 @@ const DQWEB = (() => {
       sh.insertRowsAfter(sh.getMaxRows(), rows.length - sh.getMaxRows());
     sh.getRange(1, 1, rows.length, 2).setValues(rows);
     SpreadsheetApp.flush();
+    linkedDbId_(book.getId());
   }
   function record(d, actor, action, detail) {
     d.audit.push({ at: new Date().toISOString(), actor, action, detail });
@@ -1341,7 +1544,7 @@ const DQWEB = (() => {
     };
     if (action === "/api/status")
       return {
-        setupRequired: !d.users.length,
+        setupRequired: !d.users.some((x) => x.role === "admin"),
         local: owner(),
         secure: true,
         user: u ? safe(u) : null,
@@ -1358,13 +1561,12 @@ const DQWEB = (() => {
     }
     if (action === "/api/setup") {
       ensure(
-        owner() && !d.users.length,
+        owner() && !d.users.some((x) => x.role === "admin"),
         "Chỉ chủ dự án được tạo quản trị lần đầu.",
       );
       const id = text(b.id, 50);
       ensure(/^[a-zA-Z0-9._-]+$/.test(id), "Tên đăng nhập không hợp lệ.");
-      const seed = dqMigrationSeed_();
-      Object.assign(d, seed);
+      mergeMigrationSeed_(d, true);
       ensure(
         !d.users.some((x) => x.id === id),
         "Tên đăng nhập trùng tài khoản nhân viên.",
@@ -1405,7 +1607,7 @@ const DQWEB = (() => {
         "Quản lý chưa thiết lập hệ thống.",
       );
       const key = employeeKey(b.branch, b.employeeId),
-        id = b.branch + "-" + String(b.employeeId).trim();
+        id = key.replace("|", "-");
       ensure(
         !d.users.some((x) => x.id === id || x.key === key),
         "ID này đã có tài khoản hoặc đang chờ duyệt. Liên hệ quản lý.",
@@ -1635,7 +1837,7 @@ const DQWEB = (() => {
     }
     if (action === "/api/admin/users") {
       const key = employeeKey(b.branch, b.employeeId),
-        id = b.branch + "-" + String(b.employeeId).trim();
+        id = key.replace("|", "-");
       ensure(
         !d.users.some((x) => x.id === id || x.key === key),
         "Nhân viên đã có tài khoản.",
@@ -1755,6 +1957,341 @@ const DQWEB = (() => {
       record(d, u.id, "publish", key + " / " + b.publish);
       write(d);
       return { ok: true };
+    }
+    if (action === "/api/admin/import-salary-sheet") {
+      const month = period(b.period),
+        defaultBranch =
+          dqNormalizeBranch_(b.branch) ||
+          String(b.branch || "")
+            .trim()
+            .toUpperCase();
+      ensure(
+        DQ_BRANCHES.includes(defaultBranch),
+        "Chọn chi nhánh hợp lệ (NVK, LVT, CLT, CTDM).",
+      );
+      ensure(
+        Array.isArray(b.rows) && b.rows.length > 0 && b.rows.length <= 500,
+        "Bảng lương nạp vào phải có từ 1 đến 500 nhân viên.",
+      );
+      const applyToTerms = b.applyToTerms !== false,
+        importDeductions = b.importDeductions === true,
+        sourceName = text(b.source || "Bảng lương tháng " + month, 120),
+        now = new Date().toISOString();
+      if (applyToTerms) assertPeriodEditable(d, defaultBranch, month);
+      d.salaryProfiles = d.salaryProfiles || {};
+      d.employeeGroups = d.employeeGroups || {};
+      d.terms = d.terms || {};
+      let profileCount = 0,
+        termsCount = 0;
+      const touchedBatches = new Set();
+      const slugIdLocal = (nm) =>
+        String(nm || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/đ/gi, "d")
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "")
+          .slice(0, 34) || "NV";
+      const knownByBranchName = new Map();
+      const batchKeysByBranchName = new Map();
+      const allBatchKeys = new Set();
+      const pushDir = (map, br, keyVal, nm) => {
+        const f = dqGroupFold_(nm);
+        if (!br || !f) return;
+        const dk = br + "|" + f;
+        const arr = map.get(dk) || [];
+        if (!arr.includes(keyVal)) arr.push(keyVal);
+        map.set(dk, arr);
+      };
+      dqEmployeeGroups_(d).forEach((g) => pushDir(knownByBranchName, g.branch, g.key, g.name));
+      Object.values(d.batches || {}).forEach((bt) => {
+        (bt.rows || []).forEach((rw) => {
+          allBatchKeys.add(rw.key);
+          pushDir(knownByBranchName, bt.branch, rw.key, rw.name);
+          if (bt.period === month) pushDir(batchKeysByBranchName, bt.branch, rw.key, rw.name);
+        });
+      });
+
+      for (const r of b.rows) {
+        const rowBranch = dqNormalizeBranch_(r.branch || defaultBranch) || defaultBranch;
+        ensure(
+          DQ_BRANCHES.includes(rowBranch),
+          "Quán không hợp lệ ở dòng nhân viên.",
+        );
+        if (applyToTerms && rowBranch !== defaultBranch)
+          assertPeriodEditable(d, rowBranch, month);
+        let rawEmpId = String(r.id ?? r.employeeId ?? "")
+          .trim()
+          .replace(/^['‘’"“”`]+/, "")
+          .trim();
+        const nameFold = dqGroupFold_(r.name);
+        const dirKey = rowBranch + "|" + nameFold;
+        if (!rawEmpId) {
+          const cands = knownByBranchName.get(dirKey) || [];
+          if (rowBranch !== "CTDM" && cands.length === 1) {
+            rawEmpId = cands[0].split("|").slice(1).join("|");
+          } else {
+            rawEmpId = slugIdLocal(r.name);
+          }
+        }
+        let key = employeeKey(rowBranch, rawEmpId);
+        if (rowBranch === "CTDM" && !allBatchKeys.has(key)) {
+          const batchCands = batchKeysByBranchName.get(dirKey) || [];
+          if (batchCands.length === 1) key = batchCands[0];
+          else {
+            const cands = knownByBranchName.get(dirKey) || [];
+            if (cands.length === 1) key = cands[0];
+          }
+        }
+        const idPart = key.split("|").slice(1).join("|"),
+          empName = text(r.name || idPart, 120),
+          rawGroup = String(r.group || r.team || "").trim().toUpperCase(),
+          prevProfile = d.salaryProfiles[key] || null,
+          prevGroupEntry = d.employeeGroups[key] || null,
+          team =
+            rawGroup === "INSIDE" || rawGroup.includes("TRONG")
+              ? "inside"
+              : rawGroup === "OUTSIDE" ||
+                  rawGroup.includes("NGOAI") ||
+                  rawGroup.includes("NGOÀI")
+                ? "outside"
+                : prevProfile?.team || prevGroupEntry?.team || "",
+          groupLabel =
+            team === "inside"
+              ? "TEAM TRONG"
+              : team === "outside"
+                ? "TEAM NGOÀI"
+                : String(r.group || prevProfile?.group || "").trim().slice(0, 40),
+          type =
+            r.type === "hourly" ||
+            String(r.employment || "").toUpperCase() === "PT"
+              ? "hourly"
+              : "monthly",
+          employment = type === "monthly" ? "FT" : "PT",
+          rate = amount(Number(r.rate || 0), "Mức lương"),
+          hoursPerDay =
+            type === "monthly"
+              ? amount(Number(r.hoursPerDay ?? 9), "Giờ chuẩn/ngày", 24)
+              : 0,
+          ftKind =
+            type === "monthly" && (r.ftKind === "stay" || hoursPerDay >= 12)
+              ? "stay"
+              : "normal";
+        d.salaryProfiles[key] = {
+          key,
+          branch: rowBranch,
+          id: idPart,
+          name: empName,
+          group: groupLabel,
+          ...(team ? { team } : {}),
+          employment,
+          type,
+          hoursPerDay,
+          ftKind,
+          rate,
+          manual: true,
+          sourcePeriod: month,
+          source: text(r.source || sourceName, 160),
+          updatedAt: now,
+          updatedBy: u.id,
+        };
+        profileCount++;
+        if (team) {
+          d.employeeGroups[key] = {
+            key,
+            name: empName,
+            team,
+            employment,
+            source: sourceName,
+            sourcePeriod: month,
+            updatedAt: now,
+            updatedBy: u.id,
+          };
+        }
+        if (applyToTerms) {
+          const slot = month + "|" + key,
+            prev = d.terms[slot] || {},
+            pickNum = (field) =>
+              importDeductions && r[field] != null && r[field] !== ""
+                ? Number(r[field])
+                : Number(prev[field] ?? 0);
+          d.terms[slot] = validateTerms({
+            type,
+            ftKind,
+            daysMode: r.daysMode || prev.daysMode || "minus2",
+            rate,
+            hoursPerDay,
+            otRate: prev.otRate ?? null,
+            allowance: pickNum("allowance"),
+            advance: pickNum("advance"),
+            adjustment: pickNum("adjustment"),
+            heldSalary: pickNum("heldSalary"),
+            tetReserve: pickNum("tetReserve"),
+            socialInsurance: pickNum("socialInsurance"),
+            aiaInsurance: pickNum("aiaInsurance"),
+            note: text(
+              r.note ||
+                prev.note ||
+                ("Nạp bảng lương " + month + " (" + sourceName + ")"),
+              1000,
+            ),
+          });
+          termsCount++;
+          const batchKey = month + "|" + rowBranch;
+          if (d.batches[batchKey] && !d.batches[batchKey].locked) {
+            d.batches[batchKey].published = false;
+            d.batches[batchKey].publishedAt = null;
+            touchedBatches.add(batchKey);
+          }
+        }
+      }
+      record(
+        d,
+        u.id,
+        "import-salary-sheet",
+        defaultBranch +
+          " " +
+          month +
+          " / " +
+          profileCount +
+          " hồ sơ, " +
+          termsCount +
+          " cấu hình kỳ" +
+          (touchedBatches.size ? " (" + [...touchedBatches].join(", ") + ")" : ""),
+      );
+      write(d);
+      return {
+        count: profileCount,
+        appliedTerms: termsCount,
+        period: month,
+        branch: defaultBranch,
+      };
+    }
+    if (action === "/api/admin/restore-backup") {
+      const src = b && typeof b === "object" ? b.backup || b : null,
+        overwrite = b?.overwrite === true;
+      ensure(
+        src &&
+          typeof src === "object" &&
+          (src.batches || src.terms || src.salaryProfiles || src.users),
+        "Dữ liệu sao lưu không hợp lệ.",
+      );
+      let addedBatches = 0,
+        addedTerms = 0,
+        addedProfiles = 0,
+        addedUsers = 0;
+      d.batches = d.batches || {};
+      d.terms = d.terms || {};
+      d.salaryProfiles = d.salaryProfiles || {};
+      d.employeeGroups = d.employeeGroups || {};
+      d.retentionOpenings = d.retentionOpenings || {};
+      d.retentionRefunds = d.retentionRefunds || {};
+      d.payments = Array.isArray(d.payments) ? d.payments : [];
+      d.requests = Array.isArray(d.requests) ? d.requests : [];
+      d.notifications = Array.isArray(d.notifications) ? d.notifications : [];
+      d.users = Array.isArray(d.users) ? d.users : [];
+      for (const [k, val] of Object.entries(src.batches || {})) {
+        if (!val || typeof val !== "object") continue;
+        if (!d.batches[k] || (overwrite && !d.batches[k].locked)) {
+          d.batches[k] = val;
+          addedBatches++;
+        }
+      }
+      for (const [k, val] of Object.entries(src.terms || {})) {
+        if (!val || typeof val !== "object") continue;
+        const parts = k.split("|"),
+          bKey = parts[0] + "|" + (parts[1] || "");
+        if (!d.terms[k] || (overwrite && !d.batches[bKey]?.locked)) {
+          d.terms[k] = val;
+          addedTerms++;
+        }
+      }
+      for (const [k, val] of Object.entries(src.salaryProfiles || {})) {
+        if (!val || typeof val !== "object") continue;
+        if (!d.salaryProfiles[k] || overwrite) {
+          d.salaryProfiles[k] = val;
+          addedProfiles++;
+        }
+      }
+      for (const [k, val] of Object.entries(src.employeeGroups || {})) {
+        if (!val || typeof val !== "object") continue;
+        if (!d.employeeGroups[k] || overwrite) d.employeeGroups[k] = val;
+      }
+      for (const [k, val] of Object.entries(src.retentionOpenings || {})) {
+        if (!val || typeof val !== "object") continue;
+        if (!d.retentionOpenings[k] || overwrite) d.retentionOpenings[k] = val;
+      }
+      for (const [k, val] of Object.entries(src.retentionRefunds || {})) {
+        if (!val || typeof val !== "object") continue;
+        if (!d.retentionRefunds[k] || overwrite) d.retentionRefunds[k] = val;
+      }
+      if (Array.isArray(src.payments)) {
+        const paySig = (p) =>
+          p.id ||
+          [p.key, p.period, p.amount, p.paidAt || p.createdAt || "", p.note || ""].join("|");
+        const seenPay = new Set(d.payments.map((p) => p && paySig(p)).filter(Boolean));
+        for (const p of src.payments) {
+          if (!p || typeof p !== "object") continue;
+          const sig = paySig(p);
+          const idx = p.id ? d.payments.findIndex((x) => x && x.id === p.id) : -1;
+          if (idx >= 0) {
+            if (overwrite) d.payments[idx] = p;
+          } else if (!seenPay.has(sig)) {
+            d.payments.push(p);
+            seenPay.add(sig);
+          }
+        }
+      }
+      if (Array.isArray(src.requests)) {
+        const seenReq = new Set(d.requests.map((r) => r && r.id).filter(Boolean));
+        for (const r of src.requests) {
+          if (!r || typeof r !== "object") continue;
+          const idx = r.id ? d.requests.findIndex((x) => x && x.id === r.id) : -1;
+          if (idx >= 0) {
+            if (overwrite) d.requests[idx] = r;
+          } else if (!r.id || !seenReq.has(r.id)) {
+            d.requests.push(r);
+            if (r.id) seenReq.add(r.id);
+          }
+        }
+      }
+      if (Array.isArray(src.notifications)) {
+        const seenNotice = new Set(
+          d.notifications.map((n) => n && n.id).filter(Boolean),
+        );
+        for (const n of src.notifications) {
+          if (n && n.id && !seenNotice.has(n.id)) {
+            d.notifications.push(n);
+            seenNotice.add(n.id);
+          }
+        }
+      }
+      if (Array.isArray(src.users)) {
+        for (const usr of src.users) {
+          if (!usr || !usr.id || usr.id === u.id) continue;
+          const dup = d.users.some(
+            (x) => x.id === usr.id || (usr.key && x.key === usr.key),
+          );
+          if (!dup) {
+            d.users.push(usr);
+            addedUsers++;
+          }
+        }
+      }
+      record(
+        d,
+        u.id,
+        "restore-backup",
+        `${overwrite ? "Ghi đè" : "Ghép"} ${addedBatches} kỳ công, ${addedTerms} cấu hình lương, ${addedProfiles} hồ sơ, ${addedUsers} tài khoản`,
+      );
+      write(d);
+      return {
+        batches: addedBatches,
+        terms: addedTerms,
+        profiles: addedProfiles,
+        users: addedUsers,
+      };
     }
     throw Error("Chức năng chưa được hỗ trợ.");
   }
@@ -16297,1444 +16834,3263 @@ function dqMigrationSeed_() {
     },
     terms: {
       "2026-09|NVK|2": {
-        type: "monthly",
-        rate: 7000000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E21:F21. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B21:S21. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|4": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E10:F10. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B10:S10. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|7": {
-        type: "monthly",
-        rate: 8500000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E9:F9. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 8500000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B9:S9. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|8": {
-        type: "hourly",
-        rate: 28333,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E27:F27. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 28333,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B28:S28. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|9": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E25:F25. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B27:S27. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|10": {
-        type: "monthly",
-        rate: 6500000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E10:F10. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6500000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B10:S10. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|12": {
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E11:F11. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B11:S11. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|13": {
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E20:F20. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B20:S20. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|14": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E17:F17. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B17:S17. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|17": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E22:F22. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B24:S24. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|18": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E20:F20. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B22:S22. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|19": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E14:F14. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B14:S14. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|23": {
-        type: "monthly",
-        rate: 14500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E13:F13. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 14500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 5000000,
+        "adjustment": 0,
+        "heldSalary": 4000000,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B13:S13. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|26": {
-        type: "monthly",
-        rate: 7000000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E8:F8. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B8:S8. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|28": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E21:F21. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B23:S23. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|30": {
-        type: "hourly",
-        rate: 26000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E16:F16. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 26000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B18:S18. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|31": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E18:F18. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B20:S20. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|32": {
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E8:F8. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B8:S8. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|33": {
-        type: "monthly",
-        rate: 8500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E18:F18. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 500000,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B18:S18. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|34": {
-        type: "monthly",
-        rate: 6700000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E15:F15. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6700000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B15:S15. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|35": {
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E28:F28. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B29:S29. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|36": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E34:F34. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B32:S32. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|37": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E31:F31. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B30:S30. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|38": {
-        type: "monthly",
-        rate: 7000000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E12:F12. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B12:S12. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|39": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E14:F14. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2586000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B14:S14. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|40": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E17:F17. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B19:S19. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|44": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E23:F23. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B25:S25. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|45": {
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E11:F11. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1095000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B11:S11. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|46": {
-        type: "monthly",
-        rate: 8300000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E16:F16. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8300000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B16:S16. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|47": {
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E12:F12. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B12:S12. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|49": {
-        type: "monthly",
-        rate: 14150000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E7:F7. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 3000000,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B7:S7. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|50": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E24:F24. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B26:S26. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|54": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E23:F23. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B22:S22. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|56": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E19:F19. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B19:S19. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|59": {
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E13:F13. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B13:S13. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|61": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E26:F26. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B24:S24. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|62": {
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E30:F30. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B30:S30. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|63": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E27:F27. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B25:S25. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|64": {
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E7:F7. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B7:S7. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|72": {
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E9:F9. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B9:S9. Nguồn tháng 2026-09."
       },
       "2026-09|NVK|81": {
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E19:F19. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B21:S21. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|6": {
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E9:F9. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B9:S9. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|8": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E14:F14. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B14:S14. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|10": {
-        type: "monthly",
-        rate: 7700000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E10:F10. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7700000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 2500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B9:S9. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|13": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E16:F16. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B16:S16. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|14": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E12:F12. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B12:S12. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|15": {
-        type: "monthly",
-        rate: 6700000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E7:F7. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6700000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 300000,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B7:S7. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|24": {
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E10:F10. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B10:S10. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|27": {
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E13:F13. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B13:S13. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|28": {
-        type: "monthly",
-        rate: 7200000,
-        hoursPerDay: 12,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E11:F11. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B10:S10. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|30": {
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E18:F18. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B18:S18. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|31": {
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E19:F19. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B19:S19. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|32": {
-        type: "monthly",
-        rate: 11000000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E8:F8. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 11000000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B8:S8. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|35": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E17:F17. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B17:S17. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|55": {
-        type: "monthly",
-        rate: 6500000,
-        hoursPerDay: 9,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E9:F9. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6500000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 1500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B8:S8. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|58": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E15:F15. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B15:S15. Nguồn tháng 2026-09."
       },
       "2026-09|LVT|60": {
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        otRate: null,
-        allowance: 0,
-        advance: 0,
-        adjustment: 0,
-        heldSalary: 0,
-        tetReserve: 0,
-        socialInsurance: 0,
-        aiaInsurance: 0,
-        note: "Mức cơ bản từ BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E15:F15. Nguồn tháng 2026-08; áp dụng kỳ 2026-09. Chưa nhập phụ cấp, ứng, giữ lương, BHXH, AIA kỳ này; OT cần xác nhận riêng.",
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B13:S13. Nguồn tháng 2026-09."
       },
+      "2026-09|NVK|11": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 3000000,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B23:S23. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|69": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B26:S26. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|71": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B27:S27. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|42": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 9800000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 500000,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B28:S28. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|LDPL": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 50000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2050000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B31:S31. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|73": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B15:S15. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|77": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B16:S16. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|67": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B31:S31. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|41": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B32:S32. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|76": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B33:S33. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|70": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B34:S34. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|75": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B35:S35. Nguồn tháng 2026-09."
+      },
+      "2026-09|LVT|QL": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 15000000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B7:S7. Nguồn tháng 2026-09."
+      },
+      "2026-09|LVT|14-NVK": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B11:S11. Nguồn tháng 2026-09."
+      },
+      "2026-09|LVT|40": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B14:S14. Nguồn tháng 2026-09."
+      },
+      "2026-09|NVK|16": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 3000000,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương tháng 2026-09 từ BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B23:S23 (ID T9: NVK|11 -> ID T10/CC: NVK|16)."
+      },
+      "2026-09|NVK|65": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương cơ bản từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B33:S33 (áp dụng bổ sung cho ID NVK|65 kỳ 2026-09)."
+      },
+      "2026-10|NVK|64": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B7:S7. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|32": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B8:S8. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|7": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 8500000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B9:S9. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|4": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B10:S10. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|12": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B11:S11. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|38": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B12:S12. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|23": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 14500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 5000000,
+        "adjustment": 0,
+        "heldSalary": 4000000,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B13:S13. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|39": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B14:S14. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|34": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6700000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B15:S15. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|46": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8300000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B16:S16. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|14": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B17:S17. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|33": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 500000,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B18:S18. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|56": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B19:S19. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|13": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B20:S20. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|2": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B21:S21. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|54": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B22:S22. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|16": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 3000000,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B23:S23. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|61": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B24:S24. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|63": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B25:S25. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|69": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B26:S26. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|71": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 625000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B27:S27. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|42": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 9800000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 500000,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B28:S28. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|37": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B30:S30. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|LDPL": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 50000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1600000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B31:S31. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|36": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B32:S32. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|65": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B33:S33. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|49": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 7000000,
+        "adjustment": 0,
+        "heldSalary": 3000000,
+        "tetReserve": 0,
+        "socialInsurance": 557000,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B7:S7. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|26": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 1000000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B8:S8. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|72": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B9:S9. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|10": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6500000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 200000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B10:S10. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|45": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B11:S11. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|47": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B12:S12. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|59": {
+        "type": "monthly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 8000000,
+        "hoursPerDay": 9,
+        "otRate": null,
+        "allowance": 1080000,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B13:S13. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|48": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B14:S14. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|73": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 500000,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B15:S15. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|77": {
+        "type": "monthly",
+        "ftKind": "stay",
+        "daysMode": "minus2",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 3000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B16:S16. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|30": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 26000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B18:S18. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|40": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 2000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B19:S19. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|31": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B20:S20. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|81": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B21:S21. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|18": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B22:S22. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|28": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B23:S23. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|17": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B24:S24. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|44": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B25:S25. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|50": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B26:S26. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|9": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B27:S27. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|8": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 28333,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B28:S28. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|35": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 1000000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B29:S29. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|62": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 500000,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B30:S30. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|67": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B31:S31. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|41": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B32:S32. Nguồn tháng 2026-10."
+      },
+      "2026-10|NVK|70": {
+        "type": "hourly",
+        "ftKind": "normal",
+        "daysMode": "minus2",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "otRate": null,
+        "allowance": 0,
+        "advance": 0,
+        "adjustment": 0,
+        "heldSalary": 0,
+        "tetReserve": 0,
+        "socialInsurance": 0,
+        "aiaInsurance": 0,
+        "note": "Mức lương từ BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B33:S33. Nguồn tháng 2026-10."
+      }
     },
     salaryProfiles: {
       "NVK|64": {
-        key: "NVK|64",
-        name: "HUỲNH BAO CÔNG",
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E7:F7",
+        "key": "NVK|64",
+        "branch": "NVK",
+        "id": "64",
+        "name": "HUỲNH BAO CÔNG",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B7:S7"
       },
       "NVK|32": {
-        key: "NVK|32",
-        name: "PHẠM THỊ ÁNH DUNG",
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E8:F8",
+        "key": "NVK|32",
+        "branch": "NVK",
+        "id": "32",
+        "name": "PHẠM THỊ ÁNH DUNG",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B8:S8"
       },
       "NVK|7": {
-        key: "NVK|7",
-        name: "NGUYỄN PHẠM THỊ HIỀN",
-        type: "monthly",
-        rate: 8500000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E9:F9",
+        "key": "NVK|7",
+        "branch": "NVK",
+        "id": "7",
+        "name": "NGUYỄN PHẠM THỊ HIỀN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 8500000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B9:S9"
       },
       "NVK|4": {
-        key: "NVK|4",
-        name: "KIM THỊ THẢO",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E10:F10",
+        "key": "NVK|4",
+        "branch": "NVK",
+        "id": "4",
+        "name": "KIM THỊ THẢO",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 7500000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B10:S10"
       },
       "NVK|12": {
-        key: "NVK|12",
-        name: "NGUYỄN THỊ THIÊN",
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E11:F11",
+        "key": "NVK|12",
+        "branch": "NVK",
+        "id": "12",
+        "name": "NGUYỄN THỊ THIÊN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B11:S11"
       },
       "NVK|38": {
-        key: "NVK|38",
-        name: "NGUYỄN NGỌC LÂM PHÁT",
-        type: "monthly",
-        rate: 7000000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E12:F12",
+        "key": "NVK|38",
+        "branch": "NVK",
+        "id": "38",
+        "name": "NGUYỄN NGỌC LÂM PHÁT",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 7000000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B12:S12"
       },
       "NVK|23": {
-        key: "NVK|23",
-        name: "NGUYỄN THỊ NGOAN",
-        type: "monthly",
-        rate: 14500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E13:F13",
+        "key": "NVK|23",
+        "branch": "NVK",
+        "id": "23",
+        "name": "NGUYỄN THỊ NGOAN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 14500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B13:S13"
       },
       "NVK|39": {
-        key: "NVK|39",
-        name: "NGUYỄN VĂN HÙNG",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E14:F14",
+        "key": "NVK|39",
+        "branch": "NVK",
+        "id": "39",
+        "name": "NGUYỄN VĂN HÙNG",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B14:S14"
       },
       "NVK|34": {
-        key: "NVK|34",
-        name: "TRƯƠNG ĐÌNH HOÀNG",
-        type: "monthly",
-        rate: 6700000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E15:F15",
+        "key": "NVK|34",
+        "branch": "NVK",
+        "id": "34",
+        "name": "TRƯƠNG ĐÌNH HOÀNG",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6700000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B15:S15"
       },
       "NVK|46": {
-        key: "NVK|46",
-        name: "NGUYỄN TRỌNG PHÚC",
-        type: "monthly",
-        rate: 8300000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E16:F16",
+        "key": "NVK|46",
+        "branch": "NVK",
+        "id": "46",
+        "name": "NGUYỄN TRỌNG PHÚC",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 8300000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B16:S16"
       },
       "NVK|14": {
-        key: "NVK|14",
-        name: "QUANG ANH",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E17:F17",
+        "key": "NVK|14",
+        "branch": "NVK",
+        "id": "14",
+        "name": "QUANG ANH",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B17:S17"
       },
       "NVK|33": {
-        key: "NVK|33",
-        name: "NGUYỄN THỊ BÉ HAI",
-        type: "monthly",
-        rate: 8500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E18:F18",
+        "key": "NVK|33",
+        "branch": "NVK",
+        "id": "33",
+        "name": "NGUYỄN THỊ BÉ HAI",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 8500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B18:S18"
       },
       "NVK|56": {
-        key: "NVK|56",
-        name: "DÌ NĂM",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E19:F19",
+        "key": "NVK|56",
+        "branch": "NVK",
+        "id": "56",
+        "name": "DÌ NĂM",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B19:S19"
       },
       "NVK|13": {
-        key: "NVK|13",
-        name: "HỒ THỊ LỆ",
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E20:F20",
+        "key": "NVK|13",
+        "branch": "NVK",
+        "id": "13",
+        "name": "HỒ THỊ LỆ",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B20:S20"
       },
       "NVK|2": {
-        key: "NVK|2",
-        name: "VI THỊ LAN",
-        type: "monthly",
-        rate: 7000000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E21:F21",
+        "key": "NVK|2",
+        "branch": "NVK",
+        "id": "2",
+        "name": "VI THỊ LAN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B21:S21"
       },
       "NVK|55": {
-        key: "NVK|55",
-        name: "VÕ MINH QUANG",
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E22:F22",
+        "key": "NVK|55",
+        "branch": "NVK",
+        "id": "55",
+        "name": "VÕ MINH QUANG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 8000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E22:F22"
       },
       "NVK|54": {
-        key: "NVK|54",
-        name: "CÔ HIỀN",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E23:F23",
+        "key": "NVK|54",
+        "branch": "NVK",
+        "id": "54",
+        "name": "CÔ HIỀN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B22:S22"
       },
       "NVK|25": {
-        key: "NVK|25",
-        name: "TRẦN VĂN TÀI",
-        type: "monthly",
-        rate: 6500000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E24:F24",
+        "key": "NVK|25",
+        "branch": "NVK",
+        "id": "25",
+        "name": "TRẦN VĂN TÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6500000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E24:F24"
       },
       "NVK|61": {
-        key: "NVK|61",
-        name: "VŨ LUÂN",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E26:F26",
+        "key": "NVK|61",
+        "branch": "NVK",
+        "id": "61",
+        "name": "VŨ LUÂN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B24:S24"
       },
       "NVK|63": {
-        key: "NVK|63",
-        name: "THÀNH",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E27:F27",
+        "key": "NVK|63",
+        "branch": "NVK",
+        "id": "63",
+        "name": "THÀNH",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B25:S25"
       },
       "NVK|6": {
-        key: "NVK|6",
-        name: "LƯU THÀNH NHÂN",
-        type: "hourly",
-        rate: 26000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E29:F29",
+        "key": "NVK|6",
+        "branch": "NVK",
+        "id": "6",
+        "name": "LƯU THÀNH NHÂN",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 26000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E29:F29"
       },
       "NVK|48": {
-        key: "NVK|48",
-        name: "THANH PHÚ",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E30:F30",
+        "key": "NVK|48",
+        "branch": "NVK",
+        "id": "48",
+        "name": "NGUYỄN THANH NHÂN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B14:S14"
       },
       "NVK|37": {
-        key: "NVK|37",
-        name: "DÌ TUYẾT TV",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E31:F31",
+        "key": "NVK|37",
+        "branch": "NVK",
+        "id": "37",
+        "name": "DÌ TUYẾT TV",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B30:S30"
       },
       "NVK|LDPL": {
-        key: "NVK|LDPL",
-        name: "LÊ ĐOÀN PHƯƠNG LAN",
-        type: "hourly",
-        rate: 50000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E32:F32",
+        "key": "NVK|LDPL",
+        "branch": "NVK",
+        "id": "LDPL",
+        "name": "LÊ ĐOÀN PHƯƠNG LAN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 50000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B31:S31"
       },
       "NVK|1": {
-        key: "NVK|1",
-        name: "TRẦN HOÀNG HIỆP",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E33:F33",
+        "key": "NVK|1",
+        "branch": "NVK",
+        "id": "1",
+        "name": "TRẦN HOÀNG HIỆP",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E33:F33"
       },
       "NVK|36": {
-        key: "NVK|36",
-        name: "LÊ QUỐC ĐẠT",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU TRONG!E34:F34",
+        "key": "NVK|36",
+        "branch": "NVK",
+        "id": "36",
+        "name": "LÊ QUỐC ĐẠT",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B32:S32"
       },
       "NVK|49": {
-        key: "NVK|49",
-        name: "HUỲNH VĂN KHUYA",
-        type: "monthly",
-        rate: 14150000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E7:F7",
+        "key": "NVK|49",
+        "branch": "NVK",
+        "id": "49",
+        "name": "HUỲNH VĂN KHUYA",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B7:S7"
       },
       "NVK|26": {
-        key: "NVK|26",
-        name: "NGUYỄN PHẠM MINH LÝ",
-        type: "monthly",
-        rate: 7000000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E8:F8",
+        "key": "NVK|26",
+        "branch": "NVK",
+        "id": "26",
+        "name": "NGUYỄN PHẠM MINH LÝ",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B8:S8"
       },
       "NVK|72": {
-        key: "NVK|72",
-        name: "CHÂU NGUYỄN THÙY LINH",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E9:F9",
+        "key": "NVK|72",
+        "branch": "NVK",
+        "id": "72",
+        "name": "CHÂU NGUYỄN THÙY LINH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B9:S9"
       },
       "NVK|10": {
-        key: "NVK|10",
-        name: "NGUYỄN THỊ HOÀNG TRINH",
-        type: "monthly",
-        rate: 6500000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E10:F10",
+        "key": "NVK|10",
+        "branch": "NVK",
+        "id": "10",
+        "name": "NGUYỄN THỊ HOÀNG TRINH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6500000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B10:S10"
       },
       "NVK|45": {
-        key: "NVK|45",
-        name: "BÙI QUỐC LINH",
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E11:F11",
+        "key": "NVK|45",
+        "branch": "NVK",
+        "id": "45",
+        "name": "BÙI QUỐC LINH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B11:S11"
       },
       "NVK|47": {
-        key: "NVK|47",
-        name: "VÕ HOÀNG THỤY TRÚC",
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E12:F12",
+        "key": "NVK|47",
+        "branch": "NVK",
+        "id": "47",
+        "name": "VÕ HOÀNG THỤY TRÚC",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B12:S12"
       },
       "NVK|59": {
-        key: "NVK|59",
-        name: "MINH TRUNG",
-        type: "monthly",
-        rate: 8000000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E13:F13",
+        "key": "NVK|59",
+        "branch": "NVK",
+        "id": "59",
+        "name": "MINH TRUNG",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 8000000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B13:S13"
       },
       "NVK|19": {
-        key: "NVK|19",
-        name: "KIM BẢO AN",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E14:F14",
+        "key": "NVK|19",
+        "branch": "NVK",
+        "id": "19",
+        "name": "KIM BẢO AN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B14:S14"
       },
       "NVK|30": {
-        key: "NVK|30",
-        name: "TRẦN THỊ HÀ MY",
-        type: "hourly",
-        rate: 26000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E16:F16",
+        "key": "NVK|30",
+        "branch": "NVK",
+        "id": "30",
+        "name": "TRẦN THỊ HÀ MY",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 26000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B18:S18"
       },
       "NVK|40": {
-        key: "NVK|40",
-        name: "PHAN NGỌC TRÂM ANH",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E17:F17",
+        "key": "NVK|40",
+        "branch": "NVK",
+        "id": "40",
+        "name": "PHAN NGỌC TRÂM ANH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B19:S19"
       },
       "NVK|31": {
-        key: "NVK|31",
-        name: "HUỲNH NGỌC MINH THƯ",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E18:F18",
+        "key": "NVK|31",
+        "branch": "NVK",
+        "id": "31",
+        "name": "HUỲNH NGỌC MINH THƯ",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B20:S20"
       },
       "NVK|81": {
-        key: "NVK|81",
-        name: "TRẦN THỊ THU",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E19:F19",
+        "key": "NVK|81",
+        "branch": "NVK",
+        "id": "81",
+        "name": "TRẦN THỊ THU",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B21:S21"
       },
       "NVK|18": {
-        key: "NVK|18",
-        name: "HÀ MỘNG TRÚC",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E20:F20",
+        "key": "NVK|18",
+        "branch": "NVK",
+        "id": "18",
+        "name": "HÀ MỘNG TRÚC",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B22:S22"
       },
       "NVK|28": {
-        key: "NVK|28",
-        name: "YẾN LINH",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E21:F21",
+        "key": "NVK|28",
+        "branch": "NVK",
+        "id": "28",
+        "name": "YẾN LINH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B23:S23"
       },
       "NVK|17": {
-        key: "NVK|17",
-        name: "MAI CÔNG QUYỀN",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E22:F22",
+        "key": "NVK|17",
+        "branch": "NVK",
+        "id": "17",
+        "name": "MAI CÔNG QUYỀN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B24:S24"
       },
       "NVK|44": {
-        key: "NVK|44",
-        name: "TRẦN THỊ DIỄM MY",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E23:F23",
+        "key": "NVK|44",
+        "branch": "NVK",
+        "id": "44",
+        "name": "TRẦN THỊ DIỄM MY",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B25:S25"
       },
       "NVK|50": {
-        key: "NVK|50",
-        name: "NGUYỄN THỤY KHÁNH TIÊN",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E24:F24",
+        "key": "NVK|50",
+        "branch": "NVK",
+        "id": "50",
+        "name": "NGUYỄN THỤY KHÁNH TIÊN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B26:S26"
       },
       "NVK|9": {
-        key: "NVK|9",
-        name: "TRƯƠNG THẾ TRỌNG",
-        type: "hourly",
-        rate: 24000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E25:F25",
+        "key": "NVK|9",
+        "branch": "NVK",
+        "id": "9",
+        "name": "TRƯƠNG THẾ TRỌNG",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B27:S27"
       },
       "NVK|60": {
-        key: "NVK|60",
-        name: "PHI TRƯỜNG",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E26:F26",
+        "key": "NVK|60",
+        "branch": "NVK",
+        "id": "60",
+        "name": "PHI TRƯỜNG",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E26:F26"
       },
       "NVK|8": {
-        key: "NVK|8",
-        name: "NGUYỄN VĂN XUÂN ĐỊNH",
-        type: "hourly",
-        rate: 28333,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E27:F27",
+        "key": "NVK|8",
+        "branch": "NVK",
+        "id": "8",
+        "name": "NGUYỄN VĂN XUÂN ĐỊNH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 28333,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B28:S28"
       },
       "NVK|35": {
-        key: "NVK|35",
-        name: "BÙI VŨ LINH",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E28:F28",
+        "key": "NVK|35",
+        "branch": "NVK",
+        "id": "35",
+        "name": "BÙI VŨ LINH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B29:S29"
       },
       "NVK|43": {
-        key: "NVK|43",
-        name: "KIN LY PV",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E29:F29",
+        "key": "NVK|43",
+        "branch": "NVK",
+        "id": "43",
+        "name": "KIN LY PV",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E29:F29"
       },
       "NVK|62": {
-        key: "NVK|62",
-        name: "NGUYỄN ĐOÀN YẾN NHI",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG NVK T8.2026.xlsx / BL KHU NGOÀI!E30:F30",
+        "key": "NVK|62",
+        "branch": "NVK",
+        "id": "62",
+        "name": "NGUYỄN ĐOÀN YẾN NHI",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B30:S30"
       },
       "LVT|QL": {
-        key: "LVT|QL",
-        name: "ÚT CHI",
-        type: "monthly",
-        rate: 15000000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E7:F7",
+        "key": "LVT|QL",
+        "branch": "LVT",
+        "id": "QL",
+        "name": "ÚT CHI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 15000000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B7:S7"
       },
       "LVT|42": {
-        key: "LVT|42",
-        name: "LÊ THỊ MINH QUYÊN",
-        type: "monthly",
-        rate: 9800000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E8:F8",
+        "key": "LVT|42",
+        "branch": "LVT",
+        "id": "42",
+        "name": "LÊ THỊ MINH QUYÊN",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 9800000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E8:F8"
       },
       "LVT|55": {
-        key: "LVT|55",
-        name: "PHẠM THANH HÀO",
-        type: "monthly",
-        rate: 6500000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E9:F9",
+        "key": "LVT|55",
+        "branch": "LVT",
+        "id": "55",
+        "name": "PHẠM THANH HÀO",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6500000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B8:S8"
       },
       "LVT|10": {
-        key: "LVT|10",
-        name: "DÌ BÔNG",
-        type: "monthly",
-        rate: 7700000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E10:F10",
+        "key": "LVT|10",
+        "branch": "LVT",
+        "id": "10",
+        "name": "DÌ BÔNG",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7700000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B9:S9"
       },
       "LVT|28": {
-        key: "LVT|28",
-        name: "CHỊ LÂN",
-        type: "monthly",
-        rate: 7200000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E11:F11",
+        "key": "LVT|28",
+        "branch": "LVT",
+        "id": "28",
+        "name": "CHỊ LÂN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B10:S10"
       },
       "LVT|14-NVK": {
-        key: "LVT|14-NVK",
-        name: "QUANG ANH",
-        type: "monthly",
-        rate: 7500000,
-        hoursPerDay: 12,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E12:F12",
+        "key": "LVT|14-NVK",
+        "branch": "LVT",
+        "id": "14-NVK",
+        "name": "QUANG ANH",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B11:S11"
       },
       "LVT|LTN": {
-        key: "LVT|LTN",
-        name: "LƯU THÀNH NHÂN",
-        type: "hourly",
-        rate: 26000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E14:F14",
+        "key": "LVT|LTN",
+        "branch": "LVT",
+        "id": "LTN",
+        "name": "LƯU THÀNH NHÂN",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 26000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E14:F14"
       },
       "LVT|60": {
-        key: "LVT|60",
-        name: "CÔ TUYẾT",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E15:F15",
+        "key": "LVT|60",
+        "branch": "LVT",
+        "id": "60",
+        "name": "CÔ TUYẾT",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B13:S13"
       },
       "LVT|TT": {
-        key: "LVT|TT",
-        name: "TRƯƠNG THỊ THUYỀN",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E16:F16",
+        "key": "LVT|TT",
+        "branch": "LVT",
+        "id": "TT",
+        "name": "TRƯƠNG THỊ THUYỀN",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-08",
+        "source": "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E16:F16"
       },
       "LVT|40": {
-        key: "LVT|40",
-        name: "NGUYỄN THỊ ÁI",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU TRONG!E17:F17",
+        "key": "LVT|40",
+        "branch": "LVT",
+        "id": "40",
+        "name": "NGUYỄN THỊ ÁI",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B14:S14"
       },
       "LVT|15": {
-        key: "LVT|15",
-        name: "NGUYỄN THANH THẢO",
-        type: "monthly",
-        rate: 6700000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E7:F7",
+        "key": "LVT|15",
+        "branch": "LVT",
+        "id": "15",
+        "name": "NGUYỄN THANH THẢO",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6700000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B7:S7"
       },
       "LVT|32": {
-        key: "LVT|32",
-        name: "LÊ TẤN PHÁT",
-        type: "monthly",
-        rate: 11000000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E8:F8",
+        "key": "LVT|32",
+        "branch": "LVT",
+        "id": "32",
+        "name": "LÊ TẤN PHÁT",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 11000000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B8:S8"
       },
       "LVT|6": {
-        key: "LVT|6",
-        name: "PHẠM THANH LƯỢNG",
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E9:F9",
+        "key": "LVT|6",
+        "branch": "LVT",
+        "id": "6",
+        "name": "PHẠM THANH LƯỢNG",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B9:S9"
       },
       "LVT|24": {
-        key: "LVT|24",
-        name: "THÁI MINH QUANG",
-        type: "monthly",
-        rate: 6300000,
-        hoursPerDay: 9,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E10:F10",
+        "key": "LVT|24",
+        "branch": "LVT",
+        "id": "24",
+        "name": "THÁI MINH QUANG",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "normal",
+        "rate": 6300000,
+        "hoursPerDay": 9,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B10:S10"
       },
       "LVT|14": {
-        key: "LVT|14",
-        name: "NGUYỄN THỊ THU HẰNG",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E12:F12",
+        "key": "LVT|14",
+        "branch": "LVT",
+        "id": "14",
+        "name": "NGUYỄN THỊ THU HẰNG",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B12:S12"
       },
       "LVT|27": {
-        key: "LVT|27",
-        name: "AN HÒA",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E13:F13",
+        "key": "LVT|27",
+        "branch": "LVT",
+        "id": "27",
+        "name": "AN HÒA",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B13:S13"
       },
       "LVT|8": {
-        key: "LVT|8",
-        name: "VÕ NGỌC BỬU KIẾM",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E14:F14",
+        "key": "LVT|8",
+        "branch": "LVT",
+        "id": "8",
+        "name": "VÕ NGỌC BỬU KIẾM",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B14:S14"
       },
       "LVT|58": {
-        key: "LVT|58",
-        name: "CHUNG THÀNH VINH",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E15:F15",
+        "key": "LVT|58",
+        "branch": "LVT",
+        "id": "58",
+        "name": "CHUNG THÀNH VINH",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B15:S15"
       },
       "LVT|13": {
-        key: "LVT|13",
-        name: "NGUYỄN THỊ PHƯỢNG",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E16:F16",
+        "key": "LVT|13",
+        "branch": "LVT",
+        "id": "13",
+        "name": "NGUYỄN THỊ PHƯỢNG",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B16:S16"
       },
       "LVT|35": {
-        key: "LVT|35",
-        name: "ĐỖ MẠNH HUY",
-        type: "hourly",
-        rate: 25000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E17:F17",
+        "key": "LVT|35",
+        "branch": "LVT",
+        "id": "35",
+        "name": "ĐỖ MẠNH HUY",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B17:S17"
       },
       "LVT|30": {
-        key: "LVT|30",
-        name: "ĐẶNG THANH TÚ",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E18:F18",
+        "key": "LVT|30",
+        "branch": "LVT",
+        "id": "30",
+        "name": "ĐẶNG THANH TÚ",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B18:S18"
       },
       "LVT|31": {
-        key: "LVT|31",
-        name: "HUỲNH THỊ NGỌC QUYÊN",
-        type: "hourly",
-        rate: 23000,
-        hoursPerDay: 0,
-        sourcePeriod: "2026-08",
-        source: "BẢNG LƯƠNG LVT T8.2026.xlsx / BL KHU NGOÀI!E19:F19",
+        "key": "LVT|31",
+        "branch": "LVT",
+        "id": "31",
+        "name": "HUỲNH THỊ NGỌC QUYÊN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B19:S19"
       },
+      "NVK|11": {
+        "key": "NVK|11",
+        "branch": "NVK",
+        "id": "11",
+        "name": "LÊ THỊ THẮM",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B23:S23"
+      },
+      "NVK|69": {
+        "key": "NVK|69",
+        "branch": "NVK",
+        "id": "69",
+        "name": "VI VĂN THỊNH",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B26:S26"
+      },
+      "NVK|71": {
+        "key": "NVK|71",
+        "branch": "NVK",
+        "id": "71",
+        "name": "LÊ TẤN VŨ",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B27:S27"
+      },
+      "NVK|42": {
+        "key": "NVK|42",
+        "branch": "NVK",
+        "id": "42",
+        "name": "LÊ THỊ MINH QUYÊN",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 9800000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B28:S28"
+      },
+      "NVK|73": {
+        "key": "NVK|73",
+        "branch": "NVK",
+        "id": "73",
+        "name": "PHẠM THỊ THANH THẢO",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7500000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B15:S15"
+      },
+      "NVK|77": {
+        "key": "NVK|77",
+        "branch": "NVK",
+        "id": "77",
+        "name": "NGUYỄN HOÀNG SƠN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 7000000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B16:S16"
+      },
+      "NVK|67": {
+        "key": "NVK|67",
+        "branch": "NVK",
+        "id": "67",
+        "name": "MÃ QUỐC BẢO",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B31:S31"
+      },
+      "NVK|41": {
+        "key": "NVK|41",
+        "branch": "NVK",
+        "id": "41",
+        "name": "QUYÊN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B32:S32"
+      },
+      "NVK|76": {
+        "key": "NVK|76",
+        "branch": "NVK",
+        "id": "76",
+        "name": "TẠ HOÀNG AN",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 25000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B33:S33"
+      },
+      "NVK|70": {
+        "key": "NVK|70",
+        "branch": "NVK",
+        "id": "70",
+        "name": "TRẦN GIA HY",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B33:S33"
+      },
+      "NVK|75": {
+        "key": "NVK|75",
+        "branch": "NVK",
+        "id": "75",
+        "name": "TRƯỜNG PV",
+        "team": "outside",
+        "group": "TEAM NGOÀI",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 23000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-09",
+        "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B35:S35"
+      },
+      "NVK|16": {
+        "key": "NVK|16",
+        "branch": "NVK",
+        "id": "16",
+        "name": "LÊ THỊ THẮM",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "FT",
+        "type": "monthly",
+        "ftKind": "stay",
+        "rate": 14150000,
+        "hoursPerDay": 12,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B23:S23"
+      },
+      "NVK|65": {
+        "key": "NVK|65",
+        "branch": "NVK",
+        "id": "65",
+        "name": "TRẦN HOÀNG HIỆP",
+        "team": "inside",
+        "group": "TEAM TRONG",
+        "employment": "PT",
+        "type": "hourly",
+        "ftKind": "normal",
+        "rate": 24000,
+        "hoursPerDay": 0,
+        "sourcePeriod": "2026-10",
+        "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B33:S33"
+      }
     },
     audit: [],
   };
@@ -18544,564 +20900,2108 @@ function dqSaveEmployeeGroup_(db, b, actor) {
 function dqEmployeeGroupSource_() {
   return [
     {
-      key: "NVK|64",
-      name: "HUỲNH BAO CÔNG",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B7:C7",
-    },
-    {
-      key: "NVK|32",
-      name: "PHẠM THỊ ÁNH DUNG",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B8:C8",
-    },
-    {
-      key: "NVK|7",
-      name: "NGUYỄN PHẠM THỊ HIỀN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B9:C9",
-    },
-    {
-      key: "NVK|4",
-      name: "KIM THỊ THẢO",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B10:C10",
-    },
-    {
-      key: "NVK|12",
-      name: "NGUYỄN THỊ THIÊN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B11:C11",
-    },
-    {
-      key: "NVK|38",
-      name: "NGUYỄN NGỌC LÂM PHÁT",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B12:C12",
-    },
-    {
-      key: "NVK|23",
-      name: "NGUYỄN THỊ NGOAN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B13:C13",
-    },
-    {
-      key: "NVK|39",
-      name: "NGUYỄN VĂN HÙNG",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B14:C14",
-    },
-    {
-      key: "NVK|34",
-      name: "TRƯƠNG ĐÌNH HOÀNG",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B15:C15",
-    },
-    {
-      key: "NVK|46",
-      name: "NGUYỄN TRỌNG PHÚC",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B16:C16",
-    },
-    {
-      key: "NVK|14",
-      name: "QUANG ANH",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B17:C17",
-    },
-    {
-      key: "NVK|33",
-      name: "NGUYỄN THỊ BÉ HAI",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B18:C18",
-    },
-    {
-      key: "NVK|56",
-      name: "DÌ NĂM",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B19:C19",
+      "key": "NVK|64",
+      "name": "HUỲNH BAO CÔNG",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B7:S7"
+    },
+    {
+      "key": "NVK|32",
+      "name": "PHẠM THỊ ÁNH DUNG",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B8:S8"
+    },
+    {
+      "key": "NVK|7",
+      "name": "NGUYỄN PHẠM THỊ HIỀN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B9:S9"
+    },
+    {
+      "key": "NVK|4",
+      "name": "KIM THỊ THẢO",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B10:S10"
+    },
+    {
+      "key": "NVK|12",
+      "name": "NGUYỄN THỊ THIÊN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B11:S11"
+    },
+    {
+      "key": "NVK|38",
+      "name": "NGUYỄN NGỌC LÂM PHÁT",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B12:S12"
+    },
+    {
+      "key": "NVK|23",
+      "name": "NGUYỄN THỊ NGOAN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B13:S13"
+    },
+    {
+      "key": "NVK|39",
+      "name": "NGUYỄN VĂN HÙNG",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B14:S14"
+    },
+    {
+      "key": "NVK|34",
+      "name": "TRƯƠNG ĐÌNH HOÀNG",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B15:S15"
+    },
+    {
+      "key": "NVK|46",
+      "name": "NGUYỄN TRỌNG PHÚC",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B16:S16"
+    },
+    {
+      "key": "NVK|14",
+      "name": "QUANG ANH",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B17:S17"
+    },
+    {
+      "key": "NVK|33",
+      "name": "NGUYỄN THỊ BÉ HAI",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B18:S18"
+    },
+    {
+      "key": "NVK|56",
+      "name": "DÌ NĂM",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B19:S19"
     },
     {
-      key: "NVK|13",
-      name: "HỒ THỊ LỆ",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B20:C20",
+      "key": "NVK|13",
+      "name": "HỒ THỊ LỆ",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B20:S20"
     },
     {
-      key: "NVK|2",
-      name: "VI THỊ LAN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B21:C21",
+      "key": "NVK|2",
+      "name": "VI THỊ LAN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B21:S21"
     },
     {
-      key: "NVK|54",
-      name: "CÔ HIỀN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B22:C22",
+      "key": "NVK|54",
+      "name": "CÔ HIỀN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B22:S22"
     },
     {
-      key: "NVK|11",
-      name: "LÊ THỊ THẮM",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B23:C23",
+      "key": "NVK|11",
+      "name": "LÊ THỊ THẮM",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B23:C23"
     },
     {
-      key: "NVK|61",
-      name: "VŨ LUÂN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B24:C24",
+      "key": "NVK|61",
+      "name": "VŨ LUÂN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B24:S24"
     },
     {
-      key: "NVK|63",
-      name: "THÀNH",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B25:C25",
+      "key": "NVK|63",
+      "name": "THÀNH",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B25:S25"
     },
     {
-      key: "NVK|69",
-      name: "VI VĂN THỊNH",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B26:C26",
+      "key": "NVK|69",
+      "name": "VI VĂN THỊNH",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B26:S26"
     },
     {
-      key: "NVK|71",
-      name: "LÊ TẤN VŨ",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B27:C27",
+      "key": "NVK|71",
+      "name": "LÊ TẤN VŨ",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B27:S27"
     },
     {
-      key: "NVK|42",
-      name: "LÊ THỊ MINH QUYÊN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B28:C28",
+      "key": "NVK|42",
+      "name": "LÊ THỊ MINH QUYÊN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B28:S28"
     },
     {
-      key: "NVK|37",
-      name: "DÌ TUYẾT TV",
-      team: "inside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B30:C30",
+      "key": "NVK|37",
+      "name": "DÌ TUYẾT TV",
+      "team": "inside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B30:S30"
     },
     {
-      key: "NVK|36",
-      name: "LÊ QUỐC ĐẠT",
-      team: "inside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU TRONG!B32:C32",
+      "key": "NVK|36",
+      "name": "LÊ QUỐC ĐẠT",
+      "team": "inside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B32:S32"
     },
     {
-      key: "NVK|49",
-      name: "HUỲNH VĂN KHUYA",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B7:C7",
+      "key": "NVK|49",
+      "name": "HUỲNH VĂN KHUYA",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B7:S7"
     },
     {
-      key: "NVK|26",
-      name: "NGUYỄN PHẠM MINH LÝ",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B8:C8",
+      "key": "NVK|26",
+      "name": "NGUYỄN PHẠM MINH LÝ",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B8:S8"
     },
     {
-      key: "NVK|72",
-      name: "CHÂU NGUYỄN THÙY LINH",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B9:C9",
+      "key": "NVK|72",
+      "name": "CHÂU NGUYỄN THÙY LINH",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B9:S9"
     },
     {
-      key: "NVK|10",
-      name: "NGUYỄN THỊ HOÀNG TRINH",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B10:C10",
+      "key": "NVK|10",
+      "name": "NGUYỄN THỊ HOÀNG TRINH",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B10:S10"
     },
     {
-      key: "NVK|45",
-      name: "BÙI QUỐC LINH",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B11:C11",
+      "key": "NVK|45",
+      "name": "BÙI QUỐC LINH",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B11:S11"
     },
     {
-      key: "NVK|47",
-      name: "VÕ HOÀNG THỤY TRÚC",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B12:C12",
+      "key": "NVK|47",
+      "name": "VÕ HOÀNG THỤY TRÚC",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B12:S12"
     },
     {
-      key: "NVK|59",
-      name: "MINH TRUNG",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B13:C13",
+      "key": "NVK|59",
+      "name": "MINH TRUNG",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B13:S13"
     },
     {
-      key: "NVK|19",
-      name: "KIM BẢO AN",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B14:C14",
+      "key": "NVK|19",
+      "name": "KIM BẢO AN",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B14:C14"
     },
     {
-      key: "NVK|73",
-      name: "PHẠM THỊ THANH THẢO",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B15:C15",
+      "key": "NVK|73",
+      "name": "PHẠM THỊ THANH THẢO",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B15:S15"
     },
     {
-      key: "NVK|77",
-      name: "NGUYỄN HOÀNG SƠN",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B16:C16",
+      "key": "NVK|77",
+      "name": "NGUYỄN HOÀNG SƠN",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B16:S16"
     },
     {
-      key: "NVK|30",
-      name: "TRẦN THỊ HÀ MY",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B18:C18",
+      "key": "NVK|30",
+      "name": "TRẦN THỊ HÀ MY",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B18:S18"
     },
     {
-      key: "NVK|40",
-      name: "PHAN NGỌC TRÂM ANH",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B19:C19",
+      "key": "NVK|40",
+      "name": "PHAN NGỌC TRÂM ANH",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B19:S19"
     },
     {
-      key: "NVK|31",
-      name: "HUỲNH NGỌC MINH THƯ",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B20:C20",
+      "key": "NVK|31",
+      "name": "HUỲNH NGỌC MINH THƯ",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B20:S20"
     },
     {
-      key: "NVK|81",
-      name: "TRẦN THỊ THU",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B21:C21",
+      "key": "NVK|81",
+      "name": "TRẦN THỊ THU",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B21:S21"
     },
     {
-      key: "NVK|18",
-      name: "HÀ MỘNG TRÚC",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B22:C22",
+      "key": "NVK|18",
+      "name": "HÀ MỘNG TRÚC",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B22:S22"
     },
     {
-      key: "NVK|28",
-      name: "YẾN LINH",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B23:C23",
+      "key": "NVK|28",
+      "name": "YẾN LINH",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B23:S23"
     },
     {
-      key: "NVK|17",
-      name: "MAI CÔNG QUYỀN",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B24:C24",
+      "key": "NVK|17",
+      "name": "MAI CÔNG QUYỀN",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B24:S24"
     },
     {
-      key: "NVK|44",
-      name: "TRẦN THỊ DIỄM MY",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B25:C25",
+      "key": "NVK|44",
+      "name": "TRẦN THỊ DIỄM MY",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B25:S25"
     },
     {
-      key: "NVK|50",
-      name: "NGUYỄN THỤY KHÁNH TIÊN",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B26:C26",
+      "key": "NVK|50",
+      "name": "NGUYỄN THỤY KHÁNH TIÊN",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B26:S26"
     },
     {
-      key: "NVK|9",
-      name: "TRƯƠNG THẾ TRỌNG",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B27:C27",
+      "key": "NVK|9",
+      "name": "TRƯƠNG THẾ TRỌNG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B27:S27"
     },
     {
-      key: "NVK|8",
-      name: "NGUYỄN VĂN XUÂN ĐỊNH",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B28:C28",
+      "key": "NVK|8",
+      "name": "NGUYỄN VĂN XUÂN ĐỊNH",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B28:S28"
     },
     {
-      key: "NVK|35",
-      name: "BÙI VŨ LINH",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B29:C29",
+      "key": "NVK|35",
+      "name": "BÙI VŨ LINH",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B29:S29"
     },
     {
-      key: "NVK|62",
-      name: "NGUYỄN ĐOÀN YẾN NHI",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B30:C30",
+      "key": "NVK|62",
+      "name": "NGUYỄN ĐOÀN YẾN NHI",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B30:S30"
     },
     {
-      key: "NVK|67",
-      name: "MÃ QUỐC BẢO",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B31:C31",
+      "key": "NVK|67",
+      "name": "MÃ QUỐC BẢO",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B31:S31"
     },
     {
-      key: "NVK|41",
-      name: "QUYÊN",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B32:C32",
+      "key": "NVK|41",
+      "name": "QUYÊN",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B32:S32"
     },
     {
-      key: "NVK|76",
-      name: "TẠ HOÀNG AN",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B33:C33",
+      "key": "NVK|76",
+      "name": "TẠ HOÀNG AN",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B33:C33"
     },
     {
-      key: "NVK|70",
-      name: "TRẦN GIA HUY",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B34:C34",
+      "key": "NVK|70",
+      "name": "TRẦN GIA HY",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B33:S33"
     },
     {
-      key: "NVK|75",
-      name: "TRƯỜNG PV",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B35:C35",
+      "key": "NVK|75",
+      "name": "TRƯỜNG PV",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG NVK T9.2026.xlsx / BL KHU NGOÀI!B35:C35"
     },
     {
-      key: "LVT|55",
-      name: "PHẠM THANH HÀO",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B8:C8",
+      "key": "LVT|55",
+      "name": "PHẠM THANH HÀO",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B8:C8"
     },
     {
-      key: "LVT|10",
-      name: "DÌ BÔNG",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B9:C9",
+      "key": "LVT|10",
+      "name": "DÌ BÔNG",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B9:C9"
     },
     {
-      key: "LVT|28",
-      name: "CHỊ LÂN",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B10:C10",
+      "key": "LVT|28",
+      "name": "CHỊ LÂN",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B10:C10"
     },
     {
-      key: "LVT|14-NVK",
-      name: "QUANG ANH",
-      team: "inside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B11:C11",
+      "key": "LVT|14-NVK",
+      "name": "QUANG ANH",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B11:C11"
     },
     {
-      key: "LVT|60",
-      name: "CÔ TUYẾT",
-      team: "inside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B13:C13",
+      "key": "LVT|60",
+      "name": "CÔ TUYẾT",
+      "team": "inside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B13:C13"
     },
     {
-      key: "LVT|40",
-      name: "NGUYỄN THỊ ÁI",
-      team: "inside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B14:C14",
+      "key": "LVT|40",
+      "name": "NGUYỄN THỊ ÁI",
+      "team": "inside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU TRONG!B14:C14"
     },
     {
-      key: "LVT|15",
-      name: "NGUYỄN THANH THẢO",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B7:C7",
+      "key": "LVT|15",
+      "name": "NGUYỄN THANH THẢO",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B7:C7"
     },
     {
-      key: "LVT|32",
-      name: "LÊ TẤN PHÁT",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B8:C8",
+      "key": "LVT|32",
+      "name": "LÊ TẤN PHÁT",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B8:C8"
     },
     {
-      key: "LVT|6",
-      name: "PHẠM THANH LƯỢNG",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B9:C9",
+      "key": "LVT|6",
+      "name": "PHẠM THANH LƯỢNG",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B9:C9"
     },
     {
-      key: "LVT|24",
-      name: "THÁI MINH QUANG",
-      team: "outside",
-      employment: "FT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B10:C10",
+      "key": "LVT|24",
+      "name": "THÁI MINH QUANG",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B10:C10"
     },
     {
-      key: "LVT|14",
-      name: "NGUYỄN THỊ THU HẰNG",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B12:C12",
+      "key": "LVT|14",
+      "name": "NGUYỄN THỊ THU HẰNG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B12:C12"
     },
     {
-      key: "LVT|27",
-      name: "AN HÒA",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B13:C13",
+      "key": "LVT|27",
+      "name": "AN HÒA",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B13:C13"
     },
     {
-      key: "LVT|8",
-      name: "VÕ NGỌC BỬU KIẾM",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B14:C14",
+      "key": "LVT|8",
+      "name": "VÕ NGỌC BỬU KIẾM",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B14:C14"
     },
     {
-      key: "LVT|58",
-      name: "CHUNG THÀNH VINH",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B15:C15",
+      "key": "LVT|58",
+      "name": "CHUNG THÀNH VINH",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B15:C15"
     },
     {
-      key: "LVT|13",
-      name: "NGUYỄN THỊ PHƯỢNG",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B16:C16",
+      "key": "LVT|13",
+      "name": "NGUYỄN THỊ PHƯỢNG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B16:C16"
     },
     {
-      key: "LVT|35",
-      name: "ĐỖ MẠNH HUY",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B17:C17",
+      "key": "LVT|35",
+      "name": "ĐỖ MẠNH HUY",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B17:C17"
     },
     {
-      key: "LVT|30",
-      name: "ĐẶNG THANH TÚ",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B18:C18",
+      "key": "LVT|30",
+      "name": "ĐẶNG THANH TÚ",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B18:C18"
     },
     {
-      key: "LVT|31",
-      name: "HUỲNH THỊ NGỌC QUYÊN",
-      team: "outside",
-      employment: "PT",
-      sourcePeriod: "2026-09",
-      source: "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B19:C19",
+      "key": "LVT|31",
+      "name": "HUỲNH THỊ NGỌC QUYÊN",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-09",
+      "source": "BẢNG LƯƠNG LVT T9.2026.xlsx / BL KHU NGOÀI!B19:C19"
     },
+    {
+      "key": "NVK|16",
+      "name": "LÊ THỊ THẮM",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B23:S23"
+    },
+    {
+      "key": "NVK|LDPL",
+      "name": "LÊ ĐOÀN PHƯƠNG LAN",
+      "team": "inside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B31:S31"
+    },
+    {
+      "key": "NVK|65",
+      "name": "TRẦN HOÀNG HIỆP",
+      "team": "inside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU TRONG!B33:S33"
+    },
+    {
+      "key": "NVK|48",
+      "name": "NGUYỄN THANH NHÂN",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B14:S14"
+    },
+    {
+      "key": "CLT|1",
+      "name": "thuyngoc",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|4",
+      "name": "hoang viet",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|5",
+      "name": "phi long",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|7",
+      "name": "A BAO",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|9",
+      "name": "hoang chau",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|10",
+      "name": "THANH NHAN",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|12",
+      "name": "TRAN TRONG AN",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|14",
+      "name": "phuoc nguyen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|17",
+      "name": "THANH",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|18",
+      "name": "MINH HUY",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|19",
+      "name": "THI MO",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|20",
+      "name": "to hien duc",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|21",
+      "name": "MINH QUANG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|22",
+      "name": "nguyen truong huy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|24",
+      "name": "Gia Hao",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|25",
+      "name": "GIA HAN",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|27",
+      "name": "TRAN THI LOAN",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|28",
+      "name": "VO TRAN ANH HONG",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|31",
+      "name": "nguen thi thao quyen",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|32",
+      "name": "THANH LAM",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|34",
+      "name": "DO TAI DUC",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|35",
+      "name": "MINH TRUNG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|36",
+      "name": "minh tri",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|38",
+      "name": "QUANG HUY",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|39",
+      "name": "ngoc ba",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|40",
+      "name": "TRUNG BAO",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|41",
+      "name": "hong phuc",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|45",
+      "name": "gia bao",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|46",
+      "name": "nam thien",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|48",
+      "name": "KIM HAO",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|51",
+      "name": "cam tu",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|52",
+      "name": "nhung to RUA",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|54",
+      "name": "hoang vu",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|55",
+      "name": "LE THANH",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|56",
+      "name": "bich ngoc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|58",
+      "name": "hai yen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|60",
+      "name": "manh dung",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|61",
+      "name": "thao lien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|62",
+      "name": "TAN THANH",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|63",
+      "name": "hoang tu",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|64",
+      "name": "LE THANH",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|65",
+      "name": "hoang phi",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|66",
+      "name": "tan dat",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|67",
+      "name": "ngoc bich",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|68",
+      "name": "MINH KHOI",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|69",
+      "name": "HUU PHAT",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|70",
+      "name": "PHAT MINH",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|71",
+      "name": "CANH PHONG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|72",
+      "name": "HOANG QUI",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|74",
+      "name": "minh doan",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|78",
+      "name": "nhut quang",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|79",
+      "name": "thanh hau",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|80",
+      "name": "van thao",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|85",
+      "name": "quoc cuong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|93",
+      "name": "khanh thi",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|95",
+      "name": "co gai",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|96",
+      "name": "vyhuyen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|99",
+      "name": "NGOC QUY",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|101",
+      "name": "phu quy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|103",
+      "name": "thaotram",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|106",
+      "name": "PHUC BEP CAYTRAM",
+      "team": "inside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|122",
+      "name": "TRUNG HIEU",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|145",
+      "name": "THO TIEPTHUC",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|147",
+      "name": "BAO LY",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|148",
+      "name": "TAM",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|169",
+      "name": "HAN",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CLT|185",
+      "name": "AN",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-10",
+      "source": "1 - 31 T10.xls (Củi Lái Thiêu - theo ID)"
+    },
+    {
+      "key": "CTDM|2",
+      "name": "BAO",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|3",
+      "name": "thuy van",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|4",
+      "name": "thang",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|5",
+      "name": "anh vi",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|6",
+      "name": "le thanh",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|7",
+      "name": "nhi",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|8",
+      "name": "thu trang",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|9",
+      "name": "tu lee",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|10",
+      "name": "quynh anh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|11",
+      "name": "dat",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|12",
+      "name": "hoai linh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|13",
+      "name": "quoc duoc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|14",
+      "name": "tien dat",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|15",
+      "name": "thanh truc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|17",
+      "name": "thanh dat",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|18",
+      "name": "khanh linh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|20",
+      "name": "anh tuyet",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|21",
+      "name": "ha my",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|22",
+      "name": "truc quynh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|23",
+      "name": "anh duy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|24",
+      "name": "khoa",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|25",
+      "name": "thanh tuan",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|26",
+      "name": "thanh thao",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|28",
+      "name": "anh thu",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|29",
+      "name": "yen vy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|30",
+      "name": "nam do",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|31",
+      "name": "lan phuong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|32",
+      "name": "ky duyen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|33",
+      "name": "ai nhi",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|34",
+      "name": "hoang anh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|35",
+      "name": "xuan van",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|36",
+      "name": "NGOC han",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|37",
+      "name": "thanh nhan",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|38",
+      "name": "minh quang",
+      "team": "inside",
+      "employment": "OL",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|39",
+      "name": "thinh nuong",
+      "team": "inside",
+      "employment": "OL",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|40",
+      "name": "trong phuc",
+      "team": "inside",
+      "employment": "OL",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|41",
+      "name": "huy toan",
+      "team": "inside",
+      "employment": "OL",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|42",
+      "name": "van hung",
+      "team": "inside",
+      "employment": "OL",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|43",
+      "name": "hong phuc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|44",
+      "name": "tai duc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|45",
+      "name": "an nhien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|46",
+      "name": "hoang thien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|47",
+      "name": "chau linh",
+      "team": "inside",
+      "employment": "OL",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|48",
+      "name": "phi nguyen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|49",
+      "name": "tan thanh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|50",
+      "name": "diem",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|51",
+      "name": "51",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|52",
+      "name": "minh trung",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|53",
+      "name": "hoang vu",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|54",
+      "name": "van vu",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|55",
+      "name": "minh long",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|56",
+      "name": "huy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|57",
+      "name": "quy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|58",
+      "name": "coSANG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|59",
+      "name": "quyen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|60",
+      "name": "bao giang",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|61",
+      "name": "thao nhi",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|62",
+      "name": "co sinh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|63",
+      "name": "anh duong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|64",
+      "name": "giang",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|65",
+      "name": "hien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|66",
+      "name": "cuong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|67",
+      "name": "huy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|68",
+      "name": "68",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|69",
+      "name": "tai",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|70",
+      "name": "thuong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|71",
+      "name": "71",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|72",
+      "name": "hlong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|73",
+      "name": "phuc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|74",
+      "name": "phuong tay",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|75",
+      "name": "co no",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|76",
+      "name": "dien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|77",
+      "name": "truong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|78",
+      "name": "luan",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|79",
+      "name": "quyet",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|80",
+      "name": "thuy trang",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|81",
+      "name": "thu hoai",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|82",
+      "name": "doan",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|83",
+      "name": "hong huong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|84",
+      "name": "dang khoi",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|85",
+      "name": "hoai thuong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-23 T11.xls (Củi TDM - theo ID)"
+    },
+    {
+      "key": "CTDM|ANH_VI",
+      "name": "anh vi",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|LE_THANH",
+      "name": "le thanh",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|NHI",
+      "name": "nhi",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|THU_TRANG",
+      "name": "thu trang",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|TU_LEE",
+      "name": "tu lee",
+      "team": "outside",
+      "employment": "FT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|TAI_DUC",
+      "name": "tai duc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|AN_NHIEN",
+      "name": "an nhien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|HOANG_THIEN",
+      "name": "hoang thien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|CHAU_LINH",
+      "name": "chau linh",
+      "team": "inside",
+      "employment": "OL",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|PHI_NGUYEN",
+      "name": "phi nguyen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|TAN_THANH",
+      "name": "tan thanh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|DIEM",
+      "name": "diem",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|MINH_TRUNG",
+      "name": "minh trung",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|HOANG_VU",
+      "name": "hoang vu",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|VAN_VU",
+      "name": "van vu",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|MINH_LONG",
+      "name": "minh long",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|HUY",
+      "name": "huy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|HUY_2",
+      "name": "huy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|QUY",
+      "name": "quy",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|COSANG",
+      "name": "coSANG",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|QUYEN",
+      "name": "quyen",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|BAO_GIANG",
+      "name": "bao giang",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|THAO_NHI",
+      "name": "thao nhi",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|CO_SINH",
+      "name": "co sinh",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|ANH_DUONG",
+      "name": "anh duong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|GIANG",
+      "name": "giang",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|HIEN",
+      "name": "hien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|CUONG",
+      "name": "cuong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|TAI",
+      "name": "tai",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|THUONG",
+      "name": "thuong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|HLONG",
+      "name": "hlong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|PHUC",
+      "name": "phuc",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|PHUONG_TAY",
+      "name": "phuong tay",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|CO_NO",
+      "name": "co no",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|DIEN",
+      "name": "dien",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|TRUONG",
+      "name": "truong",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|LUAN",
+      "name": "luan",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|QUYET",
+      "name": "quyet",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|THUY_TRANG",
+      "name": "thuy trang",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|THU_HOAI",
+      "name": "thu hoai",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    },
+    {
+      "key": "CTDM|DOAN",
+      "name": "doan",
+      "team": "outside",
+      "employment": "PT",
+      "sourcePeriod": "2026-11",
+      "source": "1-19 T11.xls (Củi TDM - theo Tên)"
+    }
   ];
 }
