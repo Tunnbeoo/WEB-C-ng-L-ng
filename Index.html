@@ -112,7 +112,7 @@
         font-size: 13px;
         margin: 15px 0 7px;
       }
-      input,
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
       select,
       textarea {
         width: 100%;
@@ -122,6 +122,17 @@
         background: white;
         color: #193d32;
         font: inherit;
+      }
+      input[type="checkbox"],
+      input[type="radio"] {
+        width: 18px;
+        height: 18px;
+        min-height: 0;
+        padding: 0;
+        margin: 0;
+        accent-color: var(--primary, #164e40);
+        flex: 0 0 auto;
+        cursor: pointer;
       }
       input:focus,
       select:focus,
@@ -879,7 +890,7 @@
         min-width: 0;
       }
       button,
-      input,
+      input:not([type="checkbox"]):not([type="radio"]),
       select {
         min-height: 44px;
       }
@@ -1443,11 +1454,33 @@
       :root {
         font-family: "Segoe UI", Inter, system-ui, -apple-system, Roboto, Arial, sans-serif;
       }
+      :root,
       html,
       body,
       .admin-mode {
         background: var(--bg);
         color: var(--text);
+      }
+      html {
+        min-height: 100%;
+      }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+      }
+      body > main {
+        width: 100%;
+        flex: 1 0 auto;
+      }
+      body > footer {
+        margin-top: auto;
+      }
+      html.dq-theme-switching *,
+      html.dq-theme-switching *::before,
+      html.dq-theme-switching *::after {
+        transition: none !important;
       }
       h1,
       h2,
@@ -1477,24 +1510,48 @@
 
       /* ---- Thành phần dùng chung ---- */
       .card,
-      #notice,
-      dialog {
+      #notice {
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius);
         box-shadow: var(--shadow);
         color: var(--text);
       }
+      dialog {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        color: var(--text);
+        width: min(650px, calc(100vw - 24px));
+        max-width: calc(100vw - 24px);
+        margin: auto;
+        box-sizing: border-box;
+      }
       dialog::backdrop {
         background: rgba(8, 20, 15, 0.55);
       }
-      input,
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
       select,
       textarea {
         background: var(--surface);
         color: var(--text);
         border: 1px solid var(--border);
         border-radius: var(--radius-sm);
+        max-width: 100%;
+        min-width: 0;
+      }
+      dialog input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+      dialog select,
+      dialog textarea {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      input:disabled,
+      select:disabled,
+      textarea:disabled {
+        opacity: 0.72;
+        cursor: not-allowed;
       }
       input::placeholder,
       textarea::placeholder {
@@ -1687,6 +1744,7 @@
       .admin-mode header,
       header {
         height: var(--head-h);
+        min-height: var(--head-h);
         padding: 0 20px;
       }
       .brand {
@@ -1718,14 +1776,18 @@
       }
       .hdr select {
         width: auto;
-        padding: 8px 10px;
+        min-height: 38px;
+        padding: 7px 10px;
         font-size: 13px;
         font-weight: 600;
         max-width: 170px;
       }
-      .icon-btn {
+      .icon-btn,
+      #who .icon-btn,
+      #menuToggle.icon-btn {
         width: 38px;
         height: 38px;
+        min-height: 38px;
         padding: 0;
         display: inline-grid;
         place-items: center;
@@ -1734,6 +1796,7 @@
         border: 1px solid var(--border);
         flex-shrink: 0;
         position: relative;
+        transition: border-color 0.15s, filter 0.15s, transform 0.05s;
       }
       .icon-btn svg {
         width: 18px;
@@ -1771,15 +1834,18 @@
       .user-menu {
         position: relative;
       }
-      .user-btn {
+      .user-btn,
+      #who .user-btn {
         display: inline-flex;
         align-items: center;
         gap: 9px;
+        min-height: 38px;
         padding: 4px 10px 4px 4px;
         background: var(--surface-2);
         color: var(--text);
         border: 1px solid var(--border);
         border-radius: 999px;
+        transition: border-color 0.15s, filter 0.15s, transform 0.05s;
       }
       .avatar {
         width: 30px;
@@ -1826,14 +1892,16 @@
       .menu-pop .who small {
         color: var(--text-2);
       }
-      .menu-pop button {
+      .menu-pop button,
+      #who .menu-pop button {
         width: 100%;
         text-align: left;
         background: transparent;
         color: var(--text);
         padding: 9px 10px;
       }
-      .menu-pop button:hover {
+      .menu-pop button:hover,
+      #who .menu-pop button:hover {
         background: var(--surface-2);
         filter: none;
       }
@@ -1843,8 +1911,9 @@
         grid-template-columns: var(--side-w) minmax(0, 1fr);
         transition: grid-template-columns 0.2s ease;
       }
-      body.side-collapsed {
-        --side-w: 72px;
+      .admin-mode footer {
+        margin-left: var(--side-w);
+        transition: margin-left 0.2s ease;
       }
       .sidebar {
         background: var(--surface);
@@ -1853,6 +1922,7 @@
         height: calc(100vh - var(--head-h));
         padding: 16px 12px;
         overflow-y: auto;
+        overflow-x: hidden;
       }
       .side-group {
         margin-bottom: 14px;
@@ -1916,6 +1986,12 @@
       .side-bottom p {
         color: var(--text-2);
       }
+      .side-bottom a,
+      .side-bottom button:not(.side-collapse) {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
       .side-collapse svg {
         width: 18px;
         height: 18px;
@@ -1925,9 +2001,6 @@
         stroke-linecap: round;
         stroke-linejoin: round;
         flex-shrink: 0;
-      }
-      body.side-collapsed .side-collapse svg {
-        transform: rotate(180deg);
       }
       .side-collapse {
         width: 100%;
@@ -1942,25 +2015,55 @@
         padding: 8px;
         font-size: 12px;
       }
-      body.side-collapsed .sidebar {
-        padding: 16px 10px;
-      }
-      body.side-collapsed .sidebar nav em,
-      body.side-collapsed .side-title,
-      body.side-collapsed .side-bottom p,
-      body.side-collapsed .side-bottom b,
-      body.side-collapsed .side-bottom a,
-      body.side-collapsed .side-collapse span {
-        display: none;
-      }
-      body.side-collapsed .sidebar nav button,
-      body.side-collapsed .sidebar nav a {
-        justify-content: center;
-        padding: 11px 0;
-      }
-      body.side-collapsed .side-group + .side-group {
-        border-top: 1px solid var(--border);
-        padding-top: 10px;
+      @media (min-width: 761px) {
+        body.side-collapsed,
+        body.sidebar-collapsed {
+          --side-w: 72px;
+        }
+        body.side-collapsed .side-collapse svg,
+        body.sidebar-collapsed .side-collapse svg {
+          transform: rotate(180deg);
+        }
+        body.side-collapsed .sidebar,
+        body.sidebar-collapsed .sidebar {
+          padding: 16px 10px;
+        }
+        body.side-collapsed .side-bottom,
+        body.sidebar-collapsed .side-bottom {
+          padding: 12px 0 0;
+        }
+        body.side-collapsed .side-collapse,
+        body.sidebar-collapsed .side-collapse {
+          margin-top: 0;
+        }
+        body.side-collapsed .sidebar nav em,
+        body.sidebar-collapsed .sidebar nav em,
+        body.side-collapsed .side-title,
+        body.sidebar-collapsed .side-title,
+        body.side-collapsed .side-bottom p,
+        body.sidebar-collapsed .side-bottom p,
+        body.side-collapsed .side-bottom b,
+        body.sidebar-collapsed .side-bottom b,
+        body.side-collapsed .side-bottom a,
+        body.sidebar-collapsed .side-bottom a,
+        body.side-collapsed .side-bottom button:not(.side-collapse),
+        body.sidebar-collapsed .side-bottom button:not(.side-collapse),
+        body.side-collapsed .side-collapse span,
+        body.sidebar-collapsed .side-collapse span {
+          display: none;
+        }
+        body.side-collapsed .sidebar nav button,
+        body.sidebar-collapsed .sidebar nav a,
+        body.sidebar-collapsed .sidebar nav button,
+        body.sidebar-collapsed .sidebar nav a {
+          justify-content: center;
+          padding: 11px 0;
+        }
+        body.side-collapsed .side-group + .side-group,
+        body.sidebar-collapsed .side-group + .side-group {
+          border-top: 1px solid var(--border);
+          padding-top: 10px;
+        }
       }
       .nav-backdrop {
         display: none;
@@ -2077,6 +2180,12 @@
       }
 
       /* ---- Dark mode cho các thành phần còn màu cứng ---- */
+      html[data-theme="dark"] .icon-btn,
+      html[data-theme="dark"] .user-btn {
+        background: var(--surface-2);
+        color: var(--text);
+        border-color: var(--border);
+      }
       html[data-theme="dark"] .dq-kpi,
       html[data-theme="dark"] .dq-chart,
       html[data-theme="dark"] .staff-team,
@@ -2148,6 +2257,7 @@
           padding: 0 12px;
           flex-wrap: nowrap;
           height: var(--head-h);
+          min-height: var(--head-h);
         }
         .brand small,
         .user-btn b {
@@ -2155,10 +2265,13 @@
         }
         .hdr select {
           max-width: 112px;
-          padding: 8px 6px;
+          padding: 7px 6px;
         }
         .admin-mode main {
           display: block;
+        }
+        .admin-mode footer {
+          margin-left: 0;
         }
         .admin-mode .sidebar {
           position: fixed;
@@ -2219,9 +2332,9 @@
         .stat strong {
           font-size: 22px;
         }
-        button,
+        button:not(.icon-btn),
         .button,
-        input,
+        input:not([type="checkbox"]):not([type="radio"]),
         select {
           min-height: 40px;
         }
@@ -3362,6 +3475,322 @@
           grid-template-columns: 1fr;
         }
       }
+
+      /* ---- Giao diện Phân quyền, Tài khoản theo nhóm & Mobile Sync ---- */
+      .dq-modal-head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-bottom: 14px;
+        margin-bottom: 14px;
+        border-bottom: 1px solid var(--border);
+      }
+      .dq-modal-avatar {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--primary);
+        color: #fff;
+        font-weight: 800;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+      }
+      .dq-modal-head h2 {
+        margin: 0 0 3px;
+        font-size: 19px;
+      }
+      .dq-modal-sub {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--text-2);
+      }
+      .dq-role-preview {
+        margin: 10px 0 14px;
+        padding: 12px 14px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+      }
+      .dq-role-preview p {
+        margin: 0 0 8px;
+        font-size: 13px;
+        color: var(--text-2);
+        line-height: 1.45;
+      }
+      .dq-perm-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .dq-perm-chip {
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--ok-bg);
+        color: var(--ok-fg);
+      }
+      .dq-perm-chip.muted {
+        background: var(--surface);
+        color: var(--text-2);
+        border: 1px solid var(--border);
+      }
+      .dq-branch-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin: 8px 0 14px;
+      }
+      .dq-branch-opt {
+        display: flex !important;
+        align-items: center;
+        gap: 10px;
+        margin: 0 !important;
+        padding: 11px 13px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      .dq-branch-opt:hover {
+        border-color: var(--primary);
+      }
+      .dq-branch-opt.is-checked {
+        border-color: var(--primary);
+        background: rgba(16, 185, 129, 0.12);
+      }
+      .dq-branch-opt.is-disabled {
+        cursor: default;
+        opacity: 0.85;
+      }
+      .dq-branch-opt.is-disabled:hover {
+        border-color: var(--border);
+      }
+      .dq-branch-note {
+        margin: -6px 0 8px;
+        font-size: 12px;
+        color: var(--text-2);
+      }
+      .dq-branch-opt input[type="checkbox"] {
+        width: 18px !important;
+        height: 18px !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        flex: 0 0 auto;
+      }
+      .dq-branch-opt span {
+        line-height: 1.3;
+        min-width: 0;
+      }
+      .dq-branch-code {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        margin-right: 6px;
+        color: var(--primary);
+      }
+      .dq-modal-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        flex-wrap: wrap;
+        border-top: 1px solid var(--border);
+        padding-top: 16px;
+        margin-top: 18px;
+      }
+      .dq-subtabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+        padding: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+      }
+      .dq-subtab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: transparent;
+        color: var(--text-2);
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        padding: 9px 14px;
+        font-size: 13.5px;
+        font-weight: 700;
+      }
+      .dq-subtab:hover {
+        background: var(--surface-2);
+        color: var(--text);
+        filter: none;
+      }
+      .dq-subtab.active {
+        background: var(--primary);
+        color: #fff;
+      }
+      .dq-subtab-badge {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(128, 128, 128, 0.16);
+      }
+      .dq-subtab.active .dq-subtab-badge {
+        background: rgba(255, 255, 255, 0.22);
+        color: #fff;
+      }
+      .dq-subtab-badge.warn {
+        background: var(--warn-bg);
+        color: var(--warn-fg);
+      }
+      .dq-chip-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin: 10px 0;
+      }
+      .dq-chip {
+        background: var(--surface-2);
+        color: var(--text-2);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 6px 12px;
+        min-height: 32px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .dq-chip:hover {
+        border-color: var(--primary);
+        color: var(--text);
+        filter: none;
+      }
+      .dq-chip.active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .dq-group-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .dq-group-card {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+        overflow: hidden;
+      }
+      .dq-group-card > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 13px 16px;
+        background: var(--surface-2);
+        cursor: pointer;
+        user-select: none;
+      }
+      .dq-group-card > summary::-webkit-details-marker {
+        display: none;
+      }
+      .dq-group-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-weight: 700;
+        font-size: 14.5px;
+        color: var(--text);
+      }
+      .dq-group-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--text-2);
+      }
+      .dq-group-chevron {
+        display: inline-block;
+        transition: transform 0.15s ease;
+        font-size: 12px;
+        color: var(--text-2);
+      }
+      .dq-group-card[open] .dq-group-chevron {
+        transform: rotate(90deg);
+      }
+      .dq-group-body {
+        border-top: 1px solid var(--border);
+      }
+      .dq-group-body .table {
+        margin: 0;
+      }
+      .dq-group-body td {
+        padding: 11px 12px;
+      }
+      .dq-acc-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .dq-acc-actions button {
+        padding: 6px 10px;
+        min-height: 32px;
+        font-size: 12px;
+        margin: 0;
+      }
+      .dq-mobile-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 14px;
+      }
+      .dq-mobile-card {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 16px;
+      }
+      .dq-mobile-card h3 {
+        margin: 0 0 8px;
+        font-size: 15px;
+      }
+      .dq-code-box {
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 10px 12px;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+        margin: 8px 0;
+      }
+      @media (max-width: 760px) {
+        .dq-branch-grid,
+        .dq-mobile-grid {
+          grid-template-columns: 1fr;
+        }
+      }
     </style>
   </head>
   <body>
@@ -3424,6 +3853,241 @@
             (b) =>
               `<option value="${b}"${selected === b ? " selected" : ""}>${DQ_BRANCH_NAMES[b]}</option>`,
           ).join("")
+        );
+      }
+
+      const DQ_ROLE_GROUPS = [
+        { key: "owner", label: "Chủ đầu tư / Tổng quản lý" },
+        { key: "accountant", label: "Kế toán" },
+        { key: "manager", label: "Quản lý" },
+        { key: "supervisor", label: "Giám sát" },
+        { key: "employee", label: "Nhân viên" },
+      ];
+      const DQ_ROLES = {
+        chu_dau_tu: {
+          key: "chu_dau_tu",
+          group: "owner",
+          label: "Chủ đầu tư",
+          brand: "ALL",
+          brandBranches: ["NVK", "LVT", "CLT", "CTDM"],
+          teamScope: "all",
+          desc: "Toàn quyền xem và quản lý cả 4 chi nhánh.",
+        },
+        tong_quan_ly: {
+          key: "tong_quan_ly",
+          group: "owner",
+          label: "Tổng quản lý",
+          brand: "ALL",
+          brandBranches: ["NVK", "LVT", "CLT", "CTDM"],
+          teamScope: "all",
+          desc: "Quản lý vận hành & nhân sự toàn bộ 4 chi nhánh.",
+        },
+        ke_toan_cui: {
+          key: "ke_toan_cui",
+          group: "accountant",
+          label: "Kế toán (Củi)",
+          brand: "CUI",
+          brandBranches: ["CLT", "CTDM"],
+          teamScope: "all",
+          desc: "Bảng lương, thanh toán, yêu cầu & đối chiếu chi nhánh Củi được phân.",
+        },
+        ke_toan_dong_que: {
+          key: "ke_toan_dong_que",
+          group: "accountant",
+          label: "Kế toán (Đồng Quê)",
+          brand: "DONG_QUE",
+          brandBranches: ["NVK", "LVT"],
+          teamScope: "all",
+          desc: "Bảng lương, thanh toán, yêu cầu & doanh thu chi nhánh Đồng Quê được phân.",
+        },
+        quan_ly_cui: {
+          key: "quan_ly_cui",
+          group: "manager",
+          label: "Quản lý Củi",
+          brand: "CUI",
+          brandBranches: ["CLT", "CTDM"],
+          teamScope: "all",
+          desc: "Quản lý chấm công, bảng lương, nhân sự & yêu cầu tại chi nhánh Củi.",
+        },
+        quan_ly_bep_cui: {
+          key: "quan_ly_bep_cui",
+          group: "manager",
+          label: "Quản lý bếp Củi",
+          brand: "CUI",
+          brandBranches: ["CLT", "CTDM"],
+          teamScope: "inside",
+          desc: "Chỉ xem và xử lý nhân sự Team trong (Bếp) tại chi nhánh Củi.",
+        },
+        quan_ly_dong_que: {
+          key: "quan_ly_dong_que",
+          group: "manager",
+          label: "Quản lý Đồng Quê",
+          brand: "DONG_QUE",
+          brandBranches: ["NVK", "LVT"],
+          teamScope: "all",
+          desc: "Quản lý chấm công, bảng lương, nhân sự & yêu cầu tại chi nhánh Đồng Quê.",
+        },
+        quan_ly_bep_dong_que: {
+          key: "quan_ly_bep_dong_que",
+          group: "manager",
+          label: "Quản lý bếp Đồng Quê",
+          brand: "DONG_QUE",
+          brandBranches: ["NVK", "LVT"],
+          teamScope: "inside",
+          desc: "Chỉ xem và xử lý nhân sự Team trong (Bếp) tại chi nhánh Đồng Quê.",
+        },
+        giam_sat_cui: {
+          key: "giam_sat_cui",
+          group: "supervisor",
+          label: "Giám sát Củi",
+          brand: "CUI",
+          brandBranches: ["CLT", "CTDM"],
+          teamScope: "all",
+          desc: "Theo dõi & chỉnh sửa chấm công, mức lương, phân team, tài khoản nhân viên & yêu cầu chi nhánh Củi.",
+        },
+        giam_sat_dong_que: {
+          key: "giam_sat_dong_que",
+          group: "supervisor",
+          label: "Giám sát Đồng Quê",
+          brand: "DONG_QUE",
+          brandBranches: ["NVK", "LVT"],
+          teamScope: "all",
+          desc: "Theo dõi & chỉnh sửa chấm công, mức lương, phân team, tài khoản nhân viên & yêu cầu chi nhánh Đồng Quê.",
+        },
+        nhan_vien_cui: {
+          key: "nhan_vien_cui",
+          group: "employee",
+          label: "Nhân viên Củi",
+          brand: "CUI",
+          brandBranches: ["CLT", "CTDM"],
+          teamScope: "self",
+          desc: "Chỉ xem bảng công & phiếu lương cá nhân tại chi nhánh Củi.",
+        },
+        nhan_vien_dong_que: {
+          key: "nhan_vien_dong_que",
+          group: "employee",
+          label: "Nhân viên Đồng Quê",
+          brand: "DONG_QUE",
+          brandBranches: ["NVK", "LVT"],
+          teamScope: "self",
+          desc: "Chỉ xem bảng công & phiếu lương cá nhân tại chi nhánh Đồng Quê.",
+        },
+      };
+      function resolveUserAccess(u) {
+        if (!u) {
+          return {
+            roleKey: "nhan_vien_dong_que",
+            roleGroup: "employee",
+            roleLabel: "Nhân viên",
+            branches: [],
+            teamScope: "self",
+            isGlobal: false,
+            isPortalUser: false,
+            isRootOwner: false,
+            tabs: [],
+            permissions: {},
+          };
+        }
+        const brFromKey = u.key ? dqNormalizeBranch(u.key.split("|")[0]) : "";
+        const roleKey =
+          u.roleKey && DQ_ROLES[u.roleKey]
+            ? u.roleKey
+            : u.role === "admin"
+              ? !u.key
+                ? "chu_dau_tu"
+                : "tong_quan_ly"
+              : ["CLT", "CTDM"].includes(brFromKey)
+                ? "nhan_vien_cui"
+                : "nhan_vien_dong_que";
+        const def = DQ_ROLES[roleKey];
+        const branches = Array.isArray(u.branches) && u.branches.length
+          ? u.branches
+          : def.group === "owner"
+            ? DQ_BRANCHES.slice()
+            : brFromKey
+              ? [brFromKey]
+              : def.brandBranches.slice();
+        const isGlobal = typeof u.isGlobal === "boolean" ? u.isGlobal : def.group === "owner";
+        const isPortalUser = typeof u.isPortalUser === "boolean" ? u.isPortalUser : def.group !== "employee";
+        const isKitchen = def.teamScope === "inside";
+        const fallbackTabs =
+          def.group === "owner"
+            ? ["hub", "overview", "payroll", "payments", "requests", "attendance", "accounts", "notifications", "zalo", "sheets", "audit"]
+            : def.group === "accountant"
+              ? ["hub", "overview", "payroll", "payments", "requests", "attendance", "notifications", "sheets", "audit"]
+              : def.group === "manager" && isKitchen
+                ? ["payroll", "requests", "attendance", "accounts", "notifications"]
+                : def.group === "manager"
+                  ? ["hub", "overview", "payroll", "requests", "attendance", "accounts", "notifications", "sheets", "zalo"]
+                  : def.group === "supervisor"
+                    ? ["overview", "payroll", "requests", "attendance", "accounts", "notifications"]
+                    : [];
+        if (isPortalUser && u.key && !fallbackTabs.includes("my_payroll")) fallbackTabs.push("my_payroll");
+        const tabs = Array.isArray(u.tabs) ? u.tabs : fallbackTabs;
+        const p = u.permissions || {};
+        return {
+          roleKey,
+          roleGroup: u.roleGroup || def.group,
+          roleLabel: u.roleLabel || def.label,
+          branches,
+          teamScope: u.teamScope || def.teamScope,
+          isGlobal,
+          isPortalUser,
+          isRootOwner: !!u.isRootOwner,
+          tabs,
+          permissions: {
+            canViewHub: p.canViewHub ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen)),
+            canViewOverview: p.canViewOverview ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canViewPayroll: p.canViewPayroll ?? isPortalUser,
+            canViewPayments: p.canViewPayments ?? (def.group === "owner" || def.group === "accountant"),
+            canEditTerms: p.canEditTerms ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canImportSalary: p.canImportSalary ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canImportAttendance: p.canImportAttendance ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canPublish: p.canPublish ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canLock: p.canLock ?? (def.group === "owner" || def.group === "accountant"),
+            canEditRetention: p.canEditRetention ?? (def.group === "owner" || def.group === "accountant"),
+            canPay: p.canPay ?? (def.group === "owner" || def.group === "accountant"),
+            canRespondRequests: p.canRespondRequests ?? isPortalUser,
+            canViewAccounts: p.canViewAccounts ?? (def.group === "owner" || def.group === "manager" || def.group === "supervisor"),
+            canManageAccounts: p.canManageAccounts ?? (def.group === "owner" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canAssignRoles: p.canAssignRoles ?? (def.group === "owner"),
+            canEditGroups: p.canEditGroups ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canViewSheets: p.canViewSheets ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen)),
+            canManageZalo: p.canManageZalo ?? (def.group === "owner" || (def.group === "manager" && !isKitchen)),
+            canViewAudit: p.canViewAudit ?? (def.group === "owner" || def.group === "accountant"),
+            canBackup: p.canBackup ?? (def.group === "owner"),
+          },
+        };
+      }
+      function userAccess() {
+        return resolveUserAccess(typeof state !== "undefined" ? state?.user : null);
+      }
+      function dqAllowedBranchOptionsHtml(selected = "", includeAllLabel = "") {
+        const allowed = userAccess().branches;
+        const list = allowed.length ? DQ_BRANCHES.filter((b) => allowed.includes(b)) : DQ_BRANCHES;
+        return (
+          (includeAllLabel && list.length > 1
+            ? `<option value="">${includeAllLabel}</option>`
+            : "") +
+          list
+            .map(
+              (b) =>
+                `<option value="${b}"${selected === b ? " selected" : ""}>${DQ_BRANCH_NAMES[b]}</option>`,
+            )
+            .join("")
+        );
+      }
+      function roleBadgeHtml(u) {
+        const a = resolveUserAccess(u);
+        const scopeText =
+          a.roleGroup === "owner"
+            ? "Toàn hệ thống (4 CN)"
+            : a.branches.length
+              ? a.branches.join(", ") + (a.teamScope === "inside" ? " · Team trong" : "")
+              : "";
+        return (
+          `<span class="badge${a.roleGroup === "employee" ? " secondary" : ""}">${esc(a.roleLabel)}</span>` +
+          (scopeText ? `<small class="muted">${esc(scopeText)}</small>` : "")
         );
       }
 
@@ -3504,19 +4168,21 @@
         }
         function filter(users, query = "", branch = "", status = "") {
           const q = fold(query).trim();
-          return users.filter(
-            (u) =>
-              (!q || fold(u.id + " " + u.name).includes(q)) &&
-              (!branch || u.key?.split("|")[0] === branch) &&
-              (!status ||
-                (status === "pending"
-                  ? u.pending
-                  : status === "locked"
-                    ? !u.active && !u.pending
-                    : status === "admin"
-                      ? u.role === "admin" && u.active
-                      : !u.pending && u.active && u.role === "employee")),
-          );
+          return users.filter((u) => {
+            const ua = resolveUserAccess(u);
+            const uBranches = ua.branches;
+            const roleGroup = ua.roleGroup;
+            const matchQ = !q || fold(u.id + " " + u.name + " " + ua.roleLabel).includes(q);
+            const matchBranch = !branch || uBranches.includes(branch);
+            if (!matchQ || !matchBranch) return false;
+            if (!status) return true;
+            if (status === "pending") return !!u.pending;
+            if (status === "locked") return !u.active && !u.pending;
+            if (status === "admin") return !u.pending && u.active && roleGroup !== "employee";
+            if (["owner", "accountant", "manager", "supervisor"].includes(status))
+              return !u.pending && u.active && roleGroup === status;
+            return !u.pending && u.active && roleGroup === "employee";
+          });
         }
         return { preview, filter };
       })();
@@ -4057,13 +4723,54 @@
           .filter(Boolean);
       }
 
+      function parseCsvGrid_(text) {
+        const rows = [];
+        let row = [],
+          cell = "",
+          inQ = false;
+        const src = String(text || "").replace(/^\uFEFF/, "");
+        for (let i = 0; i < src.length; i++) {
+          const ch = src[i];
+          if (inQ) {
+            if (ch === '"') {
+              if (src[i + 1] === '"') {
+                cell += '"';
+                i++;
+              } else inQ = false;
+            } else cell += ch;
+          } else {
+            if (ch === '"') inQ = true;
+            else if (ch === ",") {
+              row.push(cell);
+              cell = "";
+            } else if (ch === "\r" || ch === "\n") {
+              if (ch === "\r" && src[i + 1] === "\n") i++;
+              row.push(cell);
+              rows.push(row);
+              row = [];
+              cell = "";
+            } else cell += ch;
+          }
+        }
+        if (cell.length || row.length) {
+          row.push(cell);
+          rows.push(row);
+        }
+        return rows;
+      }
+
       async function readPayrollExcelWorkbook(file, branchHint) {
         if (file.size > 12 * 1024 * 1024)
           throw Error("File bảng lương quá lớn (giới hạn 12 MB).");
         const buf = await file.arrayBuffer(),
           u8 = new Uint8Array(buf);
-        const sheets =
-          u8.length >= 8 && u8[0] === 0xd0 && u8[1] === 0xcf
+        const isCsv =
+          /\.csv$/i.test(file.name || "") ||
+          (!(u8.length >= 8 && u8[0] === 0xd0 && u8[1] === 0xcf) &&
+            !(u8.length >= 2 && u8[0] === 0x50 && u8[1] === 0x4b));
+        const sheets = isCsv
+          ? [{ name: file.name || "CSV", rows: parseCsvGrid_(new TextDecoder("utf-8").decode(u8)) }]
+          : u8.length >= 8 && u8[0] === 0xd0 && u8[1] === 0xcf
             ? extractBiff8Sheets_(buf)
             : await extractXlsxSheets_(buf);
         const foldN = (s) =>
@@ -4137,21 +4844,8 @@
           const sheetIsPT = /\bPT\b|PART\s*TIME/.test(sn);
           const sheetIsFT = /\bFT\b|FULL\s*TIME/.test(sn);
           const grid = sh.rows || [];
-          let hdr = -1,
-            cId = -1,
-            cName = -1,
-            cType = -1,
-            cRate = -1,
-            cHours = -1,
-            cAllowCols = [],
-            cAdv = -1,
-            cHeld = -1,
-            cTet = -1,
-            cBhxh = -1,
-            cAia = -1,
-            cAdjCols = [];
-          for (let r = 0; r < Math.min(grid.length, 25); r++) {
-            const rawLine = Array.from(grid[r] || [], (c) => String(c ?? "").trim());
+          const detectHeader = (rIdx) => {
+            const rawLine = Array.from(grid[rIdx] || [], (c) => String(c ?? "").trim());
             const line = rawLine.map((c) => foldN(c));
             const cn = line.findIndex(
               (c) =>
@@ -4176,17 +4870,17 @@
               const fn = line[idx];
               return /\$\s*\/\s*h|[dđ]\s*\/\s*h|\/gi[oơ]/i.test(raw) || (fn === "H" && raw.includes("/"));
             });
+            const cMonthlyRate = rawLine.findIndex((raw) =>
+              /\$\s*\/\s*mth|\$\s*\/\s*th[aá]ng|[dđ]\s*\/\s*th[aá]ng/i.test(raw),
+            );
             const cBase = line.findIndex(
               (c) => c.includes("LUONG CO BAN") || c.includes("MUC LUONG") || c === "LUONG",
             );
-            const cr = cHourly >= 0 ? cHourly : cBase;
+            const cr = cHourly >= 0 ? cHourly : cMonthlyRate >= 0 ? cMonthlyRate : cBase;
             if (cn >= 0 && (ci >= 0 || cr >= 0)) {
-              hdr = r;
-              cId = ci;
-              cName = cn;
-              cType = line.findIndex((c) => c.includes("HINH THUC") || c.includes("LOAI"));
-              cRate = cr;
-              cHours = line.findIndex(
+              let finalRate = cr;
+              if (finalRate < 0 && grid[rIdx][4]) finalRate = 4;
+              let ch = line.findIndex(
                 (c) =>
                   c.includes("GIO CONG CHUAN") ||
                   c.includes("GIO CHUAN") ||
@@ -4194,52 +4888,92 @@
                   c.includes("HRS CONG CHUAN") ||
                   c === "HRS",
               );
-              cAllowCols = line
-                .map((c, idx) =>
-                  c.includes("PHU CAP") || (c.includes("CHUYEN CAN") && !c.includes("TRU"))
-                    ? idx
-                    : -1,
-                )
-                .filter((idx) => idx >= 0);
-              cAdv = line.findIndex(
-                (c) => c.includes("TAM UNG") || c.includes("UNG LUONG") || c === "UNG",
+              if (ch < 0 && grid[rIdx][6] && line.length < 15) ch = 6;
+              else if (ch < 0 && grid[rIdx][5] && line.length < 15) ch = 5;
+              const cTotalHours = line.findIndex(
+                (c) => c === "WH" || c === "PH HRS" || c === "TONG GIO" || c === "GIO CONG",
               );
-              cTet = line.findIndex(
-                (c) => c.includes("GIU TET") || c.includes("LUONG TET"),
-              );
-              cHeld = line.findIndex(
-                (c) =>
-                  !c.includes("TET") &&
-                  (c.includes("LUONG GIAM") ||
-                    c.includes("LUONG GIU") ||
-                    c.includes("GIU LUONG")),
-              );
-              cBhxh = line.findIndex((c) => c.includes("BHXH"));
-              cAia = line.findIndex((c) => c.includes("AIA"));
-              cAdjCols = line
-                .map((c, idx) =>
-                  c.includes("KHAU TRU") ||
-                  c.includes("TRU CHUYEN CAN") ||
-                  c.includes("TRU DI TRE") ||
-                  c.includes("TRU TIEN DP") ||
-                  c.includes("PHAT")
-                    ? idx
-                    : -1,
-                )
-                .filter((idx) => idx >= 0);
-              break;
+              const dateCols = [];
+              rawLine.forEach((raw, idx) => {
+                const dm = String(raw || "").match(/^(20\d{2}-\d{2}-\d{2})$/);
+                if (dm) dateCols.push({ idx, date: dm[1] });
+              });
+              return {
+                hdrIdx: rIdx,
+                cId: ci,
+                cName: cn,
+                cType: line.findIndex((c) => c.includes("HINH THUC") || c.includes("LOAI") || c === "POSITION" || c === "LEVEL"),
+                cPos: line.findIndex((c) => c === "POSITION" || c.includes("CHUC VU") || c.includes("BO PHAN")),
+                cRate: finalRate,
+                cHourlyHeader: cHourly >= 0,
+                cHours: ch,
+                cTotalHours,
+                cAllowCols: line
+                  .map((c, idx) =>
+                    c.includes("PHU CAP") ||
+                    (c.includes("CHUYEN CAN") && !c.includes("TRU")) ||
+                    c.includes("BU TRU LUONG") ||
+                    c.includes("BU LUONG") ||
+                    c.includes("HO TRO")
+                      ? idx
+                      : -1,
+                  )
+                  .filter((idx) => idx >= 0),
+                cAdv: line.findIndex(
+                  (c) => c.includes("TAM UNG") || c.includes("UNG LUONG") || c === "UNG",
+                ),
+                cTet: line.findIndex(
+                  (c) => c.includes("GIU TET") || c.includes("LUONG TET"),
+                ),
+                cHeld: line.findIndex(
+                  (c) =>
+                    !c.includes("TET") &&
+                    (c.includes("LUONG GIAM") ||
+                      c.includes("LUONG GIU") ||
+                      c.includes("GIU LUONG")),
+                ),
+                cBhxh: line.findIndex((c) => c.includes("BHXH")),
+                cAia: line.findIndex((c) => c.includes("AIA")),
+                cAdjCols: line
+                  .map((c, idx) =>
+                    c.includes("KHAU TRU") ||
+                    c.includes("TRU CHUYEN CAN") ||
+                    c.includes("TRU DI TRE") ||
+                    c.includes("TRU TIEN DP") ||
+                    c.includes("PHAT")
+                      ? idx
+                      : -1,
+                  )
+                  .filter((idx) => idx >= 0),
+                cNote: line.findIndex((c) => c === "GHI CHU" || c === "REMARKS"),
+                cBankAcc: line.findIndex((c) => c === "BANK ACCOUNT" || c.includes("SO TAI KHOAN") || c === "STK"),
+                cBankName: line.findIndex((c) => c.includes("BANK NAME") || c.includes("NGAN HANG")),
+                dateCols,
+              };
             }
+            return null;
+          };
+
+          let hdr = null;
+          for (let r = 0; r < Math.min(grid.length, 30); r++) {
+            hdr = detectHeader(r);
+            if (hdr) break;
           }
-          if (hdr < 0) continue;
-          if (cRate < 0 && grid[hdr][4]) cRate = 4;
-          if (cHours < 0 && grid[hdr][6]) cHours = 6;
-          else if (cHours < 0 && grid[hdr][5]) cHours = 5;
-          let sectionTyp = sheetIsPT ? "hourly" : sheetIsFT ? "monthly" : "";
+          if (!hdr) continue;
+          let sectionTyp = hdr.cHourlyHeader ? "hourly" : sheetIsPT ? "hourly" : sheetIsFT ? "monthly" : "";
           let sectionTeam = baseSheetTeam;
           let skipSection = false;
-          for (let r = hdr + 1; r < grid.length; r++) {
+          for (let r = hdr.hdrIdx + 1; r < grid.length; r++) {
+            const nextHdr = r > hdr.hdrIdx + 1 ? detectHeader(r) : null;
+            if (nextHdr) {
+              hdr = nextHdr;
+              sectionTyp = hdr.cHourlyHeader ? "hourly" : sheetIsPT ? "hourly" : sheetIsFT ? "monthly" : "";
+              sectionTeam = baseSheetTeam;
+              skipSection = false;
+              continue;
+            }
             const row = grid[r] || [],
-              name = String(row[cName] ?? "").trim(),
+              name = String(row[hdr.cName] ?? "").trim(),
               fn = foldN(name);
             const rowPrefix = foldN([row[0], row[1], row[2], row[3]].join(" "));
             if (rowPrefix.includes("LD NGOAI") || rowPrefix.includes("LAO DONG NGOAI")) {
@@ -4266,13 +5000,14 @@
             }
             if (skipSection) continue;
             if (!name || fn.startsWith("TONG") || fn === "TOTAL" || fn.includes("GHI CHU")) continue;
-            const rawId =
-              cId >= 0
-                ? String(row[cId] ?? "")
+            let rawId =
+              hdr.cId >= 0
+                ? String(row[hdr.cId] ?? "")
                     .trim()
                     .replace(/^['‘’"“”`]+/, "")
                     .trim()
                 : "";
+            if (rawId === "00:00:00" || /^[-–—]+$/.test(rawId)) rawId = "";
             let empId = rawId
               ? /^\d+$/.test(rawId)
                 ? String(parseInt(rawId, 10))
@@ -4282,12 +5017,46 @@
               const nameCands = knownIdByName.get(fn) || [];
               empId = nameCands.length === 1 ? nameCands[0] : slugId(name);
             }
-            const rate = Math.round(Math.max(0, numVal(row[cRate]))),
-              rawHrs = cHours >= 0 ? Math.max(0, numVal(row[cHours])) : 0,
+            const rate = Math.round(Math.max(0, numVal(row[hdr.cRate]))),
+              rawHrs = hdr.cHours >= 0 ? Math.max(0, numVal(row[hdr.cHours])) : 0,
               hrs = rawHrs > 0 && rawHrs <= 24 ? rawHrs : 0;
-            if (rate <= 0) continue;
-            const tTxt = cType >= 0 ? foldN(row[cType]) : "";
+            const dailyHours = hdr.dateCols
+              .map((dc) => ({ date: dc.date, hours: Math.max(0, numVal(row[dc.idx])) }))
+              .filter((x) => x.hours > 0 && x.hours <= 24);
+            const totalWh = hdr.cTotalHours >= 0 ? Math.max(0, Math.round(numVal(row[hdr.cTotalHours]) * 100) / 100) : 0;
+            const regularHours = totalWh || Math.round(dailyHours.reduce((s, x) => s + x.hours, 0) * 100) / 100;
+            let allowance = 0,
+              extraAdj = 0;
+            hdr.cAllowCols.forEach((ci) => {
+              const v = Math.round(numVal(row[ci]));
+              if (v > 0) allowance += v;
+              else if (v < 0) extraAdj += Math.abs(v);
+            });
+            const sumCols = (cols) => Math.round(cols.reduce((s, ci) => s + Math.max(0, numVal(row[ci])), 0));
+            const advance = hdr.cAdv >= 0 ? Math.round(Math.max(0, numVal(row[hdr.cAdv]))) : 0;
+            const heldSalary = hdr.cHeld >= 0 ? Math.round(Math.max(0, numVal(row[hdr.cHeld]))) : 0;
+            const tetReserve = hdr.cTet >= 0 ? Math.round(Math.max(0, numVal(row[hdr.cTet]))) : 0;
+            const socialInsurance = hdr.cBhxh >= 0 ? Math.round(Math.max(0, numVal(row[hdr.cBhxh]))) : 0;
+            const aiaInsurance = hdr.cAia >= 0 ? Math.round(Math.max(0, numVal(row[hdr.cAia]))) : 0;
+            const adjustment = sumCols(hdr.cAdjCols) + extraAdj;
+            if (
+              rate <= 0 &&
+              !dailyHours.length &&
+              !regularHours &&
+              !hrs &&
+              !allowance &&
+              !advance &&
+              !adjustment &&
+              !heldSalary &&
+              !tetReserve &&
+              !socialInsurance &&
+              !aiaInsurance
+            )
+              continue;
+            const tTxt = hdr.cType >= 0 ? foldN(row[hdr.cType]) : "";
+            const posTxt = hdr.cPos >= 0 ? String(row[hdr.cPos] ?? "").trim() : "";
             const isHourly =
+              hdr.cHourlyHeader ||
               sheetIsPT ||
               tTxt.includes("PT") ||
               tTxt.includes("PART") ||
@@ -4297,14 +5066,20 @@
             const finalKey = branchHint + "|" + empId;
             if (seen.has(finalKey)) continue;
             seen.add(finalKey);
-            const sumCols = (cols) => Math.round(cols.reduce((s, ci) => s + Math.max(0, numVal(row[ci])), 0));
             const inferredTeam =
-              /TRONG|BEP|TAP VU|THOT|CHAO|KHO|RUA CHEN/.test(tTxt)
+              /TRONG|BEP|TAP VU|THOT|CHAO|KHO|RUA CHEN|TO RUA/.test(tTxt + " " + fn)
                 ? "inside"
-                : /NGOAI|PHUC VU|PHA CHE|THU NGAN|TIEP THUC|ORDER|LE TAN|BAO VE/.test(tTxt)
+                : /NGOAI|PHUC VU|PHA CHE|THU NGAN|TIEP THUC|ORDER|LE TAN|BAO VE|QLNH|TLQL|SUP|LEADER/.test(tTxt + " " + fn)
                   ? "outside"
                   : "";
             const rowTeam = sectionTeam || baseSheetTeam || inferredTeam;
+            const noteBits = [];
+            if (posTxt) noteBits.push("Vị trí: " + posTxt);
+            const bankAcc = hdr.cBankAcc >= 0 ? String(row[hdr.cBankAcc] ?? "").trim() : "";
+            const bankName = hdr.cBankName >= 0 ? String(row[hdr.cBankName] ?? "").trim() : "";
+            if (bankAcc) noteBits.push("STK: " + bankAcc + (bankName ? " (" + bankName + ")" : ""));
+            const noteColTxt = hdr.cNote >= 0 ? String(row[hdr.cNote] ?? "").trim() : "";
+            if (noteColTxt) noteBits.push(noteColTxt);
             out.push({
               branch: branchHint,
               id: empId,
@@ -4316,13 +5091,16 @@
               hoursPerDay: isHourly ? 0 : hrs || 9,
               ftKind: !isHourly && hrs >= 12 ? "stay" : "normal",
               rate,
-              allowance: sumCols(cAllowCols),
-              advance: cAdv >= 0 ? Math.round(Math.max(0, numVal(row[cAdv]))) : 0,
-              heldSalary: cHeld >= 0 ? Math.round(Math.max(0, numVal(row[cHeld]))) : 0,
-              tetReserve: cTet >= 0 ? Math.round(Math.max(0, numVal(row[cTet]))) : 0,
-              socialInsurance: cBhxh >= 0 ? Math.round(Math.max(0, numVal(row[cBhxh]))) : 0,
-              aiaInsurance: cAia >= 0 ? Math.round(Math.max(0, numVal(row[cAia]))) : 0,
-              adjustment: sumCols(cAdjCols),
+              allowance,
+              advance,
+              heldSalary,
+              tetReserve,
+              socialInsurance,
+              aiaInsurance,
+              adjustment,
+              note: noteBits.join(" · "),
+              regularHours,
+              dailyHours,
               source: `${file.name} / ${sh.name}`,
             });
           }
@@ -4331,24 +5109,27 @@
       }
 
       function openSalarySheetImporter(defaultBranch = "NVK", defaultPeriod = "") {
+        const access = userAccess();
         const now = new Date(),
           defPeriod =
             defaultPeriod ||
             filters.period ||
             `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-        const defBr = dqNormalizeBranch(defaultBranch || filters.branch) || "NVK";
+        const pickedBr = dqNormalizeBranch(defaultBranch || filters.branch);
+        const defBr = access.branches.includes(pickedBr) ? pickedBr : access.branches[0] || "NVK";
         const d = modal(
-          `<h2>Nạp bảng lương tháng mới (.xlsx / .xls)</h2>
-          <p class="muted">Khi có thay đổi nhân sự hoặc mức lương mỗi tháng, nạp file Excel bảng lương để cập nhật hồ sơ lương &amp; áp dụng cho tháng đã chọn (hỗ trợ cả 4 chi nhánh NVK, LVT, CLT, CTDM).</p>
+          `<h2>Nạp bảng lương tháng mới (.xlsx / .xls / .csv)</h2>
+          <p class="muted">Nạp file Excel hoặc CSV bảng lương để cập nhật hồ sơ lương &amp; áp dụng cho tháng đã chọn (hỗ trợ cả 4 chi nhánh NVK, LVT, CLT, CTDM và file Củi gồm cả bảng PT + FT).</p>
           <div class="grid">
-            <div><label>Chi nhánh</label><select id="impSalBranch">${dqBranchOptionsHtml(defBr)}</select></div>
+            <div><label>Chi nhánh</label><select id="impSalBranch">${dqAllowedBranchOptionsHtml(defBr)}</select></div>
             <div><label>Áp dụng cho tháng</label><input id="impSalPeriod" type="month" value="${esc(defPeriod)}" required></div>
           </div>
-          <label>Chọn file bảng lương (.xlsx hoặc .xls)</label>
-          <input id="impSalFile" type="file" accept=".xlsx,.xls">
+          <label>Chọn file bảng lương (.xlsx, .xls hoặc .csv)</label>
+          <input id="impSalFile" type="file" accept=".xlsx,.xls,.csv">
           <label class="row" style="margin-top:8px"><input id="impSalApplyTerms" type="checkbox" checked> Tự động cập nhật mức lương &amp; giờ chuẩn cho tháng này (nếu chưa chốt)</label>
-          <label class="row"><input id="impSalDeductions" type="checkbox"> Nạp luôn Phụ cấp, Tạm ứng, Lương giam, BHXH có trong file</label>
-          <p id="impSalStatus" class="muted" role="status">Chọn file Excel để xem trước danh sách nhân viên.</p>
+          <label class="row"><input id="impSalDeductions" type="checkbox" checked> Nạp luôn Phụ cấp, Chuyên cần, Tạm ứng, Lương giam, BHXH có trong file</label>
+          ${access.permissions.canImportAttendance ? '<label class="row"><input id="impSalAttendance" type="checkbox"> Nạp luôn giờ công từng ngày từ file (nếu file có cột ngày 20xx-xx-xx)</label>' : ""}
+          <p id="impSalStatus" class="muted" role="status">Chọn file Excel hoặc CSV để xem trước danh sách nhân viên.</p>
           <div id="impSalPreview" class="table" style="max-height:260px;overflow:auto"></div>
           <div class="row divider"><button id="impSalSave" disabled>Nạp &amp; lưu bảng lương</button><button class="secondary" data-close>Đóng</button></div>`,
         );
@@ -4363,7 +5144,7 @@
           const f = fileInp.files?.[0];
           if (!f) return;
           const autoBr = dqNormalizeBranch(f.name);
-          if (autoBr) brSel.value = autoBr;
+          if (autoBr && access.branches.includes(autoBr)) brSel.value = autoBr;
           try {
             stat.textContent = "Đang đọc " + f.name + "…";
             parsedRows = await readPayrollExcelWorkbook(f, brSel.value);
@@ -4376,7 +5157,12 @@
             const ft12 = parsedRows.filter((r) => r.type === "monthly" && r.hoursPerDay >= 12).length;
             const ft9 = parsedRows.filter((r) => r.type === "monthly" && r.hoursPerDay < 12).length;
             const pt = parsedRows.filter((r) => r.type === "hourly").length;
-            stat.textContent = `Đọc được ${parsedRows.length} nhân viên (${ft12} FT 12h · ${ft9} FT <12h · ${pt} PT).`;
+            const hasDaily = parsedRows.some((r) => r.dailyHours && r.dailyHours.length > 0);
+            const attChk = d.querySelector("#impSalAttendance");
+            if (attChk && hasDaily && !adminData?.batches?.some((b) => b.period === perInp.value && b.branch === brSel.value)) {
+              attChk.checked = true;
+            }
+            stat.textContent = `Đọc được ${parsedRows.length} nhân viên (${ft12} FT 12h · ${ft9} FT <12h · ${pt} PT)${hasDaily ? " · Có cột giờ công từng ngày" : ""}.`;
             prev.innerHTML = `<table><thead><tr><th>ID</th><th>Họ tên</th><th>Nhóm</th><th>Loại</th><th>Lương</th><th>Giờ chuẩn</th></tr></thead><tbody>${parsedRows
               .map(
                 (r) =>
@@ -4402,6 +5188,7 @@
               source: fileInp.files?.[0]?.name || "Excel",
               applyToTerms: d.querySelector("#impSalApplyTerms").checked,
               importDeductions: d.querySelector("#impSalDeductions").checked,
+              importAttendance: !!d.querySelector("#impSalAttendance")?.checked,
               rows: parsedRows.map((r) => ({ ...r, branch: brSel.value })),
             });
             d.close();
@@ -4428,7 +5215,7 @@
               );
             } catch {}
             notify(
-              `Đã nạp ${res.count} hồ sơ lương (${res.branch} · ${res.period}), cập nhật ${res.appliedTerms} cấu hình tháng.`,
+              `Đã nạp ${res.count} hồ sơ lương (${res.branch} · ${res.period}), cập nhật ${res.appliedTerms} cấu hình tháng${res.batchRows ? ` và ${res.batchRows} dòng công` : ""}.`,
             );
           } catch (err) {
             stat.textContent = "Không lưu được: " + err.message;
@@ -4488,18 +5275,24 @@
         };
       }
 
-      let accountFilters = { query: "", branch: "", status: "" };
+      let accountFilters = { query: "", branch: "", status: "", team: "" };
       function setupAccountTools() {
+        const access = userAccess();
         const toolbar = document.createElement("div");
         toolbar.className = "account-tools";
         toolbar.innerHTML =
-          '<div class="row"><button id="bulkAccounts" class="secondary">Nhập tài khoản từ Excel</button><button id="accountTemplate" class="secondary">Tải mẫu Excel</button></div><div class="account-filters"><label>Tìm tên / ID<input id="accountSearch" placeholder="Ví dụ: Minh Trung hoặc NVK-59"></label><label>Quán<select id="accountBranch">' +
-          dqBranchOptionsHtml("", "Tất cả quán") +
-          '</select></label><label>Trạng thái<select id="accountStatus"><option value="">Tất cả trạng thái</option><option value="pending">Chờ duyệt</option><option value="active">Nhân viên đang hoạt động</option><option value="locked">Đã khóa</option><option value="admin">Quản trị</option></select></label></div><p id="accountCount" class="muted" role="status"></p>';
+          (access.permissions.canManageAccounts
+            ? '<div class="row"><button id="bulkAccounts" class="secondary">Nhập tài khoản từ Excel</button><button id="accountTemplate" class="secondary">Tải mẫu Excel</button></div>'
+            : "") +
+          '<div class="account-filters"><label>Tìm tên / ID<input id="accountSearch" placeholder="Ví dụ: Minh Trung hoặc NVK-59"></label><label>Quán<select id="accountBranch">' +
+          dqAllowedBranchOptionsHtml(access.isGlobal ? "" : access.branches[0] || "", access.isGlobal ? "Tất cả quán" : access.branches.length > 1 ? "Các quán được phân" : "") +
+          '</select></label><label>Trạng thái / Quyền<select id="accountStatus"><option value="">Tất cả trạng thái</option><option value="pending">Chờ duyệt</option><option value="active">Nhân viên đang hoạt động</option><option value="locked">Đã khóa</option><option value="admin">Nhóm quản lý &amp; kế toán</option><option value="owner">Chủ đầu tư / Tổng QL</option><option value="accountant">Kế toán</option><option value="manager">Quản lý / QL bếp</option><option value="supervisor">Giám sát</option></select></label></div><p id="accountCount" class="muted" role="status"></p>';
         const table = $("#content .table");
         table.before(toolbar);
         $("#accountSearch").value = accountFilters.query;
-        $("#accountBranch").value = accountFilters.branch;
+        if ([...$("#accountBranch").options].some((o) => o.value === accountFilters.branch)) {
+          $("#accountBranch").value = accountFilters.branch;
+        }
         $("#accountStatus").value = accountFilters.status;
         function filter() {
           accountFilters = {
@@ -4532,7 +5325,7 @@
         $("#accountBranch").onchange = filter;
         $("#accountStatus").onchange = filter;
         filter();
-        $("#accountTemplate").onclick = () => {
+        if ($("#accountTemplate")) $("#accountTemplate").onclick = () => {
           const bytes = Uint8Array.from(atob(ACCOUNT_TEMPLATE_BASE64), (c) =>
               c.charCodeAt(0),
             ),
@@ -4547,7 +5340,7 @@
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         };
-        $("#bulkAccounts").onclick = bulkAccounts;
+        if ($("#bulkAccounts")) $("#bulkAccounts").onclick = bulkAccounts;
       }
       function bulkAccounts() {
         const d = modal(
@@ -4845,7 +5638,8 @@
             reason: b.reason,
           });
           d.close();
-          await employee();
+          if (userAccess().isPortalUser) await myPayrollPortal();
+          else await employee();
           notify("Đã gửi yêu cầu kiểm tra.");
         });
       }
@@ -5135,7 +5929,15 @@
             { label: "Chờ xử lý", value: String(count("open")), cls: count("open") ? "warn" : "" },
             { label: "Đã xử lý", value: String(count("resolved")) },
             { label: "Giữ nguyên", value: String(count("rejected")) },
-            { label: "Tổng yêu cầu", value: String(all.length), sub: filters.branch || "Tất cả chi nhánh" },
+            {
+              label: "Tổng yêu cầu",
+              value: String(all.length),
+              sub:
+                filters.branch ||
+                (userAccess().isGlobal
+                  ? "Tất cả chi nhánh"
+                  : userAccess().branches.join(", ")),
+            },
           ]) +
           '<section class="card s5-bar"><div class="s5-toolbar"><label>Tìm nhân viên / nội dung<input id="reqQ" type="search"></label><label>Trạng thái<select id="requestStatus"><option value="">Tất cả</option><option value="open">Chờ xử lý</option><option value="resolved">Đã xử lý</option><option value="rejected">Giữ nguyên</option></select></label></div></section><div id="requestRows"></div>';
         $("#reqQ").value = s5ReqState.q;
@@ -5280,7 +6082,14 @@
                 cls: sum((e) => e.warnings) ? "warn" : "",
               },
             ]) +
-            '<div class="row" style="margin:-6px 0 16px"><button type="button" class="secondary" id="s5PayrollCsv">Xuất CSV bảng lương đang lọc</button><button type="button" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls)</button><button type="button" class="secondary" data-open-restore-backup>↑ Khôi phục / Ghép dữ liệu cũ (.json)</button></div>';
+            '<div class="row" style="margin:-6px 0 16px"><button type="button" class="secondary" id="s5PayrollCsv">Xuất CSV bảng lương đang lọc</button>' +
+            (userAccess().permissions.canImportSalary
+              ? '<button type="button" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls/.csv)</button>'
+              : "") +
+            (userAccess().permissions.canBackup
+              ? '<button type="button" class="secondary" data-open-restore-backup>↑ Khôi phục / Ghép dữ liệu cũ (.json)</button>'
+              : "") +
+            "</div>";
           $("#s5PayrollCsv").onclick = () =>
             s5Csv("Bang-luong-du-kien.csv", [
               ["Kỳ", "Quán", "ID", "Tên", "Giờ thường", "Giờ OT", "Lương chính", "OT", "Phụ cấp", "Dự kiến thực nhận", "Đã trả", "Còn lại", "Trạng thái kỳ"],
@@ -5382,120 +6191,7 @@
 
       /* ---- Bổ sung Giai đoạn 5: Tài khoản, Thông báo, Chi tiết lương ---- */
       function s5AccountsEnhance() {
-        const users = adminData.users || [],
-          groups = employeeGroups();
-        const pending = users.filter((u) => u.pending).length,
-          activeEmp = users.filter((u) => !u.pending && u.active && u.role === "employee").length,
-          locked = users.filter((u) => !u.pending && !u.active).length,
-          untyped = groups.filter((p) => !p.team || !p.employment).length;
-        let strip = document.getElementById("s5AccStrip");
-        if (!strip) {
-          strip = document.createElement("div");
-          strip.id = "s5AccStrip";
-          $("#content").prepend(strip);
-        }
-        strip.innerHTML = s5Strip([
-          {
-            label: "Tổng nhân sự các chi nhánh",
-            value: String(groups.length),
-            sub: DQ_BRANCHES.map(
-              (b) => groups.filter((p) => p.branch === b).length + " " + b,
-            ).join(" · "),
-            cls: "main",
-          },
-          {
-            label: "Tài khoản đang hoạt động",
-            value: String(activeEmp),
-            sub: users.length + " tài khoản trên hệ thống",
-          },
-          {
-            label: "Đăng ký chờ duyệt",
-            value: String(pending),
-            sub: pending ? "Cần xác minh Quán + ID" : "Không có yêu cầu chờ",
-            cls: pending ? "warn" : "",
-          },
-          {
-            label: "Đã khóa / Chưa phân team",
-            value: locked + " / " + untyped,
-            sub: "khóa · chưa phân FT/PT",
-            cls: untyped ? "warn" : "",
-          },
-        ]);
-        const branchSel = document.getElementById("accountBranch"),
-          staffBranch = document.getElementById("staffBranch");
-        if (filters.branch) {
-          if (branchSel && branchSel.value !== filters.branch) {
-            branchSel.value = filters.branch;
-            branchSel.dispatchEvent(new Event("change"));
-          }
-          if (staffBranch && staffBranch.value !== filters.branch) {
-            staffBranch.value = filters.branch;
-            staffBranch.dispatchEvent(new Event("input"));
-          }
-        }
-        const addBtn = document.getElementById("addUser");
-        if (addBtn && !document.getElementById("s5AccCsv")) {
-          const wrap = document.createElement("div");
-          wrap.className = "row";
-          addBtn.before(wrap);
-          wrap.append(addBtn);
-          const csvBtn = document.createElement("button");
-          csvBtn.type = "button";
-          csvBtn.id = "s5AccCsv";
-          csvBtn.className = "secondary";
-          csvBtn.textContent = "Xuất CSV tài khoản";
-          csvBtn.onclick = () =>
-            s5Csv("Danh-sach-tai-khoan.csv", [
-              ["Tài khoản", "Quán + ID", "Họ tên", "Team", "Hình thức", "Trạng thái"],
-              ...users.map((u) => {
-                const g = u.key ? employeeGroup(u.key) : {};
-                return [
-                  u.id,
-                  u.key || "",
-                  u.name,
-                  g.team === "inside" ? "Team trong" : g.team === "outside" ? "Team ngoài" : "",
-                  g.employment || "",
-                  u.pending
-                    ? "Chờ duyệt"
-                    : u.role === "admin"
-                      ? "Quản trị"
-                      : u.active
-                        ? "Đang hoạt động"
-                        : "Đã khóa",
-                ];
-              }),
-            ]);
-          wrap.append(csvBtn);
-        }
-        const dirSec = document.querySelector(".staff-directory");
-        if (dirSec && !document.getElementById("s5StaffCsv")) {
-          const h2 = dirSec.querySelector("h2");
-          if (h2) {
-            const head = document.createElement("div");
-            head.className = "row spread";
-            h2.before(head);
-            head.append(h2);
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.id = "s5StaffCsv";
-            btn.className = "secondary";
-            btn.textContent = "Xuất CSV nhân sự";
-            btn.onclick = () =>
-              s5Csv("Danh-ba-nhan-su-hai-quan.csv", [
-                ["Quán", "ID", "Quán + ID", "Họ tên", "Team", "FT/PT", "Nguồn phân loại"],
-                ...groups.map((p) => [
-                  p.branch,
-                  (p.key || "").split("|")[1] || "",
-                  p.key,
-                  p.name,
-                  p.team === "inside" ? "Team trong" : p.team === "outside" ? "Team ngoài" : "Chưa phân team",
-                  p.employment || "Chưa phân FT/PT",
-                  p.source || "",
-                ]),
-              ]);
-            head.append(btn);
-          }
-        }
+        /* Đã tích hợp trực tiếp vào giao diện Tài khoản & Phân quyền theo nhóm */
       }
 
       /* ---- Thông báo trong web (nâng cấp Giai đoạn 5) ---- */
@@ -5691,8 +6387,18 @@
       }
       function renderSheetControls() {
         if (!$("#content")) return;
-        const sources = sheetView.catalog.sources,
-          source =
+        const sources = sheetView.catalog?.sources || [];
+        if (!sources.length) {
+          $("#content").innerHTML =
+            '<section class="card">' +
+            s5Empty(
+              "Chưa có bảng Google Sheets cho chi nhánh được phân quyền",
+              "Nguồn Google Sheets trực tiếp hiện đang cấu hình cho chi nhánh NVK, LVT và File chung Đồng Quê. Dữ liệu công & lương của chi nhánh Củi được quản lý trực tiếp trong Bảng lương và Chấm công.",
+            ) +
+            "</section>";
+          return;
+        }
+        const source =
             sources.find((s) => s.key === sheetView.source) || sources[0];
         sheetView.source = source.key;
         const sheets = [
@@ -6096,9 +6802,12 @@
         }
         if (
           ["/api/setup", "/api/register", "/api/admin/users"].includes(url) ||
-          (url === "/api/admin/account" && b.action === "reset")
+          (url === "/api/admin/account" && b.action === "reset") ||
+          (url === "/api/admin/update-user" && b.password)
         ) {
           b.credential = await credential(b.password);
+          delete b.password;
+        } else if (url === "/api/admin/update-user") {
           delete b.password;
         }
         if (url === "/api/admin/bulk-users") {
@@ -6125,7 +6834,7 @@
           if (progress) progress.textContent = "Đang lưu tài khoản…";
         }
         if (url === "/api/password") {
-          if (state.user.role !== "admin") {
+          if (!userAccess().isGlobal) {
             const c = await gasCall("/api/challenge", { id: state.user.id });
             b.currentProof = await derive(b.current, c.salt, c.iterations);
           }
@@ -6134,10 +6843,27 @@
           delete b.password;
         }
         const r = await gasCall(url, b);
-        if (url === "/api/logout" || url === "/api/password") {
-          gasToken = "";
+        if (url === "/api/logout" || url === "/api/password" || url === "/api/login") {
+          if (url !== "/api/login") gasToken = "";
           adminData = null;
           adminLoadedAt = 0;
+          ovRevenueCache = null;
+          ovCogsCache = {};
+          filters = { branch: "", period: "", search: "" };
+          tab = "hub";
+          sheetView.data = null;
+          sheetView.catalog = null;
+          zaloLatestData = null;
+          zaloSelectedId = "";
+          employeeEntries = [];
+          empActiveTab = "salary";
+          empSelectedPeriod = "";
+          s5PayState = { q: "", period: "", status: "", page: 1 };
+          s5ReqState = { q: "", status: "open" };
+          s5AuditState = { q: "", action: "", page: 1 };
+          accountFilters = { query: "", branch: "", status: "", team: "" };
+          staffFilters = { query: "", branch: "", team: "", kind: "", accStatus: "" };
+          accSubTab = "accounts";
         }
         return r;
       }
@@ -6151,8 +6877,13 @@
           stopSheetRefresh();
           document.body.classList.remove("admin-mode");
           document.body.classList.add("attendance-mode");
+          const access = userAccess();
           $("#app").innerHTML =
-            '<div class="attendance-toolbar"><button id="backToAdmin">← Quản trị lương</button><label class="attendance-upload">Chọn file chấm công<input id="attendanceUpload" type="file" accept=".xls,.xlsx,.csv,.txt" disabled></label><button type="button" class="secondary" data-open-salary-import>+ Nạp bảng lương (.xlsx/.xls)</button><span id="attendanceStatus" role="status">Đang khởi tạo…</span></div><iframe id="attendanceFrame" title="Xử lý chấm công" sandbox="allow-scripts allow-same-origin allow-modals allow-downloads"></iframe>';
+            '<div class="attendance-toolbar"><button id="backToAdmin">← Quản trị lương</button><label class="attendance-upload">Chọn file chấm công<input id="attendanceUpload" type="file" accept=".xls,.xlsx,.csv,.txt" disabled></label>' +
+            (access.permissions.canImportSalary
+              ? '<button type="button" class="secondary" data-open-salary-import>+ Nạp bảng lương (.xlsx/.xls/.csv)</button>'
+              : "") +
+            '<span id="attendanceStatus" role="status">Đang khởi tạo…</span></div><iframe id="attendanceFrame" title="Xử lý chấm công" sandbox="allow-scripts allow-same-origin allow-modals allow-downloads"></iframe>';
           $("#backToAdmin").onclick = () => {
             clearTimeout(attendanceReadTimer);
             document.body.classList.remove("attendance-mode");
@@ -6205,14 +6936,31 @@
           statusEl = $("#attendanceStatus");
         if (e.data?.type === "dq-attendance-ready") {
           try {
+            const access = userAccess();
             frame.contentWindow.postMessage({ type: "dq-theme", theme: currentTheme() }, "*");
+            frame.contentWindow.postMessage(
+              {
+                type: "dq-user-access",
+                canImportAttendance: access.permissions.canImportAttendance,
+                branches: access.branches,
+                teamScope: access.teamScope,
+                roleLabel: access.roleLabel,
+              },
+              "*",
+            );
             frame.contentWindow.postMessage(
               { type: "dq-payroll-profiles", profiles: adminData?.salaryProfiles || [] },
               "*",
             );
-            if (filters.branch) {
+            const targetBranch =
+              filters.branch && (access.isGlobal || access.branches.includes(filters.branch))
+                ? filters.branch
+                : !access.isGlobal && access.branches.length
+                  ? access.branches[0]
+                  : "";
+            if (targetBranch) {
               frame.contentWindow.postMessage(
-                { type: "dq-set-branch", branch: filters.branch },
+                { type: "dq-set-branch", branch: targetBranch },
                 "*",
               );
             }
@@ -6351,18 +7099,28 @@
         zalo: svgIcon('<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>'),
         sheets: svgIcon('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
         audit: svgIcon('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
+        my_payroll: svgIcon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
       };
       const navGroups = [
         ["Tổng quan", ["hub", "overview"]],
         ["Chấm công & lương", ["payroll", "payments", "requests", "@attendance"]],
         ["Nhân sự", ["accounts"]],
+        ["Cá nhân", ["my_payroll"]],
         ["Hệ thống", ["notifications", "zalo", "sheets", "audit"]],
       ];
       function currentTheme() {
         return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
       }
       function applyTheme(t) {
-        document.documentElement.setAttribute("data-theme", t);
+        const root = document.documentElement;
+        if (root.getAttribute("data-theme") !== t) {
+          root.classList.add("dq-theme-switching");
+          root.setAttribute("data-theme", t);
+          void root.offsetHeight;
+          root.classList.remove("dq-theme-switching");
+        } else {
+          root.setAttribute("data-theme", t);
+        }
         try {
           localStorage.setItem("dq-theme", t);
         } catch (e) {}
@@ -6419,10 +7177,21 @@
           };
       }
       function sidebarMarkup() {
+        const access = userAccess();
         const label = Object.fromEntries(sections.map((s) => [s[0], s[2]]));
+        const visibleGroups = navGroups
+          .map(([title, ids]) => [
+            title,
+            ids.filter((id) =>
+              id === "@attendance"
+                ? access.tabs.includes("attendance")
+                : access.tabs.includes(id),
+            ),
+          ])
+          .filter(([, ids]) => ids.length);
         return (
           '<aside class="sidebar" id="sidebar"><nav aria-label="Chức năng">' +
-          navGroups
+          visibleGroups
             .map(
               ([title, ids]) =>
                 '<div class="side-group"><div class="side-title">' +
@@ -6433,7 +7202,9 @@
                     id === "@attendance"
                       ? '<a href="/attendance" title="Chấm công"><i>' +
                         NAVICON.attendance +
-                        "</i><em>Chấm công ↗</em></a>"
+                        "</i><em>" +
+                        (access.permissions.canImportAttendance ? "Chấm công ↗" : "Xem chấm công ↗") +
+                        "</em></a>"
                       : '<button type="button" data-tab="' +
                         id +
                         '" title="' +
@@ -6450,7 +7221,18 @@
                 "</div>",
             )
             .join("") +
-          '</nav><div class="side-bottom"><b>4 chi nhánh Đồng Quê</b><p>NVK · LVT · CLT · CTDM</p><a href="/api/admin/backup">↓ Tải bản sao lưu</a><button type="button" class="secondary" data-open-restore-backup style="width:100%;margin:4px 0">↑ Ghép dữ liệu cũ (.json)</button><button type="button" class="secondary" data-open-salary-import style="width:100%;margin:0 0 6px">+ Nạp bảng lương tháng</button><button type="button" class="side-collapse" id="sideCollapse" aria-label="Thu gọn menu">' +
+          '</nav><div class="side-bottom"><b>' +
+          esc(access.isGlobal ? "4 chi nhánh Đồng Quê" : access.roleLabel) +
+          "</b><p>" +
+          esc((access.branches.length ? access.branches : DQ_BRANCHES).join(" · ")) +
+          "</p>" +
+          (access.permissions.canBackup
+            ? '<a href="/api/admin/backup">↓ Tải bản sao lưu</a><button type="button" class="secondary" data-open-restore-backup style="width:100%;margin:4px 0">↑ Ghép dữ liệu cũ (.json)</button>'
+            : "") +
+          (access.permissions.canImportSalary
+            ? '<button type="button" class="secondary" data-open-salary-import style="width:100%;margin:0 0 6px">+ Nạp bảng lương tháng</button>'
+            : "") +
+          '<button type="button" class="side-collapse" id="sideCollapse" aria-label="Thu gọn menu">' +
           ICON.chevrons +
           "<span>Thu gọn</span></button></div></aside>"
         );
@@ -6459,7 +7241,8 @@
         stopSheetRefresh();
         document.body.classList.remove("admin-mode", "attendance-mode", "nav-open");
         const u = state.user,
-          isAdmin = !!u && u.role === "admin";
+          access = userAccess(),
+          isAdmin = !!u && access.isPortalUser;
         document.getElementById("menuToggle")?.remove();
         if (!isAdmin) document.getElementById("navBackdrop")?.remove();
         const initials = String((u && u.name) || "?")
@@ -6473,12 +7256,15 @@
           '<div class="hdr">' +
           (isAdmin
             ? '<select id="hdrBranch" aria-label="Chi nhánh">' +
-              dqBranchOptionsHtml("", "Tất cả chi nhánh") +
+              dqAllowedBranchOptionsHtml("", access.isGlobal ? "Tất cả chi nhánh" : access.branches.length > 1 ? "Các chi nhánh được phân" : "") +
               '</select><select id="hdrPeriod" aria-label="Kỳ dữ liệu"><option value="">Kỳ mặc định</option></select><span class="sync" id="hdrSync" role="status">Đang tải…</span><button type="button" class="icon-btn" id="hdrRefresh" aria-label="Làm mới dữ liệu" title="Làm mới dữ liệu">' +
               ICON.refresh +
-              '</button><button type="button" class="icon-btn" id="hdrBell" aria-label="Thông báo" title="Thông báo">' +
-              ICON.bell +
-              "</button>"
+              '</button>' +
+              (access.tabs.includes("notifications")
+                ? '<button type="button" class="icon-btn" id="hdrBell" aria-label="Thông báo" title="Thông báo">' +
+                  ICON.bell +
+                  "</button>"
+                : "")
             : "") +
           '<button type="button" class="icon-btn" id="themeToggle"></button>' +
           (u
@@ -6489,7 +7275,7 @@
               '</b></button><div class="menu-pop" id="userPop" hidden><div class="who"><b>' +
               esc(u.name) +
               "</b><small>" +
-              (isAdmin ? "Quản trị viên" : "Nhân viên") +
+              esc(access.roleLabel) +
               " · " +
               esc(u.id) +
               '</small></div><button type="button" id="password">Đổi mật khẩu</button><button type="button" id="logout">Đăng xuất</button></div></div>'
@@ -6548,6 +7334,8 @@
           syncHeaderFilters();
           $("#hdrBranch").onchange = () => {
             filters.branch = $("#hdrBranch").value;
+            accountFilters.branch = filters.branch;
+            staffFilters.branch = filters.branch;
             if (document.body.classList.contains("attendance-mode")) {
               const frame = $("#attendanceFrame");
               if (frame?.contentWindow) {
@@ -6567,7 +7355,7 @@
             if (document.body.classList.contains("attendance-mode")) return;
             switchTab(tab);
           };
-          $("#hdrBell").onclick = () => switchTab("notifications");
+          if ($("#hdrBell")) $("#hdrBell").onclick = () => switchTab("notifications");
           $("#hdrRefresh").onclick = async () => {
             const b = $("#hdrRefresh");
             b.disabled = true;
@@ -6613,7 +7401,7 @@
             $("#firstPassword").onclick = password;
             return password();
           }
-          if (state.user.role === "admin") await admin();
+          if (userAccess().isPortalUser) await admin();
           else await employee();
         } catch (e) {
           $("#app").innerHTML =
@@ -6667,7 +7455,7 @@
           checkIco +
           "<span>Tự động giữ dữ liệu công/lương cũ và nạp bảng lương mới các chi nhánh.</span></li><li>" +
           checkIco +
-          '<span>Mã hóa mật khẩu PBKDF2 600.000 vòng ngay trên trình duyệt.</span></li></ul></div><div class="auth-branches"><div class="auth-branch-chip"><b>Cây Trâm (NVK)</b><small>Công, lương &amp; doanh thu</small></div><div class="auth-branch-chip"><b>Chi nhánh LVT</b><small>Công, lương &amp; COGS</small></div><div class="auth-branch-chip"><b>Củi Lái Thiêu (CLT)</b><small>Quản lý công &amp; lương CLT</small></div><div class="auth-branch-chip"><b>Củi TDM (CTDM)</b><small>Quản lý công &amp; lương TDM</small></div></div></div><form class="card auth-panel" id="setup"><div class="auth-panel-head"><span class="eyebrow">BƯỚC KHỞI TẠO HỆ THỐNG</span><h2>Tạo tài khoản quản trị</h2><p>Bạn tự đặt mật khẩu riêng tại đây; hệ thống không lưu mật khẩu dạng văn bản thuần.</p></div><label>Họ tên quản trị viên</label><input name="name" required autocomplete="name" placeholder="Ví dụ: Nguyễn Văn An"><label>Tên đăng nhập</label><input name="id" required pattern="[a-zA-Z0-9._-]+" autocomplete="username" placeholder="Ví dụ: admin"><label>Mật khẩu riêng (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><button class="wide" type="submit">Khởi tạo hệ thống quản trị →</button></form></section>';
+          '<span>Mã hóa mật khẩu PBKDF2 600.000 vòng ngay trên trình duyệt.</span></li></ul></div><div class="auth-branches"><div class="auth-branch-chip"><b>Cây Trâm (NVK)</b><small>Công, lương &amp; doanh thu</small></div><div class="auth-branch-chip"><b>Chi nhánh LVT</b><small>Công, lương &amp; COGS</small></div><div class="auth-branch-chip"><b>Củi Lái Thiêu (CLT)</b><small>Quản lý công &amp; lương CLT</small></div><div class="auth-branch-chip"><b>Củi TDM (CTDM)</b><small>Quản lý công &amp; lương TDM</small></div></div></div><form class="card auth-panel" id="setup"><div class="auth-panel-head"><span class="eyebrow">BƯỚC KHỞI TẠO HỆ THỐNG</span><h2>Tạo tài khoản quản trị</h2><p>Bạn tự đặt mật khẩu riêng tại đây; hệ thống không lưu mật khẩu dạng văn bản thuần.</p></div><label>Họ tên quản trị viên</label><input name="name" required autocomplete="name" placeholder="Ví dụ: Nguyễn Văn An"><label>Tên đăng nhập</label><input name="id" required pattern="[a-zA-Z0-9._\\-]+" autocomplete="username" placeholder="Ví dụ: admin"><label>Mật khẩu riêng (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><button class="wide" type="submit">Khởi tạo hệ thống quản trị →</button></form></section>';
         handle($("#setup"), async (b) => {
           if (b.password !== b.repeat) throw Error("Hai mật khẩu không khớp.");
           await api("/api/setup", b);
@@ -6709,10 +7497,11 @@
         });
       }
       function password() {
+        const isRootPortal = userAccess().isGlobal;
         const d = modal(
           '<h2>Đổi mật khẩu</h2><form id="pw">' +
-            (state.user.role === "admin"
-              ? "<p>Bạn đang đăng nhập bằng quyền quản trị, không cần nhập mật khẩu cũ. Các phiên đăng nhập cũ sẽ kết thúc sau khi lưu.</p>"
+            (isRootPortal
+              ? "<p>Bạn đang đăng nhập bằng quyền quản trị toàn hệ thống, không cần nhập mật khẩu cũ. Các phiên đăng nhập cũ sẽ kết thúc sau khi lưu.</p>"
               : '<label>Mật khẩu hiện tại / mật khẩu tạm</label><input name="current" type="password" required autocomplete="current-password">') +
             '<label>Mật khẩu mới (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu mới</label><input name="repeat" type="password" required autocomplete="new-password"><div class="row divider"><button type="submit">Lưu mật khẩu</button><button type="button" class="secondary" data-close>Đóng</button></div></form>',
         );
@@ -6731,6 +7520,7 @@
         ["payroll", "02", "Bảng lương"],
         ["accounts", "03", "Tài khoản"],
         ["audit", "04", "Lịch sử"],
+        ["my_payroll", "05", "Phiếu lương của tôi"],
         ["requests", "06", "Yêu cầu kiểm tra"],
         ["payments", "07", "Thanh toán"],
         ["notifications", "08", "Thông báo"],
@@ -6740,6 +7530,11 @@
       let filters = { branch: "", period: "", search: "" };
       async function admin(force = true) {
         stopSheetRefresh();
+        const access = userAccess();
+        if (!access.tabs.includes(tab)) tab = access.tabs[0] || "payroll";
+        if (!access.isGlobal && access.branches.length && (!filters.branch || !access.branches.includes(filters.branch))) {
+          filters.branch = access.branches.length === 1 ? access.branches[0] : "";
+        }
         if (
           !adminData ||
           (tab !== "zalo" && (force || Date.now() - adminLoadedAt > 60000))
@@ -6755,6 +7550,11 @@
         if (document.body.classList.contains("attendance-mode")) return;
         document.body.classList.remove("attendance-mode");
         document.body.classList.add("admin-mode");
+        const attBtn = access.permissions.canImportAttendance
+          ? '<a class="button" href="/attendance">+ Nhập chấm công</a>'
+          : access.tabs.includes("attendance")
+            ? '<a class="button secondary" href="/attendance">Xem chấm công ↗</a>'
+            : "";
         $("#app").innerHTML =
           sidebarMarkup() + '<div class="workspace"><div class="row spread page-heading"><div><span class="eyebrow">ĐỒNG QUÊ / ' +
           sections.find((x) => x[0] === tab)[2] +
@@ -6765,13 +7565,16 @@
             payroll: "Bảng lương dự kiến",
             accounts: "Đội ngũ & tài khoản",
             audit: "Lịch sử thay đổi",
+            my_payroll: "Phiếu lương cá nhân của tôi",
             requests: "Yêu cầu kiểm tra công / lương",
             payments: "Tiền lương đã thanh toán",
             notifications: "Thông báo trong web",
             sheets: "Dữ liệu NVK, LVT & file chung",
             zalo: "Auto gửi Zalo",
           }[tab] +
-          '</h1></div><a class="button" href="/attendance">+ Nhập chấm công</a></div><div id="content"></div><details class="connection-note"><summary>Thông tin kết nối nội bộ</summary><p>' +
+          '</h1></div>' +
+          attBtn +
+          '</div><div id="content"></div><details class="connection-note"><summary>Thông tin kết nối nội bộ</summary><p>' +
           (!state.secure
             ? "Kết nối HTTP chưa mã hóa dữ liệu khi truyền qua mạng. Chỉ dùng Wi-Fi tin cậy; cấu hình HTTPS để bảo vệ kết nối."
             : "Kết nối hiện tại dùng HTTPS.") +
@@ -6793,6 +7596,7 @@
         else if (tab === "overview") overview();
         else if (tab === "accounts") accounts();
         else if (tab === "audit") audit();
+        else if (tab === "my_payroll") await myPayrollPortal();
         else if (tab === "requests") requestsPage();
         else if (tab === "payments") paymentsPage();
         else if (tab === "notifications") noticesPage();
@@ -6968,9 +7772,12 @@
             : mode === "week"
               ? "7 ngày gần nhất trong kỳ"
               : "Toàn kỳ " + (month || "");
+        const access = userAccess();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
         return (
           '<div class="ov-branch-grid">' +
-          DQ_BRANCHES.filter((branch) => !filters.branch || filters.branch === branch)
+          scopeBranches
+            .filter((branch) => !filters.branch || filters.branch === branch)
             .map((branch) => {
               const b = bs.find((x) => x.branch === branch);
               const st = calcBatchStats(b ? [b] : []);
@@ -7069,7 +7876,9 @@
         const unpaidEmps = curStats.emps.filter(
           (e) => (e.payment?.remaining || 0) > 0,
         );
-        const missingBranches = DQ_BRANCHES.filter(
+        const access = userAccess();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const missingBranches = scopeBranches.filter(
           (br) =>
             (!filters.branch || filters.branch === br) &&
             !bs.some((b) => b.branch === br),
@@ -7210,23 +8019,27 @@
                 esc(it.title) +
                 "</b><small>" +
                 esc(it.sub) +
-                '</small></div><button type="button" class="secondary" data-ov-go="' +
-                it.tab +
-                '">' +
-                esc(it.btn) +
-                " →</button></div>",
+                "</small></div>" +
+                (access.tabs.includes(it.tab)
+                  ? '<button type="button" class="secondary" data-ov-go="' +
+                    it.tab +
+                    '">' +
+                    esc(it.btn) +
+                    " →</button>"
+                  : "") +
+                "</div>",
             )
             .join("") +
           "</div></section>"
         );
       }
       function renderOverviewCharts(month, bs, curStats, cogsByBranch, revData) {
+        const access = userAccess();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const chartBranches = filters.branch ? [filters.branch] : scopeBranches;
         const daily = revData?.daily || [];
         const weekly = revData?.weekly || [];
-        const cogsAll = [
-          ...(cogsByBranch?.NVK || []),
-          ...(cogsByBranch?.LVT || []),
-        ];
+        const cogsAll = chartBranches.flatMap((br) => cogsByBranch?.[br] || []);
         // 1. Doanh thu theo ngày (30 ngày gần nhất)
         const dayItems = daily.slice(-30).map((d) => ({
           label: hubDM(d.date),
@@ -7280,7 +8093,7 @@
           ? "Từ bảng COGS ngày · kỳ " + (month || "")
           : "Tổng giờ công thực tế mỗi ngày trong kỳ (chưa có cột chi phí ngày)";
         // 5. So sánh chi phí nhân sự các chi nhánh
-        const branchCostItems = DQ_BRANCHES.map((br) => {
+        const branchCostItems = (userAccess().branches.length ? userAccess().branches : DQ_BRANCHES).map((br) => {
           const bSt = calcBatchStats(bs.filter((b) => b.branch === br));
           const val = bSt.grossCost || bSt.estimate;
           return {
@@ -7453,6 +8266,10 @@
         );
       }
       function overview() {
+        const access = userAccess();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const canSeeRev = access.isGlobal || scopeBranches.includes("NVK");
+        const canSeeCogs = access.isGlobal || scopeBranches.includes("NVK") || scopeBranches.includes("LVT");
         const gen = ++ovRenderGen;
         const periods = [...new Set(adminData.batches.map((b) => b.period))]
             .sort()
@@ -7495,12 +8312,14 @@
             (cogsMonth?.[br] || []).reduce((s, r) => s + r.revenue, 0);
           const nvkRev =
             revFor("NVK") || revCurDays.reduce((s, d) => s + d.total, 0);
-          const totalRev = filters.branch
-            ? filters.branch === "NVK"
-              ? nvkRev
-              : revFor(filters.branch)
-            : nvkRev + revFor("LVT") + revFor("CLT") + revFor("CTDM");
-          const prevRev = revPrevDays.reduce((s, d) => s + d.total, 0);
+          const revBranches = filters.branch ? [filters.branch] : scopeBranches;
+          const totalRev = revBranches.reduce(
+            (s, br) => s + (br === "NVK" ? nvkRev : revFor(br)),
+            0,
+          );
+          const prevRev = canSeeRev
+            ? revPrevDays.reduce((s, d) => s + d.total, 0)
+            : 0;
           const laborCost = curStats.grossCost || curStats.estimate;
           const prevLaborCost = prevStats.grossCost || prevStats.estimate;
           const ratioCur =
@@ -7529,8 +8348,12 @@
             '<div class="ov-topbar"><div class="ov-topbar-left"><span class="ov-period-pill">' +
             (month ? "KỲ " + esc(month) : "CHƯA CÓ KỲ CÔNG") +
             "<small>" +
-            (filters.branch ? " · " + esc(filters.branch) : " · NVK & LVT") +
-            '</small></span><span class="ov-rule-tag">Công chuẩn mỗi tháng = <b>số ngày − 2</b> · LVT ca 12h tính <b>2 lượt quẹt</b>, NVK tính <b>4 lượt quẹt</b></span></div><div class="row"><button type="button" id="goPayroll">Mở bảng lương →</button><button type="button" class="secondary" id="goHub">Trung tâm doanh thu</button></div></div>' +
+            (filters.branch ? " · " + esc(filters.branch) : " · " + esc(scopeBranches.join(", "))) +
+            '</small></span><span class="ov-rule-tag">Công chuẩn mỗi tháng = <b>số ngày − 2</b> · LVT ca 12h tính <b>2 lượt quẹt</b>, NVK tính <b>4 lượt quẹt</b></span></div><div class="row"><button type="button" id="goPayroll">Mở bảng lương →</button>' +
+            (access.tabs.includes("hub")
+              ? '<button type="button" class="secondary" id="goHub">Trung tâm doanh thu</button>'
+              : "") +
+            "</div></div>" +
             '<div class="ov-kpi-grid">' +
             kpiCard(
               "highlight",
@@ -7558,9 +8381,11 @@
               curStats.count + " người",
               kpiDeltaHtml(curStats.count, prevStats.count) +
                 '<span class="ov-kpi-sub">' +
-                activeUsers +
-                " TK mở" +
-                (pendingUsers ? " · " + pendingUsers + " chờ duyệt" : "") +
+                (access.permissions.canViewAccounts
+                  ? activeUsers +
+                    " TK mở" +
+                    (pendingUsers ? " · " + pendingUsers + " chờ duyệt" : "")
+                  : "Theo chi nhánh được phân") +
                 "</span>",
             ) +
             kpiCard(
@@ -7635,7 +8460,9 @@
                 " ngày</span>",
             ) +
             "</div>" +
-            '<div class="ov-sec-head"><div><h2>So sánh các chi nhánh · NVK · LVT · Củi CLT · Củi CTDM</h2><small class="muted">Đối chiếu doanh thu, nhân sự, giờ công, chi phí và tỷ lệ nhân sự/doanh thu</small></div><div class="ov-seg" role="group" aria-label="Chế độ so sánh"><button type="button" data-ov-mode="day" class="' +
+            '<div class="ov-sec-head"><div><h2>So sánh các chi nhánh · ' +
+            esc(scopeBranches.map((b) => DQ_BRANCH_NAMES[b] || b).join(" · ")) +
+            '</h2><small class="muted">Đối chiếu doanh thu, nhân sự, giờ công, chi phí và tỷ lệ nhân sự/doanh thu</small></div><div class="ov-seg" role="group" aria-label="Chế độ so sánh"><button type="button" data-ov-mode="day" class="' +
             (ovCompareMode === "day" ? "active" : "") +
             '">Theo ngày</button><button type="button" data-ov-mode="week" class="' +
             (ovCompareMode === "week" ? "active" : "") +
@@ -7681,7 +8508,7 @@
             "</section></div>";
 
           $("#goPayroll").onclick = () => switchTab("payroll");
-          $("#goHub").onclick = () => switchTab("hub");
+          if ($("#goHub")) $("#goHub").onclick = () => switchTab("hub");
           document.querySelectorAll("[data-ov-mode]").forEach(
             (b) =>
               (b.onclick = () => {
@@ -7705,43 +8532,52 @@
         paint();
 
         if (ovRevenueCache === null) {
-          api("/api/admin/revenue", {})
-            .then((r) => {
-              ovRevenueCache = r || { daily: [], weekly: [] };
-              paint();
-            })
-            .catch((e) => {
-              ovRevenueCache = {
-                daily: [],
-                weekly: [],
-                error: e.message || "Không đọc được doanh thu",
-              };
-              paint();
-            });
+          if (canSeeRev) {
+            api("/api/admin/revenue", {})
+              .then((r) => {
+                ovRevenueCache = r || { daily: [], weekly: [] };
+                paint();
+              })
+              .catch((e) => {
+                ovRevenueCache = {
+                  daily: [],
+                  weekly: [],
+                  error: e.message || "Không đọc được doanh thu",
+                };
+                paint();
+              });
+          } else {
+            ovRevenueCache = { daily: [], weekly: [], error: "" };
+          }
         }
         if (month && !ovCogsCache[month]) {
-          api("/api/admin/sheets/table", {
-            source: "CHUNG",
-            sheetId: -1,
-            month,
-          })
-            .then((rep) => {
-              ovCogsCache[month] = parseCogsReport(rep);
-              paint();
+          if (canSeeCogs) {
+            api("/api/admin/sheets/table", {
+              source: "CHUNG",
+              sheetId: -1,
+              month,
             })
-            .catch(() => {
-              ovCogsCache[month] = { NVK: [], LVT: [], hourly: null };
-              paint();
-            });
+              .then((rep) => {
+                ovCogsCache[month] = parseCogsReport(rep);
+                paint();
+              })
+              .catch(() => {
+                ovCogsCache[month] = { NVK: [], LVT: [], hourly: null };
+                paint();
+              });
+          } else {
+            ovCogsCache[month] = { NVK: [], LVT: [], CLT: [], CTDM: [], hourly: null };
+          }
         }
       }
       function payrollFilters() {
         if (!adminData.batches.length) return;
+        const access = userAccess();
         const toolbar = document.createElement("div");
         toolbar.className = "filterbar card";
         toolbar.innerHTML =
           '<div><label for="branchFilter">Quán</label><select id="branchFilter">' +
-          dqBranchOptionsHtml("", "Tất cả quán") +
+          dqAllowedBranchOptionsHtml("", access.isGlobal ? "Tất cả quán" : access.branches.length > 1 ? "Các quán được phân" : "") +
           '</select></div><div><label for="periodFilter">Tháng</label><select id="periodFilter"><option value="">Tất cả tháng</option>' +
           [...new Set(adminData.batches.map((b) => b.period))]
             .sort()
@@ -7798,6 +8634,7 @@
         apply();
       }
       function payroll() {
+        const access = userAccess();
         const bs = adminData.batches;
         bs.forEach((b) =>
           b.employees.sort(
@@ -7808,7 +8645,14 @@
         );
         if (!bs.length) {
           $("#content").innerHTML =
-            '<div class="card empty"><h2>Bắt đầu bằng dữ liệu công hoặc bảng lương</h2><p>Mở “Xử lý &amp; nhập chấm công”, chọn đúng quán rồi tải file (.xls, .xlsx, .csv), hoặc nạp bảng lương / khôi phục bản sao lưu cũ.<br>Dữ liệu được lưu ở bản nháp trước khi nhân viên được xem.</p><div class="row" style="justify-content:center;margin-top:12px"><button type="button" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls)</button><button type="button" class="secondary" data-open-restore-backup>↑ Khôi phục / Ghép dữ liệu cũ (.json)</button></div></div>';
+            '<div class="card empty"><h2>Bắt đầu bằng dữ liệu công hoặc bảng lương</h2><p>Dữ liệu công và lương được quản lý tập trung theo chi nhánh &amp; quyền được phân.</p><div class="row" style="justify-content:center;margin-top:12px">' +
+            (access.permissions.canImportSalary
+              ? '<button type="button" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls/.csv)</button>'
+              : "") +
+            (access.permissions.canBackup
+              ? '<button type="button" class="secondary" data-open-restore-backup>↑ Khôi phục / Ghép dữ liệu cũ (.json)</button>'
+              : "") +
+            "</div></div>";
           return;
         }
         $("#content").innerHTML = bs
@@ -7819,7 +8663,7 @@
           )
           .map(
             (b, i) =>
-              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div><button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button><button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>${b.locked ? '<span class="badge">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ thường / OT</th><th>Dự kiến</th><th>Kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${e.regular} / ${e.ot} giờ</td><td><b>${money(e.estimate)}</b></td><td>${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.adjustedCount ? `<small class="muted">${e.adjustedCount} ngày đổi giờ tăng cường</small>` : ""}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</td><td><button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button><button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></td></tr>`).join("")}</tbody></table></div></section>`,
+              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div>${access.permissions.canPublish ? `<button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button>` : ""}${access.permissions.canLock ? `<button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>` : ""}${b.locked ? '<span class="badge">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ thường / OT</th><th>Dự kiến</th><th>Kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${e.regular} / ${e.ot} giờ</td><td><b>${money(e.estimate)}</b></td><td>${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.adjustedCount ? `<small class="muted">${e.adjustedCount} ngày đổi giờ tăng cường</small>` : ""}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</td><td>${access.permissions.canEditTerms ? `<button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button>` : ""}<button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></td></tr>`).join("")}</tbody></table></div></section>`,
           )
           .join("");
         document.querySelectorAll("[data-history]").forEach(
@@ -7974,134 +8818,736 @@
           notify("Đã lưu mức lương.");
         });
       }
-      function accounts() {
-        $("#content").innerHTML =
-          `<div class="card"><div class="row spread"><h2>Tài khoản nhân viên</h2><button id="addUser">+ Cấp tài khoản</button></div><p class="muted">Nhân viên có thể tự đăng ký và đặt mật khẩu ở trang đăng nhập. Kiểm tra đúng người, Quán + ID rồi bấm Duyệt đăng ký. Tài khoản chờ chưa được xem công/lương. Bạn vẫn tự đặt mật khẩu khi cấp tài khoản; nhân viên đăng nhập trực tiếp và có thể đổi mật khẩu sau. Chủ hệ thống phân quyền quản trị. Admin được xóa tài khoản nhân viên; xóa đăng nhập không xóa công và lương.</p><div class="table"><table><thead><tr><th>Đăng nhập</th><th>Họ tên</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${adminData.users.map((u) => `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${u.pending ? "Chờ duyệt" : u.role === "admin" ? "Quản trị" : u.active ? (u.changePassword ? "Chờ tạo mật khẩu" : "Nhân viên") : "Đã khóa"}</td><td>${state.user.isOwner && !u.pending && u.id !== state.user.id && u.key ? `<button class="secondary" data-role="${esc(u.id)}" data-nextrole="${u.role === "admin" ? "employee" : "admin"}">${u.role === "admin" ? "Hạ xuống nhân viên" : "Cấp quyền quản trị"}</button>` : ""}${u.pending ? `<button data-approve-user="${esc(u.id)}">Duyệt đăng ký</button>` : ""}${u.key && u.id !== state.user.id && !u.pending ? `<button class="secondary" data-account="${esc(u.id)}" data-action="reset">Đặt lại mật khẩu</button>` : ""}${u.role === "employee" && !u.pending ? `<button class="secondary" data-account="${esc(u.id)}" data-action="${u.active ? "disable" : "enable"}">${u.active ? "Khóa" : "Mở khóa"}</button>` : ""}${u.key && u.id !== state.user.id && (state.user.isOwner || u.role === "employee") ? `<button class="danger" data-delete-user="${esc(u.id)}">Xóa tài khoản</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
-        setupAccountTools();
-        renderStaffDirectory();
-        s5AccountsEnhance();
-        document.querySelectorAll("[data-approve-user]").forEach(
-          (el) =>
-            (el.onclick = async () => {
-              if (
-                !confirm(
-                  "Bạn đã xác minh đúng nhân viên sở hữu " +
-                    el.dataset.approveUser +
-                    "? Sau khi duyệt, tài khoản được xem công/lương đã công bố của ID này.",
-                )
-              )
-                return;
-              el.disabled = true;
-              try {
-                await api("/api/admin/approve-user", {
-                  id: el.dataset.approveUser,
-                });
-                await admin();
-                notify("Đã duyệt đăng ký. Nhân viên có thể đăng nhập.");
-              } catch (e) {
-                notify(e.message);
-                el.disabled = false;
-              }
-            }),
-        );
-        document.querySelectorAll("[data-delete-user]").forEach(
-          (el) =>
-            (el.onclick = async () => {
-              const id = el.dataset.deleteUser;
-              if (
-                !confirm(
-                  "Xóa tài khoản đăng nhập " +
-                    id +
-                    "? Người này sẽ bị đăng xuất và không thể đăng nhập lại. Lịch sử công và lương vẫn được giữ nguyên.",
-                )
-              )
-                return;
-              el.disabled = true;
-              try {
-                await api("/api/admin/delete-user", { id });
-                await admin();
-                notify(
-                  "Đã xóa tài khoản " +
-                    id +
-                    ". Công và lương vẫn được giữ nguyên.",
-                );
-              } catch (e) {
-                notify(e.message);
-                el.disabled = false;
-              }
-            }),
-        );
-        document.querySelectorAll("[data-role]").forEach(
-          (el) =>
-            (el.onclick = async () => {
-              try {
-                const promoting = el.dataset.nextrole === "admin";
-                if (
-                  !confirm(
-                    (promoting
-                      ? "Cấp toàn quyền quản trị: người này sẽ xem và sửa lương của tất cả nhân viên, cấp tài khoản và phân quyền. "
-                      : "Hạ quyền về nhân viên, chỉ xem dữ liệu cá nhân. ") +
-                      el.dataset.role +
-                      "?",
-                  )
-                )
-                  return;
-                await api("/api/admin/role", {
-                  id: el.dataset.role,
-                  role: el.dataset.nextrole,
-                });
-                await admin();
-                notify("Đã đổi quyền. Người đó cần đăng nhập lại.");
-              } catch (e) {
-                notify(e.message);
-              }
-            }),
-        );
-        $("#addUser").onclick = () => {
-          const d = modal(
-            '<h2>Cấp tài khoản riêng</h2><form><label>Quán</label><select name="branch">' +
-              dqBranchOptionsHtml() +
-              '</select><label>ID nhân viên</label><input name="employeeId" required><label>Họ tên</label><input name="name" required><label>Mật khẩu bạn đặt (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><div class="row divider"><button type="submit">Tạo tài khoản</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',
+      function roleOptionsHtml(selectedKey, excludeInvestor = false, opts = {}) {
+        const allowEmployee = opts.allowEmployee !== false;
+        const empBranch = opts.empBranch || "";
+        return DQ_ROLE_GROUPS.map((g) => {
+          const roles = Object.values(DQ_ROLES).filter(
+            (r) => r.group === g.key && (!excludeInvestor || r.key !== "chu_dau_tu"),
           );
-          handle(d.querySelector("form"), async (b) => {
-            if (b.password !== b.repeat)
-              throw Error("Hai mật khẩu không khớp.");
-            const result = await api("/api/admin/users", b);
-            d.close();
-            await admin();
-            notify(
-              "Đã tạo " +
-                result.id +
-                ". Nhân viên đăng nhập bằng mật khẩu bạn vừa đặt.",
-            );
-          });
+          if (!roles.length) return "";
+          return (
+            '<optgroup label="' +
+            esc(g.label) +
+            '">' +
+            roles
+              .map((r) => {
+                const isEmpRole = r.group === "employee";
+                const badStandalone = isEmpRole && !allowEmployee;
+                const badEmpBranch = isEmpRole && empBranch && !r.brandBranches.includes(empBranch);
+                const disabled = (badStandalone || badEmpBranch) && selectedKey !== r.key;
+                return (
+                  '<option value="' +
+                  esc(r.key) +
+                  '"' +
+                  (selectedKey === r.key ? " selected" : "") +
+                  (disabled ? " disabled" : "") +
+                  ">" +
+                  esc(r.label) +
+                  (badStandalone ? " (cần gắn Quán + ID)" : badEmpBranch ? " (khác thương hiệu " + empBranch + ")" : "") +
+                  "</option>"
+                );
+              })
+              .join("") +
+            "</optgroup>"
+          );
+        }).join("");
+      }
+      function roleCapabilitiesList(roleKey) {
+        const def = DQ_ROLES[roleKey] || DQ_ROLES.nhan_vien_dong_que;
+        const g = def.group;
+        const isKitchen = def.teamScope === "inside";
+        if (g === "owner") {
+          return [
+            "Toàn quyền 4 chi nhánh",
+            "Sửa tài khoản & phân quyền",
+            "Thanh toán & chốt kỳ",
+            "Đồng bộ Mobile / Sao lưu",
+          ];
+        }
+        if (g === "accountant") {
+          return [
+            "Bảng lương & mức lương",
+            "Thanh toán & tiền giữ",
+            "Chốt / mở lại kỳ",
+            "Đối chiếu Google Sheets",
+          ];
+        }
+        if (g === "manager" && !isKitchen) {
+          return [
+            "Chấm công & mức lương",
+            "Phân team & tài khoản NV",
+            "Công bố bảng lương",
+            "Auto gửi Zalo & Sheets",
+          ];
+        }
+        if (g === "manager" && isKitchen) {
+          return [
+            "Chỉ phạm vi Team trong (Bếp)",
+            "Xem bảng công & lương bếp",
+            "Xử lý yêu cầu Team trong",
+          ];
+        }
+        if (g === "supervisor") {
+          return [
+            "Sửa chấm công & mức lương",
+            "Phân team nhân sự",
+            "Quản lý tài khoản NV",
+            "Xử lý yêu cầu & công bố",
+          ];
+        }
+        return ["Chỉ xem công & phiếu lương cá nhân", "Gửi yêu cầu kiểm tra"];
+      }
+      function bindRoleBranchPicker(container, roleSelect, branchWrap, descEl, initialBranches, opts = {}) {
+        const fixedEmpBranch = opts.empBranch || "";
+        const update = (preserveCurrent) => {
+          const role = DQ_ROLES[roleSelect.value] || DQ_ROLES.nhan_vien_dong_que;
+          if (descEl) {
+            const caps = roleCapabilitiesList(role.key)
+              .map(
+                (c) =>
+                  '<span class="dq-perm-chip' +
+                  (role.group === "employee" ? " muted" : "") +
+                  '">✓ ' +
+                  esc(c) +
+                  "</span>",
+              )
+              .join("");
+            descEl.innerHTML =
+              '<p>' +
+              esc(role.desc || "") +
+              '</p><div class="dq-perm-chips">' +
+              caps +
+              "</div>";
+          }
+          const allowed = role.brandBranches || DQ_BRANCHES;
+          const isLockedAll = role.brand === "ALL";
+          const isLockedEmp = role.group === "employee" && !!fixedEmpBranch && allowed.includes(fixedEmpBranch);
+          const lockBranches = isLockedAll || isLockedEmp;
+          let checkedSet;
+          if (isLockedAll) {
+            checkedSet = new Set(allowed);
+          } else if (isLockedEmp) {
+            checkedSet = new Set([fixedEmpBranch]);
+          } else {
+            const prevChecked = preserveCurrent
+              ? [...branchWrap.querySelectorAll("input:checked")].map((c) => c.value)
+              : initialBranches && initialBranches.length
+                ? initialBranches
+                : allowed;
+            checkedSet = new Set(prevChecked.filter((b) => allowed.includes(b)));
+            if (!checkedSet.size) {
+              if (fixedEmpBranch && allowed.includes(fixedEmpBranch)) checkedSet.add(fixedEmpBranch);
+              else allowed.forEach((b) => checkedSet.add(b));
+            }
+          }
+          branchWrap.className = "dq-branch-grid";
+          branchWrap.innerHTML = allowed
+            .map((b) => {
+              const checked = checkedSet.has(b);
+              const shortName = (DQ_BRANCH_NAMES[b] || b).replace(/\s*\([^)]*\)\s*/g, "").trim();
+              return (
+                '<label class="dq-branch-opt' +
+                (checked ? " is-checked" : "") +
+                (lockBranches ? " is-disabled" : "") +
+                '"><input type="checkbox" name="branches" value="' +
+                b +
+                '"' +
+                (checked ? " checked" : "") +
+                (lockBranches ? " disabled" : "") +
+                '><span><span class="dq-branch-code">' +
+                esc(b) +
+                "</span>" +
+                esc(shortName) +
+                "</span></label>"
+              );
+            })
+            .join("") +
+            (isLockedAll
+              ? '<div class="dq-branch-note" style="grid-column:1/-1">Tự động áp dụng toàn bộ 4 chi nhánh.</div>'
+              : isLockedEmp
+                ? '<div class="dq-branch-note" style="grid-column:1/-1">Tài khoản nhân viên cố định theo chi nhánh của mã nhân sự (' + esc(fixedEmpBranch) + ").</div>"
+                : "");
+          if (!lockBranches) {
+            branchWrap.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+              cb.onchange = () => {
+                cb.closest(".dq-branch-opt")?.classList.toggle("is-checked", cb.checked);
+              };
+            });
+          }
         };
-        document.querySelectorAll("[data-account]").forEach(
-          (el) =>
-            (el.onclick = async () => {
-              try {
-                if (el.dataset.action === "reset")
-                  return resetPasswordFor(el.dataset.account);
-                if (
-                  !confirm(
-                    "Xác nhận thao tác với " +
-                      el.dataset.account +
-                      "? Phiên đăng nhập hiện tại của nhân viên sẽ kết thúc.",
-                  )
-                )
-                  return;
-                const r = await api("/api/admin/account", {
-                  id: el.dataset.account,
-                  action: el.dataset.action,
-                });
-                await admin();
-                if (r.password) credentials(el.dataset.account, r.password);
-                else notify("Đã cập nhật tài khoản.");
-              } catch (e) {
-                notify(e.message);
-              }
-            }),
+        roleSelect.onchange = () => update(false);
+        update(false);
+      }
+      let accSubTab = "accounts";
+      let accGroupMode = true;
+      let accExpandAll = false;
+      let accOpenGroups = new Set(["pending", "portal"]);
+      let staffGroupExpandAll = false;
+      let staffOpenGroups = new Set();
+      let staffFilters = { query: "", branch: "", team: "", kind: "", accStatus: "" };
+      function userInitials(name) {
+        const parts = String(name || "DQ")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
+        return parts.length >= 2
+          ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+          : String(name || "DQ").slice(0, 2).toUpperCase();
+      }
+      function openEditUserModal(targetUser) {
+        const access = userAccess();
+        const canAssign = access.permissions.canAssignRoles;
+        const canModInvestor = state.user.roleKey === "chu_dau_tu" || state.user.isRootOwner;
+        const ua = resolveUserAccess(targetUser);
+        const isSelf = targetUser.id === state.user.id;
+        const isStandalone = !targetUser.key;
+        const empBranch = targetUser.key ? dqNormalizeBranch(targetUser.key.split("|")[0]) : "";
+        const canEditRoleHere = canAssign && !(ua.isRootOwner && isSelf);
+        const d = modal(
+          `<div class="dq-modal-head"><div class="dq-modal-avatar">${esc(userInitials(targetUser.name))}</div><div><h2>Sửa tài khoản · ${esc(targetUser.name)}</h2><p class="dq-modal-sub">Tài khoản: <b>${esc(targetUser.id)}</b>${targetUser.key ? " · Nhân sự: " + esc(targetUser.key) : " · Tài khoản quản trị độc lập"}${isSelf ? " · Đang đăng nhập" : ""}</p></div></div>` +
+            `<form id="editUserForm">` +
+            (isStandalone
+              ? `<label>Tên đăng nhập (không dấu, không khoảng trắng)</label><input name="newId" value="${esc(targetUser.id)}" pattern="[a-zA-Z0-9._\\-]+" minlength="3" maxlength="50" required>`
+              : `<label>Mã nhân sự liên kết</label><input value="${esc(targetUser.key)}" disabled>`) +
+            `<label>Họ tên hiển thị</label><input name="name" value="${esc(targetUser.name)}" maxlength="120" required>` +
+            `<label>Mật khẩu mới (để trống nếu không đổi)</label><input name="password" type="password" minlength="4" maxlength="128" autocomplete="new-password" placeholder="Nhập để đặt mật khẩu mới…">` +
+            `<label>Nhập lại mật khẩu mới</label><input name="repeat" type="password" autocomplete="new-password" placeholder="Nhập lại nếu đổi mật khẩu">` +
+            (canEditRoleHere
+              ? `<label>Vai trò / Nhóm quyền</label><select name="roleKey">${roleOptionsHtml(ua.roleKey, !canModInvestor, { allowEmployee: !isStandalone, empBranch })}</select><div class="dq-role-preview" id="editRoleDesc"></div><label>Chi nhánh được phân quyền</label><div id="editRoleBranches"></div>`
+              : `<div class="dq-role-preview"><p><b>Quyền hiện tại:</b> ${esc(ua.roleLabel)} (${esc(ua.branches.join(", ") || "4 CN")})${ua.isRootOwner ? " · Tài khoản Chủ hệ thống" : ""}</p></div>`) +
+            `<div class="dq-modal-actions"><button type="submit">Lưu thay đổi</button><button type="button" class="secondary" data-close>Hủy</button></div></form>`,
         );
+        const form = d.querySelector("#editUserForm");
+        if (canEditRoleHere) {
+          bindRoleBranchPicker(
+            form,
+            form.roleKey,
+            form.querySelector("#editRoleBranches"),
+            form.querySelector("#editRoleDesc"),
+            ua.branches,
+            { empBranch },
+          );
+        }
+        handle(form, async (b) => {
+          if (b.password || b.repeat) {
+            if (b.password !== b.repeat) throw Error("Hai mật khẩu mới không khớp.");
+            if (b.password.length < 4) throw Error("Mật khẩu mới cần ít nhất 4 ký tự.");
+          }
+          const payload = {
+            id: targetUser.id,
+            name: b.name,
+            ...(isStandalone && b.newId ? { newId: b.newId } : {}),
+            ...(b.password ? { password: b.password } : {}),
+          };
+          if (canEditRoleHere) {
+            const roleKey = form.roleKey.value;
+            const roleDef = DQ_ROLES[roleKey];
+            const branches =
+              roleDef && roleDef.brand === "ALL"
+                ? [...DQ_BRANCHES]
+                : [...form.querySelectorAll("#editRoleBranches input:checked")].map((c) => c.value);
+            if (!branches.length) throw Error("Chọn ít nhất 1 chi nhánh.");
+            payload.roleKey = roleKey;
+            payload.branches = branches;
+          }
+          const res = await api("/api/admin/update-user", payload);
+          d.close();
+          if (res.selfUpdated && res.user) {
+            state.user = res.user;
+            header();
+          }
+          await admin();
+          notify("Đã cập nhật tài khoản " + (res.user?.id || targetUser.id) + ".");
+        });
+      }
+      function openRoleModal(targetUser) {
+        const canModInvestor = state.user.roleKey === "chu_dau_tu" || state.user.isRootOwner;
+        const ua = resolveUserAccess(targetUser);
+        const empBranch = targetUser.key ? dqNormalizeBranch(targetUser.key.split("|")[0]) : "";
+        const d = modal(
+          `<div class="dq-modal-head"><div class="dq-modal-avatar">${esc(userInitials(targetUser.name))}</div><div><h2>Phân quyền · ${esc(targetUser.name)}</h2><p class="dq-modal-sub">Tài khoản: <b>${esc(targetUser.id)}</b>${targetUser.key ? " · Nhân sự: " + esc(targetUser.key) : ""}</p></div></div>` +
+            `<form id="roleForm"><label>Vai trò / Nhóm quyền</label><select name="roleKey">${roleOptionsHtml(ua.roleKey, !canModInvestor, { allowEmployee: !!targetUser.key, empBranch })}</select><div class="dq-role-preview" id="roleDesc"></div><label>Chi nhánh được phân quyền</label><div id="roleBranches"></div><div class="dq-modal-actions"><button type="submit">Lưu phân quyền</button><button type="button" class="secondary" data-close>Hủy</button></div></form>`,
+        );
+        const form = d.querySelector("#roleForm");
+        bindRoleBranchPicker(
+          form,
+          form.roleKey,
+          form.querySelector("#roleBranches"),
+          form.querySelector("#roleDesc"),
+          ua.branches,
+          { empBranch },
+        );
+        handle(form, async () => {
+          const roleKey = form.roleKey.value;
+          const roleDef = DQ_ROLES[roleKey];
+          const branches =
+            roleDef && roleDef.brand === "ALL"
+              ? [...DQ_BRANCHES]
+              : [...form.querySelectorAll("#roleBranches input:checked")].map((c) => c.value);
+          if (!branches.length) throw Error("Chọn ít nhất 1 chi nhánh.");
+          const res = await api("/api/admin/role", {
+            id: targetUser.id,
+            roleKey,
+            branches,
+          });
+          d.close();
+          if (res.selfUpdated && res.user) {
+            state.user = res.user;
+            header();
+          }
+          await admin();
+          notify("Đã cập nhật phân quyền cho " + targetUser.id + ".");
+        });
+      }
+      function accounts() {
+        const access = userAccess();
+        const canManage = access.permissions.canManageAccounts;
+        const canAssign = access.permissions.canAssignRoles;
+        const canBackup = access.permissions.canBackup;
+        const canModInvestor = state.user.roleKey === "chu_dau_tu" || state.user.isRootOwner;
+        const users = adminData.users || [];
+        const groups = employeeGroups();
+        const pendingCount = users.filter((u) => u.pending).length;
+        const activeEmpCount = users.filter((u) => !u.pending && u.active && u.role === "employee").length;
+        const lockedCount = users.filter((u) => !u.pending && !u.active).length;
+        const untypedCount = groups.filter((p) => !p.team || !p.employment).length;
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        if (accSubTab === "mobile" && !canBackup) accSubTab = "accounts";
+        if (filters.branch && !accountFilters.branch && access.branches.includes(filters.branch)) {
+          accountFilters.branch = filters.branch;
+        }
+        if (filters.branch && !staffFilters.branch && access.branches.includes(filters.branch)) {
+          staffFilters.branch = filters.branch;
+        }
+        const canActOnUser = (u) => {
+          if (u.id === state.user.id) return access.isGlobal;
+          if (u.isRootOwner || u.roleKey === "chu_dau_tu") return canModInvestor;
+          return true;
+        };
+        const renderAccountRow = (u) => {
+          const ua = resolveUserAccess(u);
+          const isSelf = u.id === state.user.id;
+          const editable = canActOnUser(u);
+          const canModTarget = canManage && editable && (canAssign || ua.roleGroup === "employee");
+          const teamHtml = u.key
+            ? groupBadge(u.key)
+            : '<span class="staff-group">Quản trị hệ thống</span>';
+          return `<tr>
+            <td><b>${esc(u.id)}</b>${isSelf ? ' <span class="badge">Bạn</span>' : ""}${u.key && u.key !== u.id ? `<small class="muted">${esc(u.key)}</small>` : ""}</td>
+            <td>${esc(u.name)}</td>
+            <td>${roleBadgeHtml(u)}</td>
+            <td>${teamHtml}</td>
+            <td>${u.pending ? '<span class="badge warning">Chờ duyệt</span>' : u.active ? (u.changePassword ? "Chờ tạo mật khẩu" : '<span class="badge">Hoạt động</span>') : '<span class="badge s5-err">Đã khóa</span>'}</td>
+            <td><div class="dq-acc-actions">${canModTarget && !u.pending ? `<button class="secondary" data-edit-user="${esc(u.id)}">Sửa</button>` : ""}${canAssign && !u.pending && editable && !(ua.isRootOwner && isSelf) ? `<button class="secondary" data-role="${esc(u.id)}">Phân quyền</button>` : ""}${canManage && u.pending && editable && ua.roleGroup === "employee" ? `<button data-approve-user="${esc(u.id)}">Duyệt đăng ký</button>` : ""}${canModTarget && !u.pending ? `<button class="secondary" data-account="${esc(u.id)}" data-action="reset">Đặt lại MK</button>` : ""}${canModTarget && !u.pending && !isSelf && !ua.isRootOwner ? `<button class="secondary" data-account="${esc(u.id)}" data-action="${u.active ? "disable" : "enable"}">${u.active ? "Khóa" : "Mở khóa"}</button>` : ""}${canModTarget && !u.pending && !isSelf && !ua.isRootOwner ? `<button class="danger" data-delete-user="${esc(u.id)}">Xóa</button>` : ""}</div></td>
+          </tr>`;
+        };
+        const stripHtml = s5Strip([
+          {
+            label: access.isGlobal ? "Tổng nhân sự các chi nhánh" : "Nhân sự phạm vi quản lý",
+            value: String(groups.length),
+            sub: scopeBranches.map((b) => groups.filter((p) => p.branch === b).length + " " + b).join(" · "),
+            cls: "main",
+          },
+          {
+            label: "Tài khoản đang hoạt động",
+            value: String(activeEmpCount),
+            sub: users.length + " tài khoản trên hệ thống",
+          },
+          {
+            label: "Đăng ký chờ duyệt",
+            value: String(pendingCount),
+            sub: pendingCount ? "Cần xác minh Quán + ID" : "Không có yêu cầu chờ",
+            cls: pendingCount ? "warn" : "",
+          },
+          {
+            label: "Đã khóa / Chưa phân team",
+            value: lockedCount + " / " + untypedCount,
+            sub: "khóa · chưa phân FT/PT",
+            cls: untypedCount ? "warn" : "",
+          },
+        ]);
+        const subtabsHtml =
+          `<div class="dq-subtabs" role="tablist">` +
+          `<button type="button" class="dq-subtab${accSubTab === "accounts" ? " active" : ""}" data-acc-subtab="accounts">Tài khoản &amp; Phân quyền <span class="dq-subtab-badge${pendingCount ? " warn" : ""}">${users.length}${pendingCount ? " · " + pendingCount + " chờ" : ""}</span></button>` +
+          `<button type="button" class="dq-subtab${accSubTab === "teams" ? " active" : ""}" data-acc-subtab="teams">Nhân viên theo team <span class="dq-subtab-badge${untypedCount ? " warn" : ""}">${groups.length}${untypedCount ? " · " + untypedCount + " chưa phân" : ""}</span></button>` +
+          (canBackup
+            ? `<button type="button" class="dq-subtab${accSubTab === "mobile" ? " active" : ""}" data-acc-subtab="mobile">Đồng bộ Mobile &amp; API <span class="dq-subtab-badge">REST JSON</span></button>`
+            : "") +
+          `</div>`;
+
+        $("#content").innerHTML =
+          `<div id="s5AccStrip">${stripHtml}</div>` +
+          subtabsHtml +
+          `<div id="accSubContent"></div>`;
+
+        document.querySelectorAll("[data-acc-subtab]").forEach((btn) => {
+          btn.onclick = () => {
+            accSubTab = btn.dataset.accSubtab;
+            accounts();
+          };
+        });
+
+        const host = $("#accSubContent");
+        if (accSubTab === "accounts") {
+          host.innerHTML =
+            `<div class="card">` +
+            `<div class="row spread"><div><h2>Tài khoản &amp; Phân quyền</h2><p class="muted" style="margin:0">5 nhóm quyền: <b>Chủ đầu tư / Tổng QL</b> (4 CN), <b>Kế toán</b>, <b>Quản lý / QL bếp</b>, <b>Giám sát</b> (xem &amp; sửa vận hành chi nhánh) và <b>Nhân viên</b>.</p></div>` +
+            `<div class="row">${canManage ? '<button id="addUser">+ Cấp tài khoản</button><button id="bulkAccounts" class="secondary">Nhập Excel</button><button id="accountTemplate" class="secondary">Mẫu Excel</button>' : ""}<button id="s5AccCsv" class="secondary" type="button">Xuất CSV</button></div></div>` +
+            `<div class="account-filters">` +
+            `<label>Tìm tên / ID<input id="accountSearch" type="search" placeholder="Ví dụ: Minh Trung, NVK-59…"></label>` +
+            `<label>Quán<select id="accountBranch">${dqAllowedBranchOptionsHtml("", access.isGlobal ? "Tất cả quán" : access.branches.length > 1 ? "Các quán được phân" : "")}</select></label>` +
+            `<label>Trạng thái / Quyền<select id="accountStatus"><option value="">Tất cả</option><option value="pending">Chờ duyệt</option><option value="admin">Ban quản lý &amp; Giám sát</option><option value="owner">Chủ đầu tư / Tổng QL</option><option value="accountant">Kế toán</option><option value="manager">Quản lý / QL bếp</option><option value="supervisor">Giám sát</option><option value="active">Nhân viên hoạt động</option><option value="locked">Đã khóa</option></select></label>` +
+            `<label>Team<select id="accountTeam"><option value="">Tất cả team</option><option value="inside">Team trong</option><option value="outside">Team ngoài</option><option value="unknown">Chưa phân team</option></select></label>` +
+            `</div>` +
+            `<div class="row spread" style="margin-top:6px">` +
+            `<div class="dq-chip-bar" id="accBranchChips">${(access.isGlobal || access.branches.length > 1 ? [{ k: "", l: "Tất cả quán" }] : []).concat(scopeBranches.map((b) => ({ k: b, l: b }))).map((x) => `<button type="button" class="dq-chip" data-acc-bchip="${esc(x.k)}">${esc(x.l)}</button>`).join("")}</div>` +
+            `<div class="row"><button type="button" id="accToggleGroupMode" class="secondary">${accGroupMode ? "Xem dạng bảng phẳng" : "Gom theo nhóm / team"}</button>${accGroupMode ? `<button type="button" id="accToggleAll" class="secondary">${accExpandAll ? "Thu gọn hết" : "Mở tất cả"}</button>` : ""}</div>` +
+            `</div>` +
+            `<p id="accountCount" class="muted" role="status" style="margin:6px 0 0"></p>` +
+            `<div id="accListHost"></div>` +
+            `</div>`;
+
+          $("#accountSearch").value = accountFilters.query || "";
+          if ([...$("#accountBranch").options].some((o) => o.value === (accountFilters.branch || ""))) {
+            $("#accountBranch").value = accountFilters.branch || "";
+          }
+          $("#accountStatus").value = accountFilters.status || "";
+          $("#accountTeam").value = accountFilters.team || "";
+
+          const bindAccRowHandlers = () => {
+            host.querySelectorAll("[data-edit-user]").forEach((el) => {
+              el.onclick = () => {
+                const targetUser = users.find((x) => x.id === el.dataset.editUser);
+                if (targetUser) openEditUserModal(targetUser);
+              };
+            });
+            host.querySelectorAll("[data-role]").forEach((el) => {
+              el.onclick = () => {
+                const targetUser = users.find((x) => x.id === el.dataset.role);
+                if (targetUser) openRoleModal(targetUser);
+              };
+            });
+            host.querySelectorAll("[data-approve-user]").forEach((el) => {
+              el.onclick = async () => {
+                if (!confirm("Bạn đã xác minh đúng nhân viên sở hữu " + el.dataset.approveUser + "? Sau khi duyệt, tài khoản được xem công/lương đã công bố của ID này.")) return;
+                el.disabled = true;
+                try {
+                  await api("/api/admin/approve-user", { id: el.dataset.approveUser });
+                  await admin();
+                  notify("Đã duyệt đăng ký. Nhân viên có thể đăng nhập.");
+                } catch (e) {
+                  notify(e.message);
+                  el.disabled = false;
+                }
+              };
+            });
+            host.querySelectorAll("[data-delete-user]").forEach((el) => {
+              el.onclick = async () => {
+                const id = el.dataset.deleteUser;
+                if (!confirm("Xóa tài khoản đăng nhập " + id + "? Người này sẽ bị đăng xuất và không thể đăng nhập lại. Lịch sử công và lương vẫn được giữ nguyên.")) return;
+                el.disabled = true;
+                try {
+                  await api("/api/admin/delete-user", { id });
+                  await admin();
+                  notify("Đã xóa tài khoản " + id + ". Công và lương vẫn được giữ nguyên.");
+                } catch (e) {
+                  notify(e.message);
+                  el.disabled = false;
+                }
+              };
+            });
+            host.querySelectorAll("[data-account]").forEach((el) => {
+              el.onclick = async () => {
+                try {
+                  if (el.dataset.action === "reset") return resetPasswordFor(el.dataset.account);
+                  if (!confirm("Xác nhận thao tác với " + el.dataset.account + "? Phiên đăng nhập hiện tại của tài khoản sẽ kết thúc.")) return;
+                  const r = await api("/api/admin/account", {
+                    id: el.dataset.account,
+                    action: el.dataset.action,
+                  });
+                  await admin();
+                  if (r.password) credentials(el.dataset.account, r.password);
+                  else notify("Đã cập nhật tài khoản.");
+                } catch (e) {
+                  notify(e.message);
+                }
+              };
+            });
+          };
+
+          const renderAccList = () => {
+            accountFilters = {
+              query: $("#accountSearch").value,
+              branch: $("#accountBranch").value,
+              status: $("#accountStatus").value,
+              team: $("#accountTeam").value,
+            };
+            host.querySelectorAll("[data-acc-bchip]").forEach((ch) => {
+              ch.classList.toggle("active", ch.dataset.accBchip === accountFilters.branch);
+            });
+            const baseList = AccountImport.filter(
+              users,
+              accountFilters.query,
+              accountFilters.branch,
+              accountFilters.status,
+            ).filter((u) => {
+              if (!accountFilters.team) return true;
+              const g = u.key ? employeeGroup(u.key) : { team: "" };
+              if (accountFilters.team === "unknown") return !g.team;
+              return g.team === accountFilters.team;
+            });
+            $("#accountCount").textContent =
+              "Hiển thị " + baseList.length + "/" + users.length + " tài khoản" + (baseList.length ? "" : ". Không có tài khoản phù hợp.");
+            const listHost = $("#accListHost");
+            if (!baseList.length) {
+              listHost.innerHTML = '<div class="empty">Không có tài khoản nào khớp bộ lọc hiện tại.</div>';
+              return;
+            }
+            const headRow = "<thead><tr><th>Đăng nhập</th><th>Họ tên</th><th>Nhóm quyền &amp; Chi nhánh</th><th>Team / FT–PT</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>";
+            if (!accGroupMode) {
+              listHost.innerHTML = `<div class="table" style="margin-top:12px"><table>${headRow}<tbody>${baseList.map(renderAccountRow).join("")}</tbody></table></div>`;
+              bindAccRowHandlers();
+              return;
+            }
+            const hasActiveSearch = !!(accountFilters.query.trim() || accountFilters.branch || accountFilters.status || accountFilters.team);
+            const buckets = new Map();
+            const addBucket = (key, title, badge, priority, defaultOpen, u) => {
+              if (!buckets.has(key)) buckets.set(key, { key, title, badge, priority, defaultOpen, items: [] });
+              buckets.get(key).items.push(u);
+            };
+            baseList.forEach((u) => {
+              const ua = resolveUserAccess(u);
+              if (u.pending) {
+                addBucket("pending", "Tài khoản chờ duyệt", "Cần duyệt", 0, true, u);
+                return;
+              }
+              if (ua.isPortalUser) {
+                addBucket("portal", "Ban quản trị, Kế toán, Quản lý & Giám sát", "Quản trị", 1, true, u);
+                return;
+              }
+              const br = ua.branches[0] || (u.key ? u.key.split("|")[0] : "KHAC");
+              const g = u.key ? employeeGroup(u.key) : { team: "" };
+              const tKey = g.team === "inside" ? "inside" : g.team === "outside" ? "outside" : "unknown";
+              const tLabel = tKey === "inside" ? "Team trong (Bếp)" : tKey === "outside" ? "Team ngoài" : "Chưa phân team";
+              const bIdx = Math.max(0, DQ_BRANCHES.indexOf(br));
+              const tIdx = tKey === "inside" ? 0 : tKey === "outside" ? 1 : 2;
+              addBucket(`emp|${br}|${tKey}`, `${br} · ${tLabel}`, br, 10 + bIdx * 10 + tIdx, false, u);
+            });
+            const ordered = [...buckets.values()].sort((a, b) => a.priority - b.priority);
+            listHost.innerHTML =
+              '<div class="dq-group-stack">' +
+              ordered
+                .map((grp, idx) => {
+                  const isOpen = accExpandAll || hasActiveSearch || accOpenGroups.has(grp.key) || (idx === 0 && grp.defaultOpen);
+                  return `<details class="dq-group-card" data-acc-grp="${esc(grp.key)}"${isOpen ? " open" : ""}>` +
+                    `<summary><span class="dq-group-title"><span class="dq-group-chevron">▶</span>${esc(grp.title)} <span class="badge secondary">${grp.items.length} tài khoản</span></span><span class="dq-group-meta">${esc(grp.badge)}</span></summary>` +
+                    `<div class="dq-group-body"><div class="table"><table>${headRow}<tbody>${grp.items.map(renderAccountRow).join("")}</tbody></table></div></div>` +
+                    `</details>`;
+                })
+                .join("") +
+              "</div>";
+            listHost.querySelectorAll("[data-acc-grp]").forEach((det) => {
+              det.ontoggle = () => {
+                if (hasActiveSearch) return;
+                if (det.open) accOpenGroups.add(det.dataset.accGrp);
+                else accOpenGroups.delete(det.dataset.accGrp);
+              };
+            });
+            bindAccRowHandlers();
+          };
+
+          $("#accountSearch").oninput = renderAccList;
+          $("#accountBranch").onchange = renderAccList;
+          $("#accountStatus").onchange = renderAccList;
+          $("#accountTeam").onchange = renderAccList;
+          host.querySelectorAll("[data-acc-bchip]").forEach((ch) => {
+            ch.onclick = () => {
+              $("#accountBranch").value = ch.dataset.accBchip;
+              renderAccList();
+            };
+          });
+          $("#accToggleGroupMode").onclick = () => {
+            accGroupMode = !accGroupMode;
+            accounts();
+          };
+          if ($("#accToggleAll")) {
+            $("#accToggleAll").onclick = () => {
+              accExpandAll = !accExpandAll;
+              $("#accToggleAll").textContent = accExpandAll ? "Thu gọn hết" : "Mở tất cả";
+              host.querySelectorAll(".dq-group-card").forEach((d) => (d.open = accExpandAll));
+            };
+          }
+          if ($("#accountTemplate")) {
+            $("#accountTemplate").onclick = () => {
+              const bytes = Uint8Array.from(atob(ACCOUNT_TEMPLATE_BASE64), (c) => c.charCodeAt(0)),
+                url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })),
+                a = document.createElement("a");
+              a.href = url;
+              a.download = "Mau-tai-khoan.xlsx";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            };
+          }
+          if ($("#bulkAccounts")) $("#bulkAccounts").onclick = bulkAccounts;
+          $("#s5AccCsv").onclick = () =>
+            s5Csv("Danh-sach-tai-khoan.csv", [
+              ["Tài khoản", "Quán + ID", "Họ tên", "Quyền hạn", "Team", "Hình thức", "Trạng thái"],
+              ...users.map((u) => {
+                const g = u.key ? employeeGroup(u.key) : {};
+                const r = resolveUserAccess(u);
+                return [
+                  u.id,
+                  u.key || "",
+                  u.name,
+                  r.roleLabel,
+                  g.team === "inside" ? "Team trong" : g.team === "outside" ? "Team ngoài" : "",
+                  g.employment || "",
+                  u.pending ? "Chờ duyệt" : r.isPortalUser ? r.roleLabel : u.active ? "Đang hoạt động" : "Đã khóa",
+                ];
+              }),
+            ]);
+          if ($("#addUser")) {
+            $("#addUser").onclick = () => {
+              const d = modal(
+                `<h2>Cấp tài khoản riêng</h2><form id="addUserForm">${
+                  canAssign
+                    ? '<label>Loại tài khoản</label><select name="accMode"><option value="employee">Nhân viên chi nhánh (Quán + ID)</option><option value="portal">Quản lý / Kế toán / Giám sát (tài khoản độc lập)</option></select>'
+                    : '<input type="hidden" name="accMode" value="employee">'
+                }<div id="empFields"><label>Quán</label><select name="branch">${dqAllowedBranchOptionsHtml()}</select><label>ID nhân viên</label><input name="employeeId" required></div>${
+                  canAssign
+                    ? '<div id="portalFields" hidden><label>Tên đăng nhập (không dấu, không khoảng trắng)</label><input name="id" pattern="[a-zA-Z0-9._\\-]+" placeholder="vd: ketoan.cui, qlbep.ctdm"><label>Vai trò / Nhóm quyền</label><select name="roleKey">' +
+                      roleOptionsHtml("quan_ly_cui", !canModInvestor, { allowEmployee: false }) +
+                      '</select><div class="dq-role-preview" id="addRoleDesc"></div><label>Chi nhánh được phân quyền</label><div id="addRoleBranches"></div></div>'
+                    : ""
+                }<label>Họ tên</label><input name="name" required><label>Mật khẩu bạn đặt (4–128 ký tự)</label><input name="password" type="password" minlength="4" maxlength="128" required autocomplete="new-password"><label>Nhập lại mật khẩu</label><input name="repeat" type="password" required autocomplete="new-password"><div class="dq-modal-actions"><button type="submit">Tạo tài khoản</button><button type="button" class="secondary" data-close>Hủy</button></div></form>`,
+              );
+              const form = d.querySelector("#addUserForm");
+              if (canAssign) {
+                const empBox = form.querySelector("#empFields");
+                const portalBox = form.querySelector("#portalFields");
+                bindRoleBranchPicker(
+                  form,
+                  form.roleKey,
+                  form.querySelector("#addRoleBranches"),
+                  form.querySelector("#addRoleDesc"),
+                );
+                const syncMode = () => {
+                  const isPortal = form.accMode.value === "portal";
+                  empBox.hidden = isPortal;
+                  portalBox.hidden = !isPortal;
+                  form.employeeId.required = !isPortal;
+                  form.employeeId.disabled = isPortal;
+                  form.branch.disabled = isPortal;
+                  form.id.required = isPortal;
+                  form.id.disabled = !isPortal;
+                };
+                form.accMode.onchange = syncMode;
+                syncMode();
+              }
+              handle(form, async (b) => {
+                if (b.password !== b.repeat) throw Error("Hai mật khẩu không khớp.");
+                let payload;
+                if (canAssign && b.accMode === "portal") {
+                  const roleDef = DQ_ROLES[b.roleKey];
+                  const branches =
+                    roleDef && roleDef.brand === "ALL"
+                      ? [...DQ_BRANCHES]
+                      : [...form.querySelectorAll("#addRoleBranches input:checked")].map((c) => c.value);
+                  if (!branches.length) throw Error("Chọn ít nhất 1 chi nhánh.");
+                  payload = { id: b.id, name: b.name, password: b.password, roleKey: b.roleKey, branches };
+                } else {
+                  payload = { branch: b.branch, employeeId: b.employeeId, name: b.name, password: b.password };
+                }
+                const result = await api("/api/admin/users", payload);
+                d.close();
+                await admin();
+                notify("Đã tạo " + result.id + ". Người dùng đăng nhập bằng mật khẩu bạn vừa đặt.");
+              });
+            };
+          }
+          renderAccList();
+        } else if (accSubTab === "teams") {
+          renderStaffDirectory(host);
+        } else if (accSubTab === "mobile") {
+          renderMobileSyncPanel(host);
+        }
+      }
+      async function renderMobileSyncPanel(host) {
+        host.innerHTML = `<div class="card"><div class="row spread"><div><h2>Đồng bộ dữ liệu Mobile App &amp; REST API</h2><p class="muted" style="margin:0">Chuẩn bị sẵn API Gateway HTTPS JSON trên Google Apps Script để kết nối ứng dụng Mobile (React Native / Flutter / Android / iOS).</p></div><button type="button" id="mobDownloadSnapshot">↓ Tải JSON đồng bộ mẫu</button></div><div id="mobStatusBody" style="margin-top:14px"><p class="muted">Đang tải cấu hình kết nối…</p></div></div>`;
+        $("#mobDownloadSnapshot").onclick = async () => {
+          try {
+            const snap = await api("/api/mobile/sync", {});
+            const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "dongque-mobile-sync-" + new Date().toISOString().slice(0, 10) + ".json";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            notify("Đã tải gói JSON đồng bộ Mobile (v" + snap.schemaVersion + ").");
+          } catch (e) {
+            notify(e.message);
+          }
+        };
+        try {
+          const st = await api("/api/admin/mobile/state", {});
+          const endpointUrl = st.webAppUrl || location.href.split("?")[0];
+          $("#mobStatusBody").innerHTML =
+            `<div class="dq-mobile-grid">` +
+            `<div class="dq-mobile-card"><h3>1. API Key kết nối Mobile</h3><p class="muted" style="margin:0 0 10px">Trạng thái: <span class="badge${st.configured && st.enabled ? "" : " warning"}">${st.configured ? (st.enabled ? "Đang bật" : "Đang tạm tắt") : "Chưa tạo API Key"}</span>${st.createdAt ? " · Tạo lúc " + dt(st.createdAt) : ""}</p>` +
+            `<div class="row"><button type="button" id="mobGenKey">${st.configured ? "Đổi API Key mới" : "Tạo API Key Mobile"}</button>${st.configured ? `<button type="button" id="mobToggleKey" class="secondary">${st.enabled ? "Tạm tắt API Key" : "Bật lại API Key"}</button>` : ""}</div>` +
+            `<div id="mobNewKeyBox" style="margin-top:10px"></div></div>` +
+            `<div class="dq-mobile-card"><h3>2. Endpoint Web App (/exec)</h3><p class="muted" style="margin:0 0 6px">Dùng phương thức <b>POST</b> với <code>Content-Type: application/json</code>:</p><div class="dq-code-box" id="mobUrlBox">${esc(endpointUrl)}</div><button type="button" class="secondary" id="mobCopyUrl">Sao chép URL</button></div>` +
+            `</div>` +
+            `<div class="dq-mobile-card" style="margin-top:16px"><h3>3. Mẫu gọi đồng bộ cho App Mobile</h3>` +
+            `<p class="muted" style="margin:0 0 6px"><b>Cách A · Đồng bộ trực tiếp bằng API Key (chủ quán / backend sync):</b></p>` +
+            `<div class="dq-code-box">POST ${esc(endpointUrl)}
+{
+  "action": "/api/mobile/sync",
+  "apiKey": "&lt;API_KEY_CUA_BAN&gt;",
+  "payload": { "branch": "CTDM", "period": "2026-11", "since": "2026-11-01T00:00:00Z" }
+}</div>` +
+            `<p class="muted" style="margin:10px 0 6px"><b>Cách B · Đăng nhập từng tài khoản trên App Mobile (Nhân viên / Quản lý / Giám sát):</b></p>` +
+            `<div class="dq-code-box">1) POST { "action": "/api/challenge", "payload": { "id": "NVK-59" } } -&gt; { salt, iterations: 600000 }
+2) POST { "action": "/api/login", "payload": { "id": "NVK-59", "proof": "&lt;PBKDF2-SHA256&gt;" } } -&gt; { token, user }
+3) POST { "action": "/api/mobile/sync", "token": "&lt;TOKEN&gt;", "payload": {} }</div>` +
+            `<p class="muted" style="margin:8px 0 0">Hỗ trợ đồng thời đọc &amp; ghi qua POST: <code>/api/me</code>, <code>/api/requests</code>, <code>/api/admin/state</code>, <code>/api/admin/terms</code>, <code>/api/admin/employee-group</code>, <code>/api/admin/import</code>, <code>/api/admin/update-user</code>, <code>/api/mobile/schema</code>.</p></div>`;
+
+          $("#mobCopyUrl").onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(endpointUrl);
+              notify("Đã sao chép URL endpoint.");
+            } catch {
+              notify("Hãy chọn và sao chép URL trong khung.");
+            }
+          };
+          $("#mobGenKey").onclick = async () => {
+            if (st.configured && !confirm("Tạo API Key mới sẽ vô hiệu hóa API Key cũ ngay lập tức. Tiếp tục?")) return;
+            const res = await api("/api/admin/mobile/key", {});
+            notify("Đã tạo API Key Mobile mới.");
+            await renderMobileSyncPanel(host);
+            const box = $("#mobNewKeyBox");
+            if (box) {
+              box.innerHTML = `<div class="banner ok"><b>Lưu API Key này ngay (chỉ hiện 1 lần):</b><div class="dq-code-box">${esc(res.apiKey)}</div><button type="button" class="secondary" id="mobCopyKey">Sao chép API Key</button></div>`;
+              $("#mobCopyKey").onclick = async () => {
+                try {
+                  await navigator.clipboard.writeText(res.apiKey);
+                  notify("Đã sao chép API Key.");
+                } catch {}
+              };
+            }
+          };
+          if ($("#mobToggleKey")) {
+            $("#mobToggleKey").onclick = async () => {
+              await api("/api/admin/mobile/toggle", { enabled: !st.enabled });
+              notify(!st.enabled ? "Đã bật API Mobile." : "Đã tạm tắt API Mobile.");
+              await renderMobileSyncPanel(host);
+            };
+          }
+        } catch (e) {
+          $("#mobStatusBody").innerHTML = `<p class="banner">${esc(e.message)}</p>`;
+        }
       }
       function credentials(id, pw) {
         modal(
@@ -8210,8 +9656,7 @@
       }
       let empActiveTab = "salary",
         empSelectedPeriod = "";
-      async function employee() {
-        const data = await api("/api/me");
+      function renderEmployeePortal(targetEl, data, reloadFn, compact = false) {
         employeeEntries = data.entries || [];
         const entries = [...employeeEntries].sort((a, b) =>
             b.period.localeCompare(a.period),
@@ -8226,18 +9671,21 @@
         const paint = () => {
           const cur =
               entries.find((x) => x.period === empSelectedPeriod) || entries[0],
-            branchCode = String(state.user.id || "").split("-")[0] || "";
-          $("#app").innerHTML =
-            '<div class="emp-shell"><section class="emp-hero"><div><span class="eyebrow">CỔNG NHÂN VIÊN · ' +
-            esc(state.user.id) +
-            "</span><h1>Xin chào, " +
-            esc(state.user.name) +
-            "</h1><p>Chỉ hiển thị bảng công và lương đã được Quản lý kiểm tra và công bố cho riêng bạn.</p></div><div class=" +
-            '"emp-hero-meta"><span class="emp-chip">' +
-            esc(DQ_BRANCH_NAMES[branchCode] || "Nhân sự Đồng Quê") +
-            '</span><span class="emp-chip">' +
-            entries.length +
-            " kỳ đã công bố</span></div></section>" +
+            branchCode = String(state.user.key || state.user.id || "").split(/[|-]/)[0] || "";
+          targetEl.innerHTML =
+            '<div class="emp-shell">' +
+            (compact
+              ? ""
+              : '<section class="emp-hero"><div><span class="eyebrow">CỔNG NHÂN VIÊN · ' +
+                esc(state.user.id) +
+                "</span><h1>Xin chào, " +
+                esc(state.user.name) +
+                "</h1><p>Chỉ hiển thị bảng công và lương đã được Quản lý kiểm tra và công bố cho riêng bạn.</p></div><div class=" +
+                '"emp-hero-meta"><span class="emp-chip">' +
+                esc(DQ_BRANCH_NAMES[branchCode] || "Nhân sự Đồng Quê") +
+                '</span><span class="emp-chip">' +
+                entries.length +
+                " kỳ đã công bố</span></div></section>") +
             (cur
               ? s5Strip([
                   {
@@ -8324,7 +9772,7 @@
             body.innerHTML = requestList(reqs);
           } else if (empActiveTab === "notices") {
             body.innerHTML = notificationsMarkup(notices);
-            bindNotices(notices, employee);
+            bindNotices(notices, reloadFn);
           }
           document.querySelectorAll("[data-emp-tab]").forEach(
             (b) =>
@@ -8342,6 +9790,14 @@
           );
         };
         paint();
+      }
+      async function myPayrollPortal() {
+        const data = await api("/api/me");
+        renderEmployeePortal($("#content"), data, myPayrollPortal, true);
+      }
+      async function employee() {
+        const data = await api("/api/me");
+        renderEmployeePortal($("#app"), data, employee, false);
       }
 
       function activation() {
@@ -8430,6 +9886,7 @@
         );
       }
       function retentionEditor(e, locked) {
+        const canEdit = !locked && userAccess().permissions.canEditRetention;
         const d = modal(
           "<h2>" +
             esc(e.name) +
@@ -8437,14 +9894,14 @@
             esc(e.period) +
             "</h2>" +
             retentionDetail(e.retention) +
-            '<p>Hoàn trả ghi nhận khoản đã trả riêng, không cộng lần nữa vào lương dự kiến. Sửa dữ liệu sẽ thu hồi bản công bố để kiểm tra lại.</p><div class="row"><button id="opening" ' +
-            (locked ? "disabled" : "") +
-            '>Nhập / sửa số dư đầu kỳ</button><button id="refund" ' +
-            (locked ? "disabled" : "") +
-            '>Ghi số đã hoàn tháng này</button><button data-close class="secondary">Đóng</button></div>',
+            '<p>Hoàn trả ghi nhận khoản đã trả riêng, không cộng lần nữa vào lương dự kiến. Sửa dữ liệu sẽ thu hồi bản công bố để kiểm tra lại.</p><div class="row">' +
+            (canEdit
+              ? '<button id="opening">Nhập / sửa số dư đầu kỳ</button><button id="refund">Ghi số đã hoàn tháng này</button>'
+              : "") +
+            '<button data-close class="secondary">Đóng</button></div>',
         );
-        d.querySelector("#opening").onclick = () => retentionForm(e, false);
-        d.querySelector("#refund").onclick = () => retentionForm(e, true);
+        if (d.querySelector("#opening")) d.querySelector("#opening").onclick = () => retentionForm(e, false);
+        if (d.querySelector("#refund")) d.querySelector("#refund").onclick = () => retentionForm(e, true);
       }
       function retentionForm(e, refund) {
         const r = e.retention,
@@ -9000,9 +10457,29 @@
           "</div>";
       }
       async function managementHub() {
+        const access = userAccess();
+        const canSeeRev = access.isGlobal || access.branches.includes("NVK");
         const review = hubReview(adminData);
+        const hubActions = [
+          ["payroll", "Bảng lương"],
+          ["accounts", "Nhân viên & tài khoản"],
+          ["requests", "Yêu cầu kiểm tra"],
+          ["payments", "Đã thanh toán"],
+          ["notifications", "Thông báo"],
+        ]
+          .filter(([id]) => access.tabs.includes(id))
+          .map(([id, label]) => '<button data-hub-tab="' + id + '">' + label + "</button>")
+          .join("");
         $("#content").innerHTML =
-          '<div id="hubDash" class="dq-dash"><div class="dq-loading">Đang đọc doanh thu từ bảng "nguồn doanh thu CT"…</div></div><section class="card"><h2>Một nơi quản lý NVK & LVT</h2><p>Chọn chức năng trên web hoặc mở bảng nguồn ngay trong mục Dữ liệu hai quán.</p><div class="row"><button data-hub-tab="payroll">Bảng lương</button><button data-hub-tab="accounts">Nhân viên & tài khoản</button><button data-hub-tab="requests">Yêu cầu kiểm tra</button><button data-hub-tab="payments">Đã thanh toán</button><button data-hub-tab="notifications">Thông báo</button></div></section><section class="card"><h2>Cần rà soát · ' +
+          '<div id="hubDash" class="dq-dash"><div class="dq-loading">' +
+          (canSeeRev
+            ? 'Đang đọc doanh thu từ bảng "nguồn doanh thu CT"…'
+            : "Đang tải tổng hợp chi nhánh…") +
+          '</div></div><section class="card"><h2>Quản lý theo phạm vi · ' +
+          esc((access.branches.length ? access.branches : DQ_BRANCHES).join(", ")) +
+          '</h2><p>Chọn chức năng trên web hoặc mở bảng nguồn ngay trong mục Dữ liệu các quán.</p><div class="row">' +
+          hubActions +
+          '</div></section><section class="card"><h2>Cần rà soát · ' +
           esc(review.period || "Chưa có kỳ công") +
           '</h2><p>Công chuẩn mặc định = tổng ngày trong tháng − 2 (có thể chọn đủ tháng cho từng nhân viên). Số liệu dưới đây theo kỳ công mới nhất đã nhập, không tự coi là tháng hiện tại.</p><div class="table"><table><thead><tr><th>Nhân viên</th><th>Quán + ID</th><th>Nội dung</th><th></th></tr></thead><tbody>' +
           review.employees
@@ -9031,7 +10508,13 @@
             : "<p>Không có mục cần rà soát trong dữ liệu đã nhập.</p>") +
           "<p>" +
           review.batches.filter((b) => !b.published).length +
-          ' quán/tháng đang ở bản nháp. Rà soát trước khi công bố.</p><button id="hubExport" class="secondary">Tải bảng lương dự kiến CSV</button></section><section class="card"><h2>Bảng nguồn của hai quán</h2><label>Tìm bảng<input id="hubSearch" type="search" placeholder="Nhân viên, lịch làm, doanh thu…"></label><div id="hubSources">Đang đọc danh sách bảng…</div></section><section class="card"><h2>Gửi lịch Zalo</h2><p>Gửi tin chạy trên laptop đã kết nối Zalo. Laptop phải bật, có mạng và không ngủ lúc gửi. Web Apps Script không tự gửi thay laptop.</p><a class="button secondary" href="http://127.0.0.1:17845" target="_blank" rel="noopener">Kiểm tra công cụ Zalo trên laptop này ↗</a><p class="muted">Trên điện thoại, địa chỉ trên không truy cập laptop. Kiểm tra trên máy cài công cụ Auto gửi.</p></section>';
+          ' quán/tháng đang ở bản nháp. Rà soát trước khi công bố.</p><button id="hubExport" class="secondary">Tải bảng lương dự kiến CSV</button></section>' +
+          (access.tabs.includes("sheets")
+            ? '<section class="card"><h2>Bảng nguồn các chi nhánh</h2><label>Tìm bảng<input id="hubSearch" type="search" placeholder="Nhân viên, lịch làm, doanh thu…"></label><div id="hubSources">Đang đọc danh sách bảng…</div></section>'
+            : "") +
+          (access.tabs.includes("zalo")
+            ? '<section class="card"><h2>Gửi lịch Zalo</h2><p>Gửi tin chạy trên laptop đã kết nối Zalo. Laptop phải bật, có mạng và không ngủ lúc gửi. Web Apps Script không tự gửi thay laptop.</p><a class="button secondary" href="http://127.0.0.1:17845" target="_blank" rel="noopener">Kiểm tra công cụ Zalo trên laptop này ↗</a><p class="muted">Trên điện thoại, địa chỉ trên không truy cập laptop. Kiểm tra trên máy cài công cụ Auto gửi.</p></section>'
+            : "");
         document
           .querySelectorAll("[data-hub-tab]")
           .forEach((b) => (b.onclick = () => switchTab(b.dataset.hubTab)));
@@ -9046,7 +10529,23 @@
                 )),
           );
         $("#hubExport").onclick = () => exportHubPayroll(review);
-        hubRevenueDashboard();
+        if (canSeeRev) {
+          hubRevenueDashboard();
+        } else if ($("#hubDash")) {
+          const scopedNames = (access.branches.length ? access.branches : DQ_BRANCHES)
+            .map((b) => DQ_BRANCH_NAMES[b] || b)
+            .join(" · ");
+          $("#hubDash").innerHTML =
+            '<div class="dq-banner"><div><span class="eyebrow">' +
+            esc(access.roleLabel.toUpperCase()) +
+            "</span><h2>" +
+            esc(scopedNames) +
+            "</h2><p>Phạm vi truy cập: " +
+            esc((access.branches.length ? access.branches : DQ_BRANCHES).join(", ")) +
+            (access.teamScope === "inside" ? " · Chỉ xem dữ liệu bộ phận Bếp" : "") +
+            "</p></div></div>";
+        }
+        if (!access.tabs.includes("sheets")) return;
         const hubGen = ++hubRenderGen;
         (async () => {
           try {
@@ -10081,7 +11580,64 @@
             : "")
         );
       }
+      function canDeleteEmployeeEntry(p) {
+        if (!p || !p.key) return false;
+        const access = userAccess();
+        if (
+          !access.permissions.canEditGroups ||
+          !access.permissions.canManageAccounts
+        )
+          return false;
+        const linkedUsers = (adminData?.users || []).filter(
+          (x) => x && x.key === p.key,
+        );
+        return linkedUsers.every((u) => {
+          const ua = resolveUserAccess(u);
+          return !ua.isPortalUser && !ua.isRootOwner && u.id !== state.user.id;
+        });
+      }
+      async function deleteEmployeeEntry(p, triggerBtn, onDone) {
+        if (!p || !p.key) return false;
+        const linkedUsers = (adminData?.users || []).filter(
+          (x) => x && x.key === p.key,
+        );
+        const msg =
+          'Xóa hẳn nhân sự "' +
+          (p.name || p.key) +
+          '" (' +
+          p.key +
+          ") khỏi bảng Nhân viên theo team?" +
+          (linkedUsers.length
+            ? " Tài khoản đăng nhập " +
+              linkedUsers.map((u) => u.id).join(", ") +
+              " cũng sẽ bị xóa."
+            : "") +
+          " Lịch sử công và lương các kỳ đã nhập (nếu có) vẫn được giữ nguyên.";
+        if (!confirm(msg)) return false;
+        if (triggerBtn) triggerBtn.disabled = true;
+        try {
+          const res = await api("/api/admin/delete-employee", { key: p.key });
+          if (onDone) onDone();
+          await admin();
+          notify(
+            "Đã xóa " +
+              (p.name || p.key) +
+              " (" +
+              p.key +
+              ") khỏi danh sách." +
+              (res.removedUsers && res.removedUsers.length
+                ? " Đã xóa tài khoản: " + res.removedUsers.join(", ") + "."
+                : ""),
+          );
+          return true;
+        } catch (e) {
+          notify(e.message);
+          if (triggerBtn) triggerBtn.disabled = false;
+          return false;
+        }
+      }
       function groupEditor(p) {
+        const canDel = canDeleteEmployeeEntry(p);
         const d = modal(
           "<h2>Phân team · " +
             esc(p.name) +
@@ -10096,10 +11652,19 @@
               .replace(/<option value="unknown">[^<]*<\/option>/g, "") +
             '<p class="muted">' +
             esc(p.source || "Chưa có căn cứ phân loại") +
-            '</p><div class="row"><button type="submit">Lưu phân loại</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',
+            '</p><div class="dq-modal-actions">' +
+            (canDel
+              ? '<button type="button" class="danger" id="dqModalDeleteEmp" style="margin-right:auto">Xóa khỏi bảng</button>'
+              : "") +
+            '<button type="submit">Lưu phân loại</button><button type="button" class="secondary" data-close>Hủy</button></div></form>',
         );
         d.querySelector("[name=team]").value = p.team;
         d.querySelector("[name=employment]").value = p.employment;
+        const delBtn = d.querySelector("#dqModalDeleteEmp");
+        if (delBtn) {
+          delBtn.onclick = () =>
+            deleteEmployeeEntry(p, delBtn, () => d.close());
+        }
         handle(d.querySelector("form"), async (b) => {
           await api("/api/admin/employee-group", { key: p.key, ...b });
           d.close();
@@ -10107,66 +11672,202 @@
           notify("Đã lưu phân loại nhân viên.");
         });
       }
-      function renderStaffDirectory() {
+      function renderStaffDirectory(targetHost) {
+        const access = userAccess();
+        const canEditGroups = access.permissions.canEditGroups;
+        const groups = employeeGroups();
+        const usersByKey = new Map(
+          (adminData?.users || []).filter((u) => u.key).map((u) => [u.key, u]),
+        );
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
         const section = document.createElement("section");
         section.className = "card staff-directory";
         section.innerHTML =
-          '<h2>Nhân viên theo team</h2><p class="muted">Phân loại từ bảng lương các tháng đã nạp và sheet khu trong/ngoài. Người chưa có tài khoản vẫn xuất hiện ở đây.</p>' +
-          groupSummary(employeeGroups()) +
-          '<div class="row"><label>Quán<select id="staffBranch">' +
-          dqBranchOptionsHtml("", "Tất cả quán") +
+          '<div class="row spread"><div><h2>Nhân viên theo team</h2><p class="muted" style="margin:0">Gom nhóm theo Quán &amp; Team trong / Team ngoài để xem nhanh, không cần cuộn dài.</p></div><button type="button" id="s5StaffCsv" class="secondary">Xuất CSV nhân sự</button></div>' +
+          '<div id="staffGroupSummary" style="margin-top:14px">' +
+          groupSummary(groups) +
+          "</div>" +
+          '<div class="account-filters">' +
+          '<label>Tìm tên / ID<input id="staffQuery" type="search" placeholder="Ví dụ: Bếp, NVK|7…"></label>' +
+          '<label>Quán<select id="staffBranch">' +
+          dqAllowedBranchOptionsHtml("", access.isGlobal ? "Tất cả quán" : access.branches.length > 1 ? "Các quán được phân" : "") +
           "</select></label>" +
           groupOptions() +
-          '<label>Tìm tên / ID<input id="staffQuery" type="search"></label></div><div class="staff-directory-rows"></div>';
-        $("#content").prepend(section);
+          '<label>Tài khoản<select id="staffAccStatus"><option value="">Tất cả</option><option value="has">Đã có tài khoản</option><option value="pending">Chờ duyệt</option><option value="none">Chưa có tài khoản</option></select></label>' +
+          "</div>" +
+          '<div class="row spread" style="margin-top:6px"><div class="dq-chip-bar" id="staffBranchChips">' +
+          (access.isGlobal || access.branches.length > 1 ? [{ k: "", l: "Tất cả quán" }] : [])
+            .concat(scopeBranches.map((b) => ({ k: b, l: b })))
+            .map((x) => `<button type="button" class="dq-chip" data-staff-bchip="${esc(x.k)}">${esc(x.l)}</button>`)
+            .join("") +
+          '</div><button type="button" id="staffToggleAll" class="secondary">' +
+          (staffGroupExpandAll ? "Thu gọn hết" : "Mở tất cả") +
+          "</button></div>" +
+          '<div class="staff-directory-rows"></div>';
+        (targetHost || $("#content")).append(section);
+
+        const branchEl = section.querySelector("#staffBranch");
+        const teamEl = section.querySelector("[data-staff-team]");
+        const kindEl = section.querySelector("[data-staff-kind]");
+        const accEl = section.querySelector("#staffAccStatus");
+        const queryEl = section.querySelector("#staffQuery");
+        if ([...branchEl.options].some((o) => o.value === (staffFilters.branch || ""))) {
+          branchEl.value = staffFilters.branch || "";
+        }
+        teamEl.value = staffFilters.team || "";
+        kindEl.value = staffFilters.kind || "";
+        accEl.value = staffFilters.accStatus || "";
+        queryEl.value = staffFilters.query || "";
+
+        section.querySelector("#s5StaffCsv").onclick = () =>
+          s5Csv("Danh-ba-nhan-su-hai-quan.csv", [
+            ["Quán", "ID", "Quán + ID", "Họ tên", "Team", "FT/PT", "Nguồn phân loại"],
+            ...groups.map((p) => [
+              p.branch,
+              (p.key || "").split("|")[1] || "",
+              p.key,
+              p.name,
+              p.team === "inside" ? "Team trong" : p.team === "outside" ? "Team ngoài" : "Chưa phân team",
+              p.employment || "Chưa phân FT/PT",
+              p.source || "",
+            ]),
+          ]);
+
         const render = () => {
-          const q = dqStaffFold($("#staffQuery").value),
-            team = section.querySelector("[data-staff-team]").value,
-            kind = section.querySelector("[data-staff-kind]").value,
-            branch = $("#staffBranch").value;
-          const rows = employeeGroups()
-            .filter(
-              (p) =>
-                (!branch || p.branch === branch) &&
-                groupMatches(p, team, kind) &&
-                dqStaffFold(p.name + " " + p.key).includes(q),
-            )
+          staffFilters = {
+            query: queryEl.value,
+            branch: branchEl.value,
+            team: teamEl.value,
+            kind: kindEl.value,
+            accStatus: accEl.value,
+          };
+          section.querySelectorAll("[data-staff-bchip]").forEach((ch) => {
+            ch.classList.toggle("active", ch.dataset.staffBchip === staffFilters.branch);
+          });
+          const q = dqStaffFold(staffFilters.query),
+            team = staffFilters.team,
+            kind = staffFilters.kind,
+            branch = staffFilters.branch,
+            accSt = staffFilters.accStatus;
+          const rows = groups
+            .filter((p) => {
+              if (branch && p.branch !== branch) return false;
+              if (!groupMatches(p, team, kind)) return false;
+              if (q && !dqStaffFold(p.name + " " + p.key).includes(q)) return false;
+              if (accSt) {
+                const u = usersByKey.get(p.key);
+                if (accSt === "none" && u) return false;
+                if (accSt === "pending" && !(u && u.pending)) return false;
+                if (accSt === "has" && (!u || u.pending)) return false;
+              }
+              return true;
+            })
             .sort(
               (a, b) =>
-                (a.branch + a.team + a.employment).localeCompare(
-                  b.branch + b.team + b.employment,
-                ) || a.name.localeCompare(b.name, "vi"),
+                DQ_BRANCHES.indexOf(a.branch) - DQ_BRANCHES.indexOf(b.branch) ||
+                groupRank(a.key) - groupRank(b.key) ||
+                a.name.localeCompare(b.name, "vi"),
             );
-          section.querySelector(".staff-directory-rows").innerHTML =
-            "<p>" +
-            rows.length +
-            ' nhân viên</p><div class="table"><table><thead><tr><th>Nhân viên</th><th>Quán + ID</th><th>Team / FT–PT</th><th></th></tr></thead><tbody>' +
-            rows
-              .map(
-                (p) =>
-                  "<tr><td>" +
-                  esc(p.name) +
-                  "</td><td>" +
-                  esc(p.key) +
-                  "</td><td>" +
-                  groupBadge(p.key) +
-                  '</td><td><button class="secondary" data-edit-group="' +
-                  esc(p.key) +
-                  '">Chỉnh phân loại</button></td></tr>',
-              )
+          const hasFilter = !!(q || team || kind || branch || accSt);
+          const sumHost = section.querySelector("#staffGroupSummary");
+          if (sumHost) {
+            const branchScope = branch ? groups.filter((p) => p.branch === branch) : groups;
+            sumHost.innerHTML = groupSummary(hasFilter ? rows : branchScope);
+          }
+          const listBox = section.querySelector(".staff-directory-rows");
+          if (!rows.length) {
+            listBox.innerHTML = '<p class="muted" style="margin:10px 0">0 nhân viên khớp bộ lọc.</p>';
+            return;
+          }
+          const buckets = new Map();
+          rows.forEach((p) => {
+            const tKey = p.team === "inside" ? "inside" : p.team === "outside" ? "outside" : "unknown";
+            const bKey = p.branch + "|" + tKey;
+            if (!buckets.has(bKey)) {
+              const tTitle = tKey === "inside" ? "Team trong (Bếp)" : tKey === "outside" ? "Team ngoài (Phục vụ / Quầy)" : "Chưa phân team";
+              buckets.set(bKey, { bKey, branch: p.branch, team: tKey, title: `${p.branch} · ${tTitle}`, items: [] });
+            }
+            buckets.get(bKey).items.push(p);
+          });
+          const orderedBuckets = [...buckets.values()];
+          if (!staffOpenGroups.size && orderedBuckets.length) {
+            staffOpenGroups.add(orderedBuckets[0].bKey);
+          }
+          const headRow = "<thead><tr><th>Nhân viên</th><th>Quán + ID</th><th>Team / FT–PT</th><th>Tài khoản</th><th></th></tr></thead>";
+          listBox.innerHTML =
+            `<p class="muted" style="margin:8px 0 0">Hiển thị ${rows.length}/${groups.length} nhân viên · ${orderedBuckets.length} nhóm</p>` +
+            '<div class="dq-group-stack">' +
+            orderedBuckets
+              .map((grp) => {
+                const ftCount = grp.items.filter((x) => x.employment === "FT").length;
+                const ptCount = grp.items.filter((x) => x.employment === "PT").length;
+                const open = staffGroupExpandAll || hasFilter || staffOpenGroups.has(grp.bKey);
+                return (
+                  `<details class="dq-group-card" data-staff-grp="${esc(grp.bKey)}"${open ? " open" : ""}>` +
+                  `<summary><span class="dq-group-title"><span class="dq-group-chevron">▶</span>${esc(grp.title)} <span class="badge secondary">${grp.items.length} người</span></span><span class="dq-group-meta">${ftCount ? ftCount + " FT" : ""}${ftCount && ptCount ? " · " : ""}${ptCount ? ptCount + " PT" : ""}</span></summary>` +
+                  `<div class="dq-group-body"><div class="table"><table>${headRow}<tbody>` +
+                  grp.items
+                    .map((p) => {
+                      const u = usersByKey.get(p.key);
+                      const accBadge = u
+                        ? u.pending
+                          ? '<span class="badge warning">Chờ duyệt</span>'
+                          : u.active
+                            ? `<span class="badge">${esc(u.id)}</span>`
+                            : '<span class="badge s5-err">Đã khóa</span>'
+                        : '<span class="muted">Chưa có TK</span>';
+                      return (
+                        "<tr><td><b>" +
+                        esc(p.name) +
+                        "</b></td><td>" +
+                        esc(p.key) +
+                        "</td><td>" +
+                        groupBadge(p.key) +
+                        "</td><td>" +
+                        accBadge +
+                        '</td><td><div class="dq-acc-actions">' +
+                        (canEditGroups
+                          ? '<button type="button" class="secondary" data-edit-group="' + esc(p.key) + '">Chỉnh phân loại</button>'
+                          : "") +
+                        (canDeleteEmployeeEntry(p)
+                          ? '<button type="button" class="danger" data-delete-emp="' + esc(p.key) + '">Xóa</button>'
+                          : "") +
+                        "</div></td></tr>"
+                      );
+                    })
+                    .join("") +
+                  "</tbody></table></div></div></details>"
+                );
+              })
               .join("") +
-            "</tbody></table></div>";
-          section
-            .querySelectorAll("[data-edit-group]")
-            .forEach(
-              (b) =>
-                (b.onclick = () =>
-                  groupEditor(employeeGroup(b.dataset.editGroup))),
-            );
+            "</div>";
+          section.querySelectorAll("[data-staff-grp]").forEach((det) => {
+            det.ontoggle = () => {
+              if (hasFilter) return;
+              if (det.open) staffOpenGroups.add(det.dataset.staffGrp);
+              else staffOpenGroups.delete(det.dataset.staffGrp);
+            };
+          });
+          section.querySelectorAll("[data-edit-group]").forEach((b) => {
+            b.onclick = () => groupEditor(employeeGroup(b.dataset.editGroup));
+          });
+          section.querySelectorAll("[data-delete-emp]").forEach((b) => {
+            b.onclick = () =>
+              deleteEmployeeEntry(employeeGroup(b.dataset.deleteEmp), b);
+          });
         };
-        section
-          .querySelectorAll("select,input")
-          .forEach((e) => (e.oninput = render));
+        section.querySelectorAll("[data-staff-bchip]").forEach((ch) => {
+          ch.onclick = () => {
+            branchEl.value = ch.dataset.staffBchip;
+            render();
+          };
+        });
+        section.querySelector("#staffToggleAll").onclick = () => {
+          staffGroupExpandAll = !staffGroupExpandAll;
+          section.querySelector("#staffToggleAll").textContent = staffGroupExpandAll ? "Thu gọn hết" : "Mở tất cả";
+          section.querySelectorAll(".dq-group-card").forEach((d) => (d.open = staffGroupExpandAll));
+        };
+        section.querySelectorAll("select,input").forEach((e) => (e.oninput = render));
         render();
       }
       function dqStaffFold(v) {
