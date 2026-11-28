@@ -351,11 +351,20 @@ function dqSourceInfo_(s) {
     frozen: s.getFrozenRows(),
   };
 }
-function dqSourcesCatalog_(allowedBranches = null) {
+function dqSourcesCatalog_(allowedBranches = null, forceRefresh = false) {
+  const cacheKey =
+    "dq_src_cat_v1_" +
+    (Array.isArray(allowedBranches) ? [...allowedBranches].sort().join(",") : "ALL");
+  if (!forceRefresh) {
+    try {
+      const cached = CacheService.getScriptCache().get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+  }
   const list = Array.isArray(allowedBranches)
     ? DQ_SHEET_SOURCES.filter((s) => dqSheetSourceAllowed_(s.key, allowedBranches))
     : DQ_SHEET_SOURCES;
-  return {
+  const result = {
     sources: list.map((source) => {
       try {
         const book = SpreadsheetApp.openById(source.id);
@@ -379,6 +388,13 @@ function dqSourcesCatalog_(allowedBranches = null) {
     }),
     checkedAt: new Date().toISOString(),
   };
+  if (!result.sources.some((s) => s.error)) {
+    try {
+      const raw = JSON.stringify(result);
+      if (raw.length < 90000) CacheService.getScriptCache().put(cacheKey, raw, 300);
+    } catch (e) {}
+  }
+  return result;
 }
 // Doanh thu CT: sheet "nguồn doanh thu CT" trong file NVK. Cột A ngày, B thứ,
 // C tiền mặt, D CK TK HKD, E chuyển khoản, F tổng. Dòng không có ngày mà có F là tổng tuần.
@@ -386,7 +402,14 @@ function dqMoney_(v) {
   const n = Number(String(v == null ? "" : v).replace(/[^\d-]/g, ""));
   return Number.isFinite(n) ? n : 0;
 }
-function dqRevenueData_() {
+function dqRevenueData_(forceRefresh = false) {
+  const cacheKey = "dq_rev_ct_v1";
+  if (!forceRefresh) {
+    try {
+      const cached = CacheService.getScriptCache().get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+  }
   const book = SpreadsheetApp.openById(DQ_SHEET_SOURCES[0].id),
     sheet = book
       .getSheets()
@@ -425,7 +448,7 @@ function dqRevenueData_() {
       weekStart = "";
     }
   });
-  return {
+  const result = {
     daily,
     weekly,
     sheetUrl:
@@ -435,6 +458,11 @@ function dqRevenueData_() {
       sheet.getSheetId(),
     checkedAt: new Date().toISOString(),
   };
+  try {
+    const raw = JSON.stringify(result);
+    if (raw.length < 90000) CacheService.getScriptCache().put(cacheKey, raw, 300);
+  } catch (e) {}
+  return result;
 }
 function dqSourceTable_(b, allowedBranches = null) {
   if (
@@ -2614,11 +2642,11 @@ const DQWEB = (() => {
         uAccess.isGlobal || uAccess.branches.includes("NVK"),
         "Doanh thu CT chỉ hiển thị cho quyền xem chi nhánh NVK.",
       );
-      return dqRevenueData_();
+      return dqRevenueData_(Boolean(b && b.refresh));
     }
     if (action === "/api/admin/sheets/catalog") {
       requirePerm("canViewSheets", "Bạn không có quyền xem dữ liệu Google Sheets.");
-      return dqSourcesCatalog_(uAccess.isGlobal ? null : uAccess.branches);
+      return dqSourcesCatalog_(uAccess.isGlobal ? null : uAccess.branches, Boolean(b && b.refresh));
     }
     if (action === "/api/admin/sheets/table") {
       requirePerm("canViewSheets", "Bạn không có quyền xem dữ liệu Google Sheets.");

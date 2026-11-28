@@ -867,6 +867,24 @@
         if (t !== "light" && t !== "dark")
           t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.setAttribute("data-theme", t);
+        window.addEventListener("error", function (ev) {
+          if (window.__dqBooted) return;
+          var appEl = document.getElementById("app");
+          if (!appEl || !appEl.querySelector(".spinner")) return;
+          var msg = (ev && ev.message) ? String(ev.message) : "Lỗi khởi tạo giao diện.";
+          var wrap = document.createElement("section");
+          wrap.className = "state error";
+          var title = document.createElement("strong");
+          title.textContent = "Không thể khởi chạy ứng dụng";
+          var p = document.createElement("p");
+          p.textContent = msg;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = "Tải lại trang";
+          btn.onclick = function () { location.reload(); };
+          wrap.append(title, p, btn);
+          appEl.replaceChildren(wrap);
+        });
       })();
     </script>
     <style>
@@ -6144,12 +6162,25 @@
           }
           return out;
         };
+        const xmlDecl = '\x3c?xml version="1.0" encoding="UTF-8"?\x3e';
+        const xmlDeclSa = '\x3c?xml version="1.0" encoding="UTF-8" standalone="yes"?\x3e';
+        const SML_NS = "http:" + "//schemas.openxmlformats.org/spreadsheetml/2006/main";
+        const DOC_REL_NS = "http:" + "//schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const PKG_REL_NS = "http:" + "//schemas.openxmlformats.org/package/2006/relationships";
+        const CT_NS = "http:" + "//schemas.openxmlformats.org/package/2006/content-types";
         const xmlEsc = (v) =>
           String(v ?? "")
             .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
             .replace(
               /[&<>"']/g,
-              (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[ch],
+              (ch) =>
+                ({
+                  "&": "\x26amp;",
+                  "<": "\x26lt;",
+                  ">": "\x26gt;",
+                  '"': "\x26quot;",
+                  "'": "\x26apos;",
+                })[ch],
             );
         const colName = (n) => {
           let s = "";
@@ -6176,34 +6207,48 @@
         };
         const cellXml = (ref, v, style) => {
           if (typeof v === "number" && Number.isFinite(v)) {
-            return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
+            return `\x3cc r="${ref}" s="${style}"\x3e\x3cv\x3e${v}\x3c/v\x3e\x3c/c\x3e`;
           }
           const txt = String(v ?? "");
           const spaceAttr = /^\s|\s$/.test(txt) ? ' xml:space="preserve"' : "";
-          return `<c r="${ref}" t="inlineStr" s="${style}"><is><t${spaceAttr}>${xmlEsc(txt)}</t></is></c>`;
+          return (
+            `\x3cc r="${ref}" t="inlineStr" s="${style}"\x3e` +
+            `\x3cis\x3e\x3ct${spaceAttr}\x3e${xmlEsc(txt)}\x3c/t\x3e\x3c/is\x3e\x3c/c\x3e`
+          );
         };
         const sheetXml = (sh) => {
           const rows = sh.rows || [];
-          if (!rows.length)
-            return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>';
+          if (!rows.length) {
+            return (
+              xmlDeclSa +
+              `\x3cworksheet xmlns="${SML_NS}"\x3e\x3csheetData/\x3e\x3c/worksheet\x3e`
+            );
+          }
           const moneyCols = new Set(sh.moneyCols || []);
           const hourCols = new Set(sh.hourCols || []);
           const textCols = new Set(sh.textCols || []);
           const colWidths = Array.isArray(sh.widths) ? sh.widths : [];
           let x =
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+            xmlDeclSa +
+            `\x3cworksheet xmlns="${SML_NS}"\x3e` +
+            `\x3csheetViews\x3e\x3csheetView workbookViewId="0"\x3e` +
+            `\x3cpane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/\x3e` +
+            `\x3c/sheetView\x3e\x3c/sheetViews\x3e`;
           if (colWidths.length) {
             x +=
-              "<cols>" +
+              "\x3ccols\x3e" +
               colWidths
-                .map((w, idx) => `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`)
+                .map(
+                  (w, idx) =>
+                    `\x3ccol min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/\x3e`,
+                )
                 .join("") +
-              "</cols>";
+              "\x3c/cols\x3e";
           }
-          x += "<sheetData>";
+          x += "\x3csheetData\x3e";
           rows.forEach((row, ri) => {
             const isTotal = sh.hasTotalRow && ri === rows.length - 1;
-            x += `<row r="${ri + 1}">`;
+            x += `\x3crow r="${ri + 1}"\x3e`;
             row.forEach((v, ci) => {
               let st = 0;
               if (ri === 0) st = 1;
@@ -6214,11 +6259,14 @@
               }
               x += cellXml(colName(ci + 1) + (ri + 1), v, st);
             });
-            x += "</row>";
+            x += "\x3c/row\x3e";
           });
           const maxCols = Math.max(1, rows[0].length);
           const filterEndRow = sh.hasTotalRow ? Math.max(1, rows.length - 1) : rows.length;
-          x += `</sheetData><autoFilter ref="A1:${colName(maxCols)}${filterEndRow}"/></worksheet>`;
+          x +=
+            `\x3c/sheetData\x3e` +
+            `\x3cautoFilter ref="A1:${colName(maxCols)}${filterEndRow}"/\x3e` +
+            `\x3c/worksheet\x3e`;
           return x;
         };
         const usedNames = new Set();
@@ -6229,23 +6277,121 @@
         const files = [
           {
             name: "[Content_Types].xml",
-            data: `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${normSheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`,
+            data:
+              xmlDecl +
+              `\x3cTypes xmlns="${CT_NS}"\x3e` +
+              `\x3cDefault Extension="rels" ` +
+              `ContentType="application/vnd.openxmlformats-package.relationships+xml"/\x3e` +
+              `\x3cDefault Extension="xml" ContentType="application/xml"/\x3e` +
+              `\x3cOverride PartName="/xl/workbook.xml" ` +
+              `ContentType="application/vnd.openxmlformats-officedocument.` +
+              `spreadsheetml.sheet.main+xml"/\x3e` +
+              `\x3cOverride PartName="/xl/styles.xml" ` +
+              `ContentType="application/vnd.openxmlformats-officedocument.` +
+              `spreadsheetml.styles+xml"/\x3e` +
+              normSheets
+                .map(
+                  (_, i) =>
+                    `\x3cOverride PartName="/xl/worksheets/sheet${i + 1}.xml" ` +
+                    `ContentType="application/vnd.openxmlformats-officedocument.` +
+                    `spreadsheetml.worksheet+xml"/\x3e`,
+                )
+                .join("") +
+              `\x3c/Types\x3e`,
           },
           {
             name: "_rels/.rels",
-            data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+            data:
+              xmlDecl +
+              `\x3cRelationships xmlns="${PKG_REL_NS}"\x3e` +
+              `\x3cRelationship Id="rId1" Type="${DOC_REL_NS}/officeDocument" ` +
+              `Target="xl/workbook.xml"/\x3e` +
+              `\x3c/Relationships\x3e`,
           },
           {
             name: "xl/workbook.xml",
-            data: `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${normSheets.map((s, i) => `<sheet name="${xmlEsc(s.cleanName)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`,
+            data:
+              xmlDecl +
+              `\x3cworkbook xmlns="${SML_NS}" xmlns:r="${DOC_REL_NS}"\x3e\x3csheets\x3e` +
+              normSheets
+                .map(
+                  (s, i) =>
+                    `\x3csheet name="${xmlEsc(s.cleanName)}" ` +
+                    `sheetId="${i + 1}" r:id="rId${i + 1}"/\x3e`,
+                )
+                .join("") +
+              `\x3c/sheets\x3e\x3c/workbook\x3e`,
           },
           {
             name: "xl/_rels/workbook.xml.rels",
-            data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${normSheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${normSheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+            data:
+              xmlDecl +
+              `\x3cRelationships xmlns="${PKG_REL_NS}"\x3e` +
+              normSheets
+                .map(
+                  (_, i) =>
+                    `\x3cRelationship Id="rId${i + 1}" Type="${DOC_REL_NS}/worksheet" ` +
+                    `Target="worksheets/sheet${i + 1}.xml"/\x3e`,
+                )
+                .join("") +
+              `\x3cRelationship Id="rId${normSheets.length + 1}" ` +
+              `Type="${DOC_REL_NS}/styles" Target="styles.xml"/\x3e` +
+              `\x3c/Relationships\x3e`,
           },
           {
             name: "xl/styles.xml",
-            data: `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="#,##0 &quot;₫&quot;"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF164E40"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF5EB"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFD0D7D1"/></left><right style="thin"><color rgb="FFD0D7D1"/></right><top style="thin"><color rgb="FFD0D7D1"/></top><bottom style="thin"><color rgb="FFD0D7D1"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="165" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="164" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/></cellXfs></styleSheet>`,
+            data:
+              xmlDecl +
+              `\x3cstyleSheet xmlns="${SML_NS}"\x3e` +
+              `\x3cnumFmts count="2"\x3e` +
+              `\x3cnumFmt numFmtId="164" formatCode="0.00"/\x3e` +
+              `\x3cnumFmt numFmtId="165" formatCode="#,##0 \x26quot;₫\x26quot;"/\x3e` +
+              `\x3c/numFmts\x3e` +
+              `\x3cfonts count="3"\x3e` +
+              `\x3cfont\x3e\x3csz val="11"/\x3e\x3cname val="Calibri"/\x3e\x3c/font\x3e` +
+              `\x3cfont\x3e\x3cb/\x3e\x3ccolor rgb="FFFFFFFF"/\x3e` +
+              `\x3csz val="11"/\x3e\x3cname val="Calibri"/\x3e\x3c/font\x3e` +
+              `\x3cfont\x3e\x3cb/\x3e\x3csz val="11"/\x3e\x3cname val="Calibri"/\x3e\x3c/font\x3e` +
+              `\x3c/fonts\x3e` +
+              `\x3cfills count="4"\x3e` +
+              `\x3cfill\x3e\x3cpatternFill patternType="none"/\x3e\x3c/fill\x3e` +
+              `\x3cfill\x3e\x3cpatternFill patternType="gray125"/\x3e\x3c/fill\x3e` +
+              `\x3cfill\x3e\x3cpatternFill patternType="solid"\x3e` +
+              `\x3cfgColor rgb="FF164E40"/\x3e\x3cbgColor indexed="64"/\x3e\x3c/patternFill\x3e\x3c/fill\x3e` +
+              `\x3cfill\x3e\x3cpatternFill patternType="solid"\x3e` +
+              `\x3cfgColor rgb="FFEAF5EB"/\x3e\x3cbgColor indexed="64"/\x3e\x3c/patternFill\x3e\x3c/fill\x3e` +
+              `\x3c/fills\x3e` +
+              `\x3cborders count="2"\x3e\x3cborder/\x3e\x3cborder\x3e` +
+              `\x3cleft style="thin"\x3e\x3ccolor rgb="FFD0D7D1"/\x3e\x3c/left\x3e` +
+              `\x3cright style="thin"\x3e\x3ccolor rgb="FFD0D7D1"/\x3e\x3c/right\x3e` +
+              `\x3ctop style="thin"\x3e\x3ccolor rgb="FFD0D7D1"/\x3e\x3c/top\x3e` +
+              `\x3cbottom style="thin"\x3e\x3ccolor rgb="FFD0D7D1"/\x3e\x3c/bottom\x3e` +
+              `\x3c/border\x3e\x3c/borders\x3e` +
+              `\x3ccellStyleXfs count="1"\x3e` +
+              `\x3cxf numFmtId="0" fontId="0" fillId="0" borderId="0"/\x3e` +
+              `\x3c/cellStyleXfs\x3e` +
+              `\x3ccellXfs count="8"\x3e` +
+              `\x3cxf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/\x3e` +
+              `\x3cxf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" ` +
+              `applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"\x3e` +
+              `\x3calignment horizontal="center" vertical="center"/\x3e\x3c/xf\x3e` +
+              `\x3cxf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" ` +
+              `applyNumberFormat="1" applyBorder="1" applyAlignment="1"\x3e` +
+              `\x3calignment horizontal="right"/\x3e\x3c/xf\x3e` +
+              `\x3cxf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" ` +
+              `applyNumberFormat="1" applyBorder="1" applyAlignment="1"\x3e` +
+              `\x3calignment horizontal="right"/\x3e\x3c/xf\x3e` +
+              `\x3cxf numFmtId="165" fontId="2" fillId="3" borderId="1" xfId="0" ` +
+              `applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"\x3e` +
+              `\x3calignment horizontal="right"/\x3e\x3c/xf\x3e` +
+              `\x3cxf numFmtId="164" fontId="2" fillId="3" borderId="1" xfId="0" ` +
+              `applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"\x3e` +
+              `\x3calignment horizontal="right"/\x3e\x3c/xf\x3e` +
+              `\x3cxf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" ` +
+              `applyFont="1" applyFill="1" applyBorder="1"/\x3e` +
+              `\x3cxf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" ` +
+              `applyNumberFormat="1" applyBorder="1"/\x3e` +
+              `\x3c/cellXfs\x3e\x3c/styleSheet\x3e`,
           },
         ];
         normSheets.forEach((s, i) => {
@@ -7467,11 +7613,11 @@
             /[&<>"']/g,
             (c) =>
               ({
-                "&": "&amp;",
-                "<": "&lt;",
-                ">": "&gt;",
-                '"': "&quot;",
-                "'": "&#39;",
+                "&": "\x26amp;",
+                "<": "\x26lt;",
+                ">": "\x26gt;",
+                '"': "\x26quot;",
+                "'": "\x26#39;",
               })[c],
           );
       const money = (n) =>
@@ -8315,6 +8461,8 @@
             try {
               ovRevenueCache = null;
               ovCogsCache = {};
+              sheetView.catalog = null;
+              forceExtRefresh = true;
               if (document.body.classList.contains("attendance-mode")) {
                 adminData = await api("/api/admin/state");
                 adminLoadedAt = Date.now();
@@ -8335,6 +8483,7 @@
               setSync(false);
               notify(e.message);
             } finally {
+              forceExtRefresh = false;
               b.disabled = false;
               b.classList.remove("spin");
             }
@@ -8343,6 +8492,7 @@
       }
       let bootBgCheckGen = 0;
       async function boot() {
+        window.__dqBooted = true;
         const gen = ++bootBgCheckGen;
         try {
           if (!gasToken && !loginStatus) {
@@ -8602,7 +8752,8 @@
       let ovRevenueCache = null,
         ovCogsCache = {},
         ovCompareMode = "month",
-        ovRenderGen = 0;
+        ovRenderGen = 0,
+        forceExtRefresh = false;
 
       function parseSheetNumber(v) {
         if (typeof v === "number") return Number.isFinite(v) ? v : 0;
@@ -11329,7 +11480,6 @@
           notify("Đã tạo mật khẩu. Bạn có thể đăng nhập.");
         });
       }
-      boot();
 
       function registration() {
         const d = modal(
@@ -11732,20 +11882,28 @@
       async function hubRevenueDashboard() {
         const box = $("#hubDash");
         let data;
-        try {
-          data = await api("/api/admin/revenue", {});
-        } catch (e) {
-          if (
-            tab === "hub" &&
-            !document.body.classList.contains("attendance-mode") &&
-            box &&
-            document.body.contains(box)
-          )
-            box.innerHTML =
-              '<section class="card"><h2>Doanh thu</h2><p class="muted">Không đọc được bảng "nguồn doanh thu CT": ' +
-              esc(e.message) +
-              "</p></section>";
-          return;
+        if (!forceExtRefresh && ovRevenueCache && !ovRevenueCache.error) {
+          data = ovRevenueCache;
+        } else {
+          try {
+            data = await api(
+              "/api/admin/revenue",
+              forceExtRefresh ? { refresh: true } : {},
+            );
+            ovRevenueCache = data || { daily: [], weekly: [] };
+          } catch (e) {
+            if (
+              tab === "hub" &&
+              !document.body.classList.contains("attendance-mode") &&
+              box &&
+              document.body.contains(box)
+            )
+              box.innerHTML =
+                '<section class="card"><h2>Doanh thu</h2><p class="muted">Không đọc được bảng "nguồn doanh thu CT": ' +
+                esc(e.message) +
+                "</p></section>";
+            return;
+          }
         }
         if (
           tab !== "hub" ||
@@ -12085,7 +12243,13 @@
         const hubGen = ++hubRenderGen;
         (async () => {
           try {
-            const catalog = await api("/api/admin/sheets/catalog", {});
+            const catalog =
+              !forceExtRefresh && sheetView.catalog
+                ? sheetView.catalog
+                : (sheetView.catalog = await api(
+                    "/api/admin/sheets/catalog",
+                    forceExtRefresh ? { refresh: true } : {},
+                  ));
             if (
               tab !== "hub" ||
               hubGen !== hubRenderGen ||
@@ -13577,6 +13741,17 @@
         };
         search.oninput = apply;
         panel.querySelectorAll("select").forEach((el) => (el.oninput = apply));
+      }
+      if (typeof boot === "function") {
+        boot();
+      } else {
+        try {
+          const s1 = (document.scripts[1]?.textContent || "").split("\n");
+          console.error("DQ_S1_DIAG_LEN=" + s1.length);
+          console.error("DQ_S1_DIAG_SLICE=" + JSON.stringify(s1.slice(2275, 2320)));
+        } catch (err) {
+          console.error("DQ_S1_DIAG_ERR=" + err.message);
+        }
       }
     </script>
   </body>
