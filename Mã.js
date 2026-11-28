@@ -315,6 +315,7 @@ function dqResolveUserAccess_(u) {
       canEditTerms: isOwner || isAccountant || isManager || isSupervisor,
       canImportSalary: isOwner || isAccountant || isManager || isSupervisor,
       canImportAttendance: isOwner || isAccountant || isManager || isSupervisor,
+      canEditAttendance: isOwner || isAccountant || isManager || isSupervisor,
       canPublish: isOwner || isAccountant || isManager || isSupervisor,
       canLock: isOwner || isAccountant,
       canEditRetention: isOwner || isAccountant,
@@ -797,7 +798,11 @@ const DQWEB = (() => {
         Math.abs(regular + ot - total) < 0.035,
         "Giờ thường + OT không khớp tổng: " + id + " ngày " + date,
       );
-      const rawHoursNum = Number(row["Giờ quẹt gốc"]);
+      const rawHoursVal = row["Giờ quẹt gốc"];
+      const rawHoursNum =
+        rawHoursVal !== undefined && rawHoursVal !== null && rawHoursVal !== ""
+          ? Number(rawHoursVal)
+          : NaN;
       const rawHours =
         Number.isFinite(rawHoursNum) && rawHoursNum >= 0 && rawHoursNum <= 24
           ? rawHoursNum
@@ -811,6 +816,42 @@ const DQWEB = (() => {
           .toUpperCase() === "CÓ" ||
         adjNote.indexOf("Đã đổi:") >= 0 ||
         adjNote.indexOf("Tăng cường") >= 0;
+      const warning = String(row["Cảnh báo"] || "").slice(0, 1000);
+      const rawRegVal = row["Giờ thường gốc"];
+      const rawRegNum =
+        rawRegVal !== undefined && rawRegVal !== null && rawRegVal !== ""
+          ? Number(rawRegVal)
+          : NaN;
+      const rawOtVal = row["Giờ OT gốc"];
+      const rawOtNum =
+        rawOtVal !== undefined && rawOtVal !== null && rawOtVal !== ""
+          ? Number(rawOtVal)
+          : NaN;
+      const hasRawReg =
+        Number.isFinite(rawRegNum) && rawRegNum >= 0 && rawRegNum <= 24;
+      const hasRawOt =
+        Number.isFinite(rawOtNum) && rawOtNum >= 0 && rawOtNum <= 24;
+      const validRawSplit =
+        hasRawReg &&
+        (hasRawOt
+          ? rawRegNum + rawOtNum <= 24.035
+          : rawOtVal === undefined || rawOtVal === null || rawOtVal === "");
+      const rawRegular = validRawSplit
+        ? Math.round(rawRegNum * 100) / 100
+        : !adjusted
+          ? regular
+          : undefined;
+      const rawOt = validRawSplit
+        ? Math.round(Math.min(24 - rawRegular, hasRawOt ? rawOtNum : 0) * 100) / 100
+        : !adjusted
+          ? ot
+          : undefined;
+      const rawWarning =
+        row["Cảnh báo gốc"] !== undefined && row["Cảnh báo gốc"] !== null
+          ? String(row["Cảnh báo gốc"]).slice(0, 1000)
+          : !adjusted
+            ? warning
+            : undefined;
       return {
         key,
         id,
@@ -821,9 +862,13 @@ const DQWEB = (() => {
         ot,
         total,
         rawHours,
+        ...(rawRegular != null && rawOt != null
+          ? { rawRegular, rawOt }
+          : {}),
+        ...(rawWarning !== undefined ? { rawWarning } : {}),
         adjusted,
         adjustmentNote: adjNote,
-        warning: String(row["Cảnh báo"] || "").slice(0, 1000),
+        warning,
         shift: String(row["Loại ca"] || "").slice(0, 200),
         in: String(row["Giờ vào"] || "").slice(0, 10),
         out: String(row["Giờ ra"] || "").slice(0, 10),
@@ -866,10 +911,11 @@ const DQWEB = (() => {
       note: String(v.note || "").slice(0, 1000),
     };
   }
-  function otRateForTerms(periodMonth, terms) {
+  function otRateForTerms(periodMonth, terms, allowStayOt = false) {
     if (!terms) return 0;
     if (terms.type === "monthly") {
-      if (terms.hoursPerDay >= 12 || terms.ftKind === "stay") return 0;
+      if ((terms.hoursPerDay >= 12 || terms.ftKind === "stay") && !allowStayOt)
+        return 0;
       if (terms.otRate != null && terms.otRate > 0) return terms.otRate;
       const otDays = standardDays(periodMonth, "minus2");
       return terms.hoursPerDay > 0
@@ -880,11 +926,30 @@ const DQWEB = (() => {
       ? terms.otRate
       : terms.rate;
   }
-  function calculate(batch, key, terms) {
-    const rows = batch.rows.filter((r) => r.key === key),
+  function dqGroupRowsByKey_(rows) {
+    const map = new Map();
+    for (let i = 0; i < (rows || []).length; i++) {
+      const r = rows[i];
+      if (!r || !r.key) continue;
+      let list = map.get(r.key);
+      if (!list) {
+        list = [];
+        map.set(r.key, list);
+      }
+      list.push(r);
+    }
+    return map;
+  }
+  function calculate(batch, key, terms, pregroupedRows) {
+    const rows = Array.isArray(pregroupedRows)
+        ? pregroupedRows
+        : batch.rows.filter((r) => r.key === key),
       days = standardDays(batch.period, terms?.daysMode),
       regular = rows.reduce((a, r) => a + r.regular, 0),
       rawOt = rows.reduce((a, r) => a + r.ot, 0),
+      adjustedOt = rows
+        .filter((r) => r.adjusted)
+        .reduce((a, r) => a + (Number(r.ot) || 0), 0),
       warnings = rows.filter((r) => r.warning).length,
       adjustedCount = rows.filter((r) => r.adjusted).length;
     const problems = [];
@@ -907,8 +972,12 @@ const DQWEB = (() => {
     const isFT12 =
       terms?.type === "monthly" &&
       (terms.hoursPerDay >= 12 || terms.ftKind === "stay");
-    const ot = isFT12 ? 0 : rawOt;
-    const effectiveOtRate = otRateForTerms(batch.period, terms);
+    const ot = isFT12 ? adjustedOt : rawOt;
+    const effectiveOtRate = isFT12
+      ? ot > 0
+        ? otRateForTerms(batch.period, terms, true)
+        : 0
+      : otRateForTerms(batch.period, terms, false);
     let base = null,
       overtime = null,
       estimate = null;
@@ -919,7 +988,7 @@ const DQWEB = (() => {
             ? terms.rate
             : terms.rate / days / terms.hoursPerDay),
       );
-      overtime = isFT12 ? 0 : Math.round(ot * effectiveOtRate);
+      overtime = isFT12 && !(ot > 0) ? 0 : Math.round(ot * effectiveOtRate);
       estimate =
         base +
         overtime +
@@ -940,6 +1009,27 @@ const DQWEB = (() => {
       overtime = null;
       estimate = null;
     }
+    const batchHist = Array.isArray(batch.attendanceHistory)
+      ? batch.attendanceHistory.filter((h) => h && h.key === key)
+      : [];
+    const rowHist = [];
+    rows.forEach((r) => {
+      if (Array.isArray(r.history)) {
+        r.history.forEach((h) => {
+          if (h) rowHist.push({ ...h, date: h.date || r.date });
+        });
+      }
+    });
+    const histSeen = new Set();
+    const editHistory = [...batchHist, ...rowHist]
+      .filter((h) => {
+        const hk = h.id || `${h.at}|${h.date}|${h.actor}|${h.action || ""}`;
+        if (histSeen.has(hk)) return false;
+        histSeen.add(hk);
+        return true;
+      })
+      .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
+      .slice(0, 50);
     return {
       key,
       name: rows[0]?.name,
@@ -957,6 +1047,7 @@ const DQWEB = (() => {
       overtime,
       estimate,
       rows,
+      editHistory,
       importedAt: batch.importedAt,
       publishedAt: batch.publishedAt || null,
     };
@@ -1752,10 +1843,120 @@ const DQWEB = (() => {
     }
     return db;
   }
+  const DQ_CACHE_SCHEMA = "v2026_11_29";
+  function dqCacheGet_(cache, key) {
+    try {
+      return cache.get(key);
+    } catch (e) {
+      return null;
+    }
+  }
+  function dqCachePutAll_(cache, entries, ttl) {
+    try {
+      if (typeof cache.putAll === "function") {
+        cache.putAll(entries, ttl);
+      } else {
+        Object.keys(entries).forEach((k) => cache.put(k, entries[k], ttl));
+      }
+    } catch (e) {}
+  }
+  function dqCacheGetAll_(cache, keys) {
+    try {
+      if (typeof cache.getAll === "function") {
+        return cache.getAll(keys) || {};
+      }
+      const out = {};
+      keys.forEach((k) => {
+        const v = cache.get(k);
+        if (v != null) out[k] = v;
+      });
+      return out;
+    } catch (e) {
+      return {};
+    }
+  }
+  function dqBuildAuthMeta_(db, rev) {
+    const users = Array.isArray(db?.users) ? db.users : [];
+    const salts = {};
+    let hasOwner = false;
+    for (let i = 0; i < users.length; i++) {
+      const u = users[i];
+      if (!u) continue;
+      if (dqResolveUserAccess_(u).roleGroup === "owner") hasOwner = true;
+      if (u.id && u.active && !u.needsReset && u.salt) {
+        salts[u.id] = u.salt;
+      }
+    }
+    return { rev: rev || "", setupRequired: !hasOwner, salts };
+  }
+  function dqSaveAuthMeta_(db, rev) {
+    try {
+      const cache = CacheService.getScriptCache();
+      const meta = dqBuildAuthMeta_(db, rev);
+      cache.put("dq_auth_meta_" + DQ_CACHE_SCHEMA, JSON.stringify(meta), 21600);
+    } catch (e) {}
+  }
+  function dqPutDbCache_(rawBase64, rev) {
+    try {
+      if (!rawBase64 || !rev) return;
+      const chunks = rawBase64.match(/[\s\S]{1,85000}/g) || [];
+      if (chunks.length > 20) return;
+      const cache = CacheService.getScriptCache();
+      const payload = {
+        ["dq_db_meta_" + DQ_CACHE_SCHEMA + "_" + rev]: JSON.stringify({
+          n: chunks.length,
+          h: digest(rawBase64),
+        }),
+      };
+      for (let i = 0; i < chunks.length; i++) {
+        payload["dq_db_" + DQ_CACHE_SCHEMA + "_" + rev + "_" + i] = chunks[i];
+      }
+      dqCachePutAll_(cache, payload, 21600);
+    } catch (e) {}
+  }
+  function dqGetDbCache_(rev) {
+    try {
+      if (!rev) return null;
+      const cache = CacheService.getScriptCache();
+      const metaRaw = dqCacheGet_(
+        cache,
+        "dq_db_meta_" + DQ_CACHE_SCHEMA + "_" + rev,
+      );
+      if (!metaRaw) return null;
+      const meta = JSON.parse(metaRaw);
+      if (!meta || !Number.isInteger(meta.n) || meta.n <= 0 || meta.n > 20)
+        return null;
+      const keys = [];
+      for (let i = 0; i < meta.n; i++) {
+        keys.push("dq_db_" + DQ_CACHE_SCHEMA + "_" + rev + "_" + i);
+      }
+      const got = dqCacheGetAll_(cache, keys);
+      let raw = "";
+      for (let i = 0; i < keys.length; i++) {
+        if (typeof got[keys[i]] !== "string") return null;
+        raw += got[keys[i]];
+      }
+      if (!equal(digest(raw), meta.h)) return null;
+      return JSON.parse(
+        Utilities.newBlob(Utilities.base64Decode(raw)).getDataAsString("UTF-8"),
+      );
+    } catch (e) {
+      return null;
+    }
+  }
   function load() {
+    const rev = props().getProperty("DQ_DB_CACHE_REV") || "";
+    if (rev) {
+      const cached = dqGetDbCache_(rev);
+      if (cached) {
+        return cached._seedMergedV2 === 2
+          ? cached
+          : mergeMigrationSeed_(cached, true);
+      }
+    }
     const book = storage();
-    if (!book)
-      return mergeMigrationSeed_(
+    if (!book) {
+      const fresh = mergeMigrationSeed_(
         {
           version: 2,
           users: [],
@@ -1768,6 +1969,9 @@ const DQWEB = (() => {
         },
         false,
       );
+      dqSaveAuthMeta_(fresh, "");
+      return fresh;
+    }
     const rows = book.getSheetByName("Storage").getDataRange().getValues();
     const count = Number(rows[0][0]),
       expected = rows[0][1];
@@ -1786,7 +1990,27 @@ const DQWEB = (() => {
     const parsed = JSON.parse(
       Utilities.newBlob(Utilities.base64Decode(raw)).getDataAsString("UTF-8"),
     );
-    return mergeMigrationSeed_(parsed, true);
+    const merged = mergeMigrationSeed_(parsed, true);
+    const initRev = rev || random().slice(0, 16);
+    if (!rev) {
+      try {
+        props().setProperty("DQ_DB_CACHE_REV", initRev);
+      } catch (e) {}
+    }
+    if (merged._seedMergedV2 === 2) {
+      dqPutDbCache_(raw, initRev);
+    } else {
+      merged._seedMergedV2 = 2;
+      try {
+        const mergedRaw = Utilities.base64Encode(
+          JSON.stringify(merged),
+          Utilities.Charset.UTF_8,
+        );
+        dqPutDbCache_(mergedRaw, initRev);
+      } catch (e) {}
+    }
+    dqSaveAuthMeta_(merged, initRev);
+    return merged;
   }
   function write(db) {
     let book = storage();
@@ -1806,6 +2030,7 @@ const DQWEB = (() => {
         prev.insertRowsAfter(prev.getMaxRows(), old.length - prev.getMaxRows());
       prev.getRange(1, 1, old.length, old[0].length).setValues(old);
     }
+    db._seedMergedV2 = 2;
     const raw = Utilities.base64Encode(
         JSON.stringify(db),
         Utilities.Charset.UTF_8,
@@ -1817,6 +2042,10 @@ const DQWEB = (() => {
     sh.getRange(1, 1, rows.length, 2).setValues(rows);
     SpreadsheetApp.flush();
     linkedDbId_(book.getId());
+    const nextRev = random().slice(0, 16);
+    props().setProperty("DQ_DB_CACHE_REV", nextRev);
+    dqPutDbCache_(raw, nextRev);
+    dqSaveAuthMeta_(db, nextRev);
   }
   function record(d, actor, action, detail) {
     d.audit.push({ at: new Date().toISOString(), actor, action, detail });
@@ -1942,8 +2171,32 @@ const DQWEB = (() => {
       typeof action === "string" && JSON.stringify(b).length < 8000000,
       "Yêu cầu không hợp lệ.",
     );
-    const d = load(),
-      cache = CacheService.getScriptCache();
+    const cache = CacheService.getScriptCache();
+    if ((action === "/api/status" && !token) || action === "/api/challenge") {
+      try {
+        const authMetaRaw = dqCacheGet_(cache, "dq_auth_meta_" + DQ_CACHE_SCHEMA);
+        if (authMetaRaw) {
+          const authMeta = JSON.parse(authMetaRaw);
+          if (authMeta && authMeta.setupRequired === false) {
+            if (action === "/api/status") {
+              return {
+                setupRequired: false,
+                local: false,
+                secure: true,
+                user: null,
+                csrf: "gas",
+              };
+            }
+            const cid = String(b.id || "").slice(0, 100);
+            const salt =
+              (authMeta.salts && authMeta.salts[cid]) ||
+              digest("not-a-user:" + cid + ScriptApp.getScriptId());
+            return { salt, iterations: ITERATIONS };
+          }
+        }
+      } catch (e) {}
+    }
+    const d = load();
     let ses = null;
     try {
       ses = JSON.parse(
@@ -2041,6 +2294,7 @@ const DQWEB = (() => {
           "/api/admin/employee-group",
           "/api/admin/delete-employee",
           "/api/admin/import",
+          "/api/admin/attendance-edit",
           "/api/admin/terms",
           "/api/admin/publish",
           "/api/admin/lock",
@@ -2155,16 +2409,14 @@ const DQWEB = (() => {
       return {
         entries: Object.values(d.batches)
           .filter((x) => x.published && x.rows.some((r) => r.key === u.key))
-          .map((x) => ({
-            ...calculate(x, u.key, d.terms[x.period + "|" + u.key]),
-            retention: retentionAt(d, u.key, x.period, true),
-            payment: paymentSummary(
-              d,
-              u.key,
-              x.period,
-              calculate(x, u.key, d.terms[x.period + "|" + u.key]).estimate,
-            ),
-          })),
+          .map((x) => {
+            const c = calculate(x, u.key, d.terms[x.period + "|" + u.key]);
+            return {
+              ...c,
+              retention: retentionAt(d, u.key, x.period, true),
+              payment: paymentSummary(d, u.key, x.period, c.estimate),
+            };
+          }),
         requests: ownRequests(d, u),
         notifications: userNotices(d, u),
       };
@@ -2197,16 +2449,14 @@ const DQWEB = (() => {
           .filter((x) => x.published && x.rows.some((r) => r.key === u.key))
           .filter((x) => !b.period || x.period === b.period)
           .filter((x) => afterSince(batchChangedAt(x)))
-          .map((x) => ({
-            ...calculate(x, u.key, d.terms[x.period + "|" + u.key]),
-            retention: retentionAt(d, u.key, x.period, true),
-            payment: paymentSummary(
-              d,
-              u.key,
-              x.period,
-              calculate(x, u.key, d.terms[x.period + "|" + u.key]).estimate,
-            ),
-          }));
+          .map((x) => {
+            const c = calculate(x, u.key, d.terms[x.period + "|" + u.key]);
+            return {
+              ...c,
+              retention: retentionAt(d, u.key, x.period, true),
+              payment: paymentSummary(d, u.key, x.period, c.estimate),
+            };
+          });
         return {
           schemaVersion: 1,
           syncedAt,
@@ -2260,7 +2510,8 @@ const DQWEB = (() => {
         .filter((x) => allowedSet.has(x.branch) && (!reqPeriod || x.period === reqPeriod))
         .filter((x) => afterSince(batchChangedAt(x)))
         .map((x) => {
-          const keys = [...new Set(x.rows.map((r) => r.key))].filter(inTeamScope);
+          const rowsByKey = dqGroupRowsByKey_(x.rows);
+          const keys = [...rowsByKey.keys()].filter(inTeamScope);
           return {
             branch: x.branch,
             period: x.period,
@@ -2271,16 +2522,19 @@ const DQWEB = (() => {
             locked: !!x.locked,
             lockedAt: x.lockedAt || null,
             rows: includeAttendanceRows ? x.rows.filter((r) => inTeamScope(r.key)) : undefined,
-            employees: keys.map((k) => ({
-              ...calculate(x, k, d.terms[x.period + "|" + k]),
-              retention: retentionAt(d, k, x.period),
-              payment: paymentSummary(
-                d,
+            employees: keys.map((k) => {
+              const c = calculate(
+                x,
                 k,
-                x.period,
-                calculate(x, k, d.terms[x.period + "|" + k]).estimate,
-              ),
-            })),
+                d.terms[x.period + "|" + k],
+                rowsByKey.get(k) || [],
+              );
+              return {
+                ...c,
+                retention: retentionAt(d, k, x.period),
+                payment: paymentSummary(d, k, x.period, c.estimate),
+              };
+            }),
           };
         });
       const scopedTerms = {};
@@ -2457,20 +2711,24 @@ const DQWEB = (() => {
       const scopedBatches = Object.values(d.batches)
         .filter((x) => allowedSet.has(x.branch))
         .map((x) => {
-          const keys = [...new Set(x.rows.map((r) => r.key))].filter(inTeamScope);
+          const rowsByKey = dqGroupRowsByKey_(x.rows);
+          const keys = [...rowsByKey.keys()].filter(inTeamScope);
           return {
             ...x,
             rows: undefined,
-            employees: keys.map((k) => ({
-              ...calculate(x, k, d.terms[x.period + "|" + k]),
-              retention: retentionAt(d, k, x.period),
-              payment: paymentSummary(
-                d,
+            employees: keys.map((k) => {
+              const c = calculate(
+                x,
                 k,
-                x.period,
-                calculate(x, k, d.terms[x.period + "|" + k]).estimate,
-              ),
-            })),
+                d.terms[x.period + "|" + k],
+                rowsByKey.get(k) || [],
+              );
+              return {
+                ...c,
+                retention: retentionAt(d, k, x.period),
+                payment: paymentSummary(d, k, x.period, c.estimate),
+              };
+            }),
           };
         });
       const scopedRequests = (d.requests || [])
@@ -3115,6 +3373,261 @@ const DQWEB = (() => {
       write(d);
       return { count: batch.rows.length };
     }
+    if (action === "/api/admin/attendance-edit") {
+      requirePerm("canEditAttendance", "Bạn không có quyền chỉnh sửa giờ công.");
+      const month = period(b.period),
+        key = employeeKey(b.branch, b.employeeId),
+        branch = ensureBranchAllowed(key.split("|")[0]),
+        idPart = key.split("|").slice(1).join("|"),
+        batch = d.batches[month + "|" + branch];
+      ensure(batch, "Chưa có kỳ công của quán/tháng này.");
+      assertPeriodEditable(d, branch, month);
+      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
+        ensure(
+          employeeTeamOf(d, key) === "inside",
+          "Tài khoản của bạn chỉ được chỉnh dữ liệu bộ phận Team trong (Bếp).",
+        );
+      }
+      const rawChanges = Array.isArray(b.changes)
+        ? b.changes
+        : b.date
+          ? [b]
+          : [];
+      ensure(
+        rawChanges.length > 0 && rawChanges.length <= 31,
+        "Cần ít nhất 1 ngày (tối đa 31 ngày) để cập nhật giờ công.",
+      );
+      const existingName =
+        batch.rows.find((r) => r.key === key)?.name ||
+        d.salaryProfiles?.[key]?.name ||
+        dqEmployeeGroups_(d).find((g) => g.key === key)?.name ||
+        "";
+      ensure(existingName, "Không tìm thấy nhân viên trong kỳ công hoặc danh mục nhân sự.");
+      const maxDays = standardDays(month, "full");
+      const r2 = (n) => Math.round(n * 100) / 100;
+      const now = new Date().toISOString();
+      const actorName = u.name || u.id;
+      const seenDates = new Set();
+      const auditItems = [];
+      if (!Array.isArray(batch.attendanceHistory)) batch.attendanceHistory = [];
+      for (const item of rawChanges) {
+        const dStr = String(item?.date || "").trim();
+        ensure(
+          /^20\d{2}-\d{2}-\d{2}$/.test(dStr) && dStr.startsWith(month + "-"),
+          "Ngày công không hợp lệ: " + dStr,
+        );
+        const dayNum = Number(dStr.slice(8, 10));
+        ensure(
+          Number.isInteger(dayNum) && dayNum >= 1 && dayNum <= maxDays,
+          "Ngày công nằm ngoài số ngày trong tháng: " + dStr,
+        );
+        ensure(!seenDates.has(dStr), "Trùng ngày trong danh sách chỉnh sửa: " + dStr);
+        seenDates.add(dStr);
+        const existing = batch.rows.find((r) => r.key === key && r.date === dStr);
+        if (item.reset === true) {
+          ensure(existing, "Không có dữ liệu gốc để khôi phục cho ngày " + dStr);
+          const prevSnap = {
+            regular: existing.regular,
+            ot: existing.ot,
+            warning: existing.warning || "",
+          };
+          if (existing.rawRegular != null && existing.rawOt != null) {
+            existing.regular = existing.rawRegular;
+            existing.ot = existing.rawOt;
+            existing.total = r2(existing.regular + existing.ot);
+            existing.warning = existing.rawWarning ?? "";
+          } else {
+            const rawH = Number.isFinite(existing.rawHours) ? existing.rawHours : existing.total;
+            existing.regular = r2(rawH);
+            existing.ot = 0;
+            existing.total = r2(rawH);
+          }
+          existing.adjusted = false;
+          existing.adjustmentNote = "";
+          delete existing.adjustedBy;
+          delete existing.adjustedAt;
+          const resetReason =
+            String(item.note ?? "").trim().slice(0, 500) ||
+            "Khôi phục giờ công gốc";
+          const histEntry = {
+            id: random().slice(0, 12),
+            at: now,
+            actor: u.id,
+            actorName,
+            date: dStr,
+            action: "reset",
+            before: prevSnap,
+            after: {
+              regular: existing.regular,
+              ot: existing.ot,
+              warning: existing.warning || "",
+            },
+            reason: resetReason,
+          };
+          existing.history = [
+            ...(Array.isArray(existing.history) ? existing.history : []),
+            histEntry,
+          ].slice(-25);
+          batch.attendanceHistory.push({
+            ...histEntry,
+            key,
+            employeeName: existingName,
+          });
+          auditItems.push({
+            date: dStr,
+            reset: true,
+            before: prevSnap,
+            after: histEntry.after,
+            regular: existing.regular,
+            ot: existing.ot,
+            reason: resetReason,
+          });
+          continue;
+        }
+        const regular = r2(amount(Number(item.regular), "Giờ thường", 24));
+        const ot = r2(amount(Number(item.ot ?? 0), "Giờ OT", 24));
+        ensure(
+          regular + ot <= 24,
+          "Tổng giờ thường + OT ngày " + dStr + " không vượt quá 24 giờ.",
+        );
+        const total = r2(regular + ot);
+        const note = String(item.note ?? "").trim().slice(0, 500);
+        const shiftVal =
+          item.shift !== undefined ? String(item.shift || "").slice(0, 200) : undefined;
+        const inVal =
+          item.in !== undefined ? String(item.in || "").slice(0, 10) : undefined;
+        const outVal =
+          item.out !== undefined ? String(item.out || "").slice(0, 10) : undefined;
+        if (existing) {
+          if (existing.rawRegular == null) existing.rawRegular = existing.regular;
+          if (existing.rawOt == null) existing.rawOt = existing.ot;
+          if (existing.rawWarning == null) existing.rawWarning = existing.warning || "";
+          if (existing.rawHours == null) existing.rawHours = existing.total;
+          const prevReg = existing.regular,
+            prevOt = existing.ot,
+            prevWarn = existing.warning || "";
+          existing.regular = regular;
+          existing.ot = ot;
+          existing.total = total;
+          existing.adjusted = true;
+          existing.adjustedBy = u.id;
+          existing.adjustedAt = now;
+          existing.adjustmentNote =
+            note || existing.adjustmentNote || "Điều chỉnh giờ công trực tiếp";
+          if (shiftVal !== undefined) existing.shift = shiftVal;
+          if (inVal !== undefined) existing.in = inVal;
+          if (outVal !== undefined) existing.out = outVal;
+          if (item.clearWarning !== false) existing.warning = "";
+          else if (item.warning !== undefined)
+            existing.warning = String(item.warning || "").slice(0, 1000);
+          const histEntry = {
+            id: random().slice(0, 12),
+            at: now,
+            actor: u.id,
+            actorName,
+            date: dStr,
+            action: "edit",
+            before: { regular: prevReg, ot: prevOt, warning: prevWarn },
+            after: { regular, ot, warning: existing.warning || "" },
+            reason: existing.adjustmentNote,
+          };
+          existing.history = [
+            ...(Array.isArray(existing.history) ? existing.history : []),
+            histEntry,
+          ].slice(-25);
+          batch.attendanceHistory.push({
+            ...histEntry,
+            key,
+            employeeName: existingName,
+          });
+          auditItems.push({
+            date: dStr,
+            before: { regular: prevReg, ot: prevOt },
+            after: { regular, ot },
+            note: existing.adjustmentNote,
+          });
+        } else {
+          ensure(batch.rows.length < 10000, "Bảng công đã đạt giới hạn 10.000 dòng.");
+          const addReason = note || "Bổ sung giờ công trực tiếp";
+          const histEntry = {
+            id: random().slice(0, 12),
+            at: now,
+            actor: u.id,
+            actorName,
+            date: dStr,
+            action: "add",
+            before: null,
+            after: { regular, ot, warning: "" },
+            reason: addReason,
+          };
+          batch.rows.push({
+            key,
+            id: idPart,
+            branch,
+            name: existingName,
+            date: dStr,
+            regular,
+            ot,
+            total,
+            rawHours: 0,
+            rawRegular: 0,
+            rawOt: 0,
+            rawWarning: "",
+            adjusted: true,
+            adjustedBy: u.id,
+            adjustedAt: now,
+            adjustmentNote: addReason,
+            warning: "",
+            shift: shiftVal || "Điều chỉnh thủ công",
+            in: inVal || "",
+            out: outVal || "",
+            history: [histEntry],
+          });
+          batch.attendanceHistory.push({
+            ...histEntry,
+            key,
+            employeeName: existingName,
+          });
+          auditItems.push({
+            date: dStr,
+            added: true,
+            after: { regular, ot },
+            note: addReason,
+          });
+        }
+      }
+      if (batch.attendanceHistory.length > 300) {
+        batch.attendanceHistory = batch.attendanceHistory.slice(-300);
+      }
+      batch.rows.sort((a, z) => a.key.localeCompare(z.key) || a.date.localeCompare(z.date));
+      const wasPublished = !!batch.published;
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = now;
+      applySalaryProfiles(d, batch);
+      record(
+        d,
+        u.id,
+        "attendance-edit",
+        JSON.stringify({
+          key: month + "|" + key,
+          employeeName: existingName,
+          actorName,
+          count: auditItems.length,
+          changes: auditItems,
+        }),
+      );
+      write(d);
+      return {
+        ok: true,
+        key,
+        period: month,
+        branch,
+        updatedCount: auditItems.length,
+        wasPublished,
+        employee: calculate(batch, key, d.terms[month + "|" + key]),
+      };
+    }
     if (action === "/api/admin/terms") {
       requirePerm("canEditTerms", "Bạn không có quyền chỉnh cấu hình mức lương.");
       const month = period(b.period),
@@ -3126,6 +3639,12 @@ const DQWEB = (() => {
         "Chưa có công của người này.",
       );
       assertPeriodEditable(d, branch, month);
+      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
+        ensure(
+          employeeTeamOf(d, key) === "inside",
+          "Tài khoản của bạn chỉ được chỉnh dữ liệu bộ phận Team trong (Bếp).",
+        );
+      }
       const oldTerms = d.terms[month + "|" + key] || null;
       const now = new Date().toISOString();
       d.terms[month + "|" + key] = { ...validateTerms(b.terms), updatedAt: now };
@@ -3693,9 +4212,15 @@ const DQWEB = (() => {
   function syncPayrollRows() {
     const d = load(),
       at = new Date().toISOString();
-    return Object.values(d.batches).flatMap((batch) =>
-      [...new Set(batch.rows.map((r) => r.key))].map((key) => {
-        const e = calculate(batch, key, d.terms[batch.period + "|" + key]),
+    return Object.values(d.batches).flatMap((batch) => {
+      const rowsByKey = dqGroupRowsByKey_(batch.rows);
+      return [...rowsByKey.keys()].map((key) => {
+        const e = calculate(
+            batch,
+            key,
+            d.terms[batch.period + "|" + key],
+            rowsByKey.get(key) || [],
+          ),
           t = e.terms || {},
           p = paymentSummary(d, key, batch.period, e.estimate);
         return [
@@ -3725,8 +4250,8 @@ const DQWEB = (() => {
               : "Bản nháp",
           at,
         ];
-      }),
-    );
+      });
+    });
   }
   return { call, callWithApiKey, syncPayrollRows };
 })();
@@ -43010,6 +43535,7 @@ function doPost(e) {
         "/api/admin/employee-group",
         "/api/admin/delete-employee",
         "/api/admin/import",
+        "/api/admin/attendance-edit",
         "/api/admin/terms",
         "/api/admin/publish",
         "/api/admin/lock",

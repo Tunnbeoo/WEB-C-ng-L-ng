@@ -1199,6 +1199,109 @@
       .salary-sync-box button {
         width: 100%;
       }
+      .metric strong,
+      .tablewrap td {
+        font-variant-numeric: tabular-nums;
+      }
+      .boost-btn:hover:not(:disabled),
+      .btn:hover:not(:disabled) {
+        filter: brightness(0.96);
+      }
+      #attToastHost {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 10050;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: min(380px, calc(100vw - 32px));
+        pointer-events: none;
+      }
+      .att-toast {
+        pointer-events: auto;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--card);
+        color: var(--text);
+        border: 1px solid var(--line);
+        box-shadow: 0 10px 28px rgba(8, 30, 20, 0.16);
+        animation: attToastIn 0.16s ease-out;
+      }
+      .att-toast.is-pulse {
+        animation: attToastPulse 0.25s ease-out;
+      }
+      .att-toast-ico {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 13px;
+        background: #e3f5ec;
+        color: #066247;
+      }
+      .att-toast.error .att-toast-ico {
+        background: #fdecea;
+        color: #a2342a;
+      }
+      .att-toast.warning .att-toast-ico {
+        background: #fdf1dc;
+        color: #8a5a12;
+      }
+      .att-toast.info .att-toast-ico {
+        background: #e8f0fb;
+        color: #2c5aa0;
+      }
+      .att-toast-body {
+        flex: 1;
+        min-width: 0;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .att-toast-body strong {
+        display: block;
+        font-size: 13px;
+        margin-bottom: 2px;
+      }
+      .att-toast-close {
+        background: transparent;
+        border: 0;
+        color: var(--muted);
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 4px;
+      }
+      dialog.att-confirm-dlg {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 20px;
+        max-width: 440px;
+        width: min(440px, calc(100vw - 24px));
+        background: var(--card);
+        color: var(--text);
+        box-shadow: 0 18px 48px rgba(8, 30, 20, 0.24);
+      }
+      dialog.att-confirm-dlg::backdrop {
+        background: rgba(8, 20, 15, 0.52);
+      }
+      @keyframes attToastIn {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes attToastPulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.02); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .att-toast { animation: none; }
+      }
     </style>
   </head>
 
@@ -6938,10 +7041,12 @@
           };
         }
         let pairs = [];
-        if (
+        const useSlotPairs =
           records?.length &&
-          records.every((r) => Number.isInteger(r.punchSlot))
-        ) {
+          records.every((r) => Number.isInteger(r.punchSlot)) &&
+          records.length <= 4 &&
+          !records.some((r) => r.punchSlot > 5);
+        if (useSlotPairs) {
           const slots = new Map(records.map((r) => [r.punchSlot, r.time]));
           for (const [a, b] of [
             [2, 3],
@@ -6968,8 +7073,12 @@
                 const hp = relHour(p);
                 return hp >= 13.0 && hp <= 20.0 && hp - h >= 0.25;
               });
+              const hasLaterEveningOut = punches.slice(i + 1).some((p) => {
+                const hp = relHour(p);
+                return hp >= 18.5 && hp - h >= 0.25;
+              });
               if (
-                (h <= 13.85 && hasLaterAfternoonIn) ||
+                (h <= 14.5 && (hasLaterAfternoonIn || hasLaterEveningOut)) ||
                 (h <= 15.0 && i === punches.length - 1)
               ) {
                 mOutIdx = i;
@@ -6993,7 +7102,10 @@
           }
           if (aInIdx >= 0) {
             for (let i = punches.length - 1; i > aInIdx; i--) {
-              if (relHour(punches[i]) >= 20.0) {
+              if (
+                relHour(punches[i]) >= 18.5 &&
+                relHour(punches[i]) - relHour(punches[aInIdx]) >= 1.0
+              ) {
                 aOutIdx = i;
                 break;
               }
@@ -7109,6 +7221,47 @@
           );
         return { grace, threshold, enabled: $("#longShiftRound").checked };
       }
+      function activeOverrideBranch() {
+        const mode = $("#payrollBranch")?.value || payrollBranchMode || "AUTO";
+        if (DQ_BRANCHES.includes(mode)) return mode;
+        const guess = $("#payrollBranch")?.dataset?.guess || "";
+        return DQ_BRANCHES.includes(guess) ? guess : "";
+      }
+      function getDayOverride(empId, dateText, branch = activeOverrideBranch()) {
+        const nid = normalizeEmpId(empId);
+        if (!nid || !dateText) return null;
+        if (branch) {
+          const brOv = actualHourOverrides[`${branch}|${nid}|${dateText}`];
+          if (brOv && Number.isFinite(Number(brOv.actualHours))) return brOv;
+        }
+        const leg = actualHourOverrides[`${nid}|${dateText}`];
+        if (
+          leg &&
+          Number.isFinite(Number(leg.actualHours)) &&
+          (!leg.branch || !branch || leg.branch === branch)
+        ) {
+          return leg;
+        }
+        return null;
+      }
+      function setDayOverride(empId, dateText, data, branch = activeOverrideBranch()) {
+        const nid = normalizeEmpId(empId);
+        if (!nid || !dateText) return;
+        const key = branch ? `${branch}|${nid}|${dateText}` : `${nid}|${dateText}`;
+        actualHourOverrides[key] = {
+          ...data,
+          empId: nid,
+          date: dateText,
+          branch: branch || data.branch || "",
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      function deleteDayOverride(empId, dateText, branch = activeOverrideBranch()) {
+        const nid = normalizeEmpId(empId);
+        if (!nid || !dateText) return;
+        if (branch) delete actualHourOverrides[`${branch}|${nid}|${dateText}`];
+        delete actualHourOverrides[`${nid}|${dateText}`];
+      }
       function calculate() {
         if (!rawPunches.length) return;
         const ruleSettings = attendanceRuleSettings();
@@ -7116,6 +7269,7 @@
         if ($("#payrollBranch")) {
           $("#payrollBranch").dataset.guess = detectPayrollBranch(rawPunches, rawFileName);
         }
+        const activeOvBranch = activeOverrideBranch();
         const penaltyExemptIds = parsePenaltyExemptIds(),
           cutoff = Math.max(0, Math.min(8, +$("#cutoff").value || 4)),
           dupMs = Math.max(0, +$("#dupMin").value || 2) * 60000;
@@ -7247,8 +7401,7 @@
           ) {
             let dropped = 0;
             for (const [k, g] of maxDayGroups) {
-              const ovKey = `${g.id}|${fmtDate(g.day)}`;
-              const ov = actualHourOverrides[ovKey];
+              const ov = getDayOverride(g.id, fmtDate(g.day), activeOvBranch);
               if (ov && Number.isFinite(Number(ov.actualHours))) continue;
               groups.delete(k);
               dropped++;
@@ -7278,13 +7431,19 @@
         }
         for (const [oKey, ov] of Object.entries(actualHourOverrides || {})) {
           if (!ov || !Number.isFinite(Number(ov.actualHours))) continue;
+          const oParts = oKey.split("|");
+          const keyBr = DQ_BRANCHES.includes(oParts[0]) ? oParts[0] : "";
+          const ovBr = ov.branch || keyBr;
           const dm = String(ov.date || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
           if (!dm) continue;
           if (`${dm[3]}-${dm[2]}` !== monthFilter.chosen) continue;
-          const oid = normalizeEmpId(ov.empId || oKey.split("|")[0]);
+          const oid = normalizeEmpId(ov.empId || (keyBr ? oParts[1] : oParts[0]));
           if (!oid || !empMeta.has(oid) || existingEmpDates.has(`${oid}|${ov.date}`))
             continue;
           const meta = empMeta.get(oid);
+          const empProfile = getPayrollProfile(oid, meta.name, meta.deptHint || meta.dept);
+          const targetBr = empProfile?.branch || activeOvBranch;
+          if (ovBr && targetBr && ovBr !== targetBr) continue;
           const day = new Date(+dm[3], +dm[2] - 1, +dm[1]);
           groups.set(`${oid}|${meta.name}|${dm[3]}-${dm[2]}-${dm[1]}`, {
             id: oid,
@@ -7369,15 +7528,31 @@
           }
 
           const dateText = fmtDate(g.day);
-          const overrideKey = `${g.id}|${dateText}`;
-          const override = actualHourOverrides[overrideKey];
+          const payrollProfile = dayProfile;
+          const empBranchForOv = payrollProfile?.branch || activeOvBranch;
+          const override = getDayOverride(g.id, dateText, empBranchForOv);
           const hasOverride = !!(
             override && Number.isFinite(Number(override.actualHours))
           );
+          const hasExplicitSplitOverride = !!(
+            hasOverride &&
+            override.regularHours != null &&
+            Number.isFinite(Number(override.regularHours)) &&
+            override.otHours != null &&
+            Number.isFinite(Number(override.otHours))
+          );
           const isPlaceholderOnly = !!(g.noPunchPlaceholder && !hasOverride);
-          const effectiveActual = hasOverride
-            ? Math.max(0, Math.min(24, Number(override.actualHours)))
-            : rawActual;
+          const effectiveActual = hasExplicitSplitOverride
+            ? Math.max(
+                0,
+                Math.min(
+                  24,
+                  Number(override.regularHours) + Number(override.otHours),
+                ),
+              )
+            : hasOverride
+              ? Math.max(0, Math.min(24, Number(override.actualHours)))
+              : rawActual;
           const adjusted = hasOverride;
           const adjustmentNote = hasOverride
             ? String(
@@ -7386,7 +7561,6 @@
               ).trim()
             : "";
 
-          const payrollProfile = dayProfile;
           const teamNgoai = payrollProfile
             ? payrollProfile.team === "TEAM NGOÀI"
             : isTeamNgoai(g.dept);
@@ -7401,185 +7575,228 @@
               ? "TEAM TRONG"
               : "KHÁC/CHƯA XÁC ĐỊNH";
 
-          let regularHours = 0,
-            otHours = 0,
-            counted = 0,
-            otStartLabel = "-",
-            caLabel = "",
-            split12Info = null;
+          const evalDayRules = (applyOverride) => {
+            const effAdjusted = !!applyOverride;
+            const effPlaceholder =
+              !!(g.noPunchPlaceholder && !effAdjusted) ||
+              (!effAdjusted && g.matrixHours == null && g.punches.length === 0);
+            const effSplitOverride = !!(effAdjusted && hasExplicitSplitOverride);
+            const effActual = effSplitOverride
+              ? Math.max(
+                  0,
+                  Math.min(
+                    24,
+                    Number(override.regularHours) + Number(override.otHours),
+                  ),
+                )
+              : effAdjusted
+                ? effectiveActual
+                : rawActual;
+            let rReg = 0,
+              rOt = 0,
+              rCounted = 0,
+              rOtStart = "-",
+              rCaLabel = "",
+              rSplit12 = null;
 
-          if (isPlaceholderOnly) {
-            counted = 0;
-            regularHours = 0;
-            otHours = 0;
-            otStartLabel = "-";
-            caLabel = g.unassignedShiftInMachine
-              ? "Chưa có giờ Vào/Ra trong file (Ca: -)"
-              : "Chưa có giờ Vào/Ra trong file";
-          } else if (is12) {
-            // FT 12h / ở lại: KHÔNG CÓ OT.
-            if (hasOverride) {
-              counted = Math.min(24, Math.max(0, effectiveActual));
-              regularHours = counted;
-              otHours = 0;
-              otStartLabel = "-";
-              caLabel = `${teamLabel} - ca 12h (đã chỉnh giờ thực tế), không OT`;
-            } else if (g.matrixHours != null || isCui2Col) {
-              counted = Math.min(12, effectiveActual);
-              regularHours = counted;
-              otHours = 0;
-              otStartLabel = "-";
-              caLabel = `${teamLabel} - ca 12h (${g.matrixHours != null ? "Bảng giờ công" : "Báo cáo Vào/Ra"}), không OT`;
-            } else if (
-              g.punches.length < 4 &&
-              (detectedShift === "08-20" ||
-                (g.punches.length >= 2 && g.punches[0].getHours() >= 11))
-            ) {
-              const capHours =
-                detectedShift && shiftScheduledHours(detectedShift) > 0
-                  ? Math.min(12, shiftScheduledHours(detectedShift))
-                  : 12;
-              counted = Math.min(capHours, rawActual);
-              regularHours = counted;
-              otHours = 0;
-              otStartLabel = "-";
-              caLabel = `${teamLabel} - ca ${detectedShift || "thẳng"} (HS 12h), không OT`;
-            } else {
-              split12Info = calc12hSplitShift(
-                g.punches,
-                g.records,
-                payrollProfile?.branch === "LVT",
-              );
-              counted = Math.min(split12Info.hours, 12);
-              regularHours = counted;
-              otHours = 0;
-              otStartLabel = "-";
-              caLabel =
+            if (effPlaceholder) {
+              rCounted = 0;
+              rReg = 0;
+              rOt = 0;
+              rOtStart = "-";
+              rCaLabel = g.unassignedShiftInMachine
+                ? "Chưa có giờ Vào/Ra trong file (Ca: -)"
+                : "Chưa có giờ Vào/Ra trong file";
+            } else if (effSplitOverride) {
+              rReg = Math.max(0, Math.min(24, Number(override.regularHours)));
+              rOt = Math.max(0, Math.min(24 - rReg, Number(override.otHours)));
+              rCounted = rReg + rOt;
+              rOtStart = rOt > 0 ? "Chỉnh tay" : "-";
+              rCaLabel = `${teamLabel} - đã chỉnh tay (${num(rReg)}h thường${rOt > 0 ? " + " + num(rOt) + "h OT" : ", không OT"})`;
+            } else if (is12) {
+              // FT 12h / ở lại: KHÔNG CÓ OT (trừ khi chỉnh tay có OT).
+              if (effAdjusted) {
+                rCounted = Math.min(24, Math.max(0, effActual));
+                rReg = rCounted;
+                rOt = 0;
+                rOtStart = "-";
+                rCaLabel = `${teamLabel} - ca 12h (đã chỉnh giờ thực tế), không OT`;
+              } else if (g.matrixHours != null || isCui2Col) {
+                rCounted = Math.min(12, effActual);
+                rReg = rCounted;
+                rOt = 0;
+                rOtStart = "-";
+                rCaLabel = `${teamLabel} - ca 12h (${g.matrixHours != null ? "Bảng giờ công" : "Báo cáo Vào/Ra"}), không OT`;
+              } else if (
+                g.punches.length < 4 &&
+                (detectedShift === "08-20" ||
+                  detectedShift === "11-23" ||
+                  (g.punches.length >= 2 && g.punches[0].getHours() >= 11))
+              ) {
+                const capHours =
+                  detectedShift && shiftScheduledHours(detectedShift) > 0
+                    ? Math.min(12, shiftScheduledHours(detectedShift))
+                    : 12;
+                rCounted = Math.min(capHours, rawActual);
+                rReg = rCounted;
+                rOt = 0;
+                rOtStart = "-";
+                rCaLabel = `${teamLabel} - ca ${detectedShift || "thẳng"} (HS 12h), không OT`;
+              } else {
+                rSplit12 = calc12hSplitShift(
+                  g.punches,
+                  g.records,
+                  payrollProfile?.branch === "LVT",
+                );
+                rCounted = Math.min(rSplit12.hours, 12);
+                rReg = rCounted;
+                rOt = 0;
+                rOtStart = "-";
+                rCaLabel =
+                  teamLabel +
+                  " - ca 12h, đủ " +
+                  rSplit12.completeHalves +
+                  "/2 nửa ca, không OT";
+              }
+            } else if (isFTRegularProfile) {
+              // FT thường (vd 9h): chia tổng ngày - 2 / giờ chuẩn khi tính tiền OT; làm trên chuẩn -> OT.
+              const ftStd = standardHours || 9;
+              rCounted = effActual;
+              rReg = Math.min(effActual, ftStd);
+              rOt = Math.max(0, effActual - ftStd);
+              rOtStart = "Sau " + num(ftStd) + "h chuẩn";
+              rCaLabel =
                 teamLabel +
-                " - ca 12h, đủ " +
-                split12Info.completeHalves +
-                "/2 nửa ca, không OT";
-            }
-          } else if (isFTRegularProfile) {
-            // FT thường (vd 9h): chia tổng ngày - 2 / giờ chuẩn khi tính tiền OT; làm trên chuẩn -> OT.
-            const ftStd = standardHours || 9;
-            counted = effectiveActual;
-            regularHours = Math.min(effectiveActual, ftStd);
-            otHours = Math.max(0, effectiveActual - ftStd);
-            otStartLabel = "Sau " + num(ftStd) + "h chuẩn";
-            caLabel =
-              teamLabel +
-              ` - FT ${num(ftStd)}h` +
-              (otHours > 0 ? ` (+${num(otHours)}h OT)` : "") +
-              (adjusted ? " · Đã đổi giờ" : "");
-          } else if (isPTProfile || isCui2Col || (!payrollProfile && !teamTrong)) {
-            // PT: làm bao nhiêu tính bấy nhiêu (không cắt/giới hạn tổng giờ).
-            const scheduledH = shiftScheduledHours(effectiveShift);
-            const fixedStdShift = [
-              "08-20",
-              "11-23",
-              "14-23",
-              "17-23",
-              "18-23",
-            ].includes(effectiveShift);
-            counted = effectiveActual;
-            if (fixedStdShift && scheduledH > 0) {
-              regularHours = Math.min(effectiveActual, scheduledH);
-              otHours = Math.max(0, effectiveActual - scheduledH);
-              otStartLabel = "Sau " + num(scheduledH) + "h ca";
+                ` - FT ${num(ftStd)}h` +
+                (rOt > 0 ? ` (+${num(rOt)}h OT)` : "") +
+                (effAdjusted ? " · Đã đổi giờ" : "");
+            } else if (isPTProfile || isCui2Col || (!payrollProfile && !teamTrong)) {
+              // PT: làm bao nhiêu tính bấy nhiêu (không cắt/giới hạn tổng giờ).
+              const scheduledH = shiftScheduledHours(effectiveShift);
+              const fixedStdShift = [
+                "08-20",
+                "11-23",
+                "14-23",
+                "17-23",
+                "18-23",
+              ].includes(effectiveShift);
+              rCounted = effActual;
+              if (fixedStdShift && scheduledH > 0) {
+                rReg = Math.min(effActual, scheduledH);
+                rOt = Math.max(0, effActual - scheduledH);
+                rOtStart = "Sau " + num(scheduledH) + "h ca";
+              } else {
+                rReg = Math.min(effActual, 12);
+                rOt = Math.max(0, effActual - 12);
+                rOtStart = effActual > 12 ? "Trên 12h" : "Theo giờ thực tế";
+              }
+              rCaLabel =
+                teamLabel +
+                (isPTProfile ? " - PT theo giờ" : " - linh động (chưa có HS)") +
+                (effectiveShift ? ` (${effectiveShift})` : "") +
+                (effAdjusted ? " · Đã đổi giờ" : "");
+            } else if (teamNgoai) {
+              const scheduledHours = shiftScheduledHours(effectiveShift);
+              rCounted = effActual;
+              if (scheduledHours > 0 && scheduledHours < 12) {
+                rReg = Math.min(effActual, scheduledHours);
+                rOt = Math.max(0, effActual - scheduledHours);
+                rOtStart = "Sau " + num(scheduledHours) + "h ca";
+              } else {
+                rReg = Math.min(effActual, 12);
+                rOt = Math.max(0, effActual - 12);
+                rOtStart = effActual > 12 ? "Trên 12h" : "-";
+              }
+              rCaLabel =
+                "TEAM NGOÀI" +
+                (effectiveShift ? " - ca " + effectiveShift : "") +
+                (effAdjusted ? " · Đã đổi giờ" : "");
             } else {
-              regularHours = Math.min(effectiveActual, 12);
-              otHours = Math.max(0, effectiveActual - 12);
-              otStartLabel = effectiveActual > 12 ? "Trên 12h" : "Theo giờ thực tế";
+              const nonOutsideScheduledHours = shiftScheduledHours(effectiveShift);
+              const nonOutsideCap =
+                standardHours !== null && standardHours > 0
+                  ? standardHours
+                  : nonOutsideScheduledHours;
+              rCounted = effAdjusted
+                ? effActual
+                : nonOutsideCap > 0
+                  ? Math.min(effActual, nonOutsideCap)
+                  : effActual;
+              rReg = rCounted;
+              rOt = 0;
+              rOtStart = "-";
+              rCaLabel =
+                teamLabel +
+                (effectiveShift ? " - ca " + effectiveShift : " - ca linh động") +
+                (effAdjusted ? " · Đã đổi giờ" : "") +
+                ", không OT";
             }
-            caLabel =
-              teamLabel +
-              (isPTProfile ? " - PT theo giờ" : " - linh động (chưa có HS)") +
-              (effectiveShift ? ` (${effectiveShift})` : "") +
-              (adjusted ? " · Đã đổi giờ" : "");
-          } else if (teamNgoai) {
-            const scheduledHours = shiftScheduledHours(effectiveShift);
-            counted = effectiveActual;
-            if (scheduledHours > 0 && scheduledHours < 12) {
-              regularHours = Math.min(effectiveActual, scheduledHours);
-              otHours = Math.max(0, effectiveActual - scheduledHours);
-              otStartLabel = "Sau " + num(scheduledHours) + "h ca";
-            } else {
-              regularHours = Math.min(effectiveActual, 12);
-              otHours = Math.max(0, effectiveActual - 12);
-              otStartLabel = effectiveActual > 12 ? "Trên 12h" : "-";
-            }
-            caLabel =
-              "TEAM NGOÀI" +
-              (effectiveShift ? " - ca " + effectiveShift : "") +
-              (adjusted ? " · Đã đổi giờ" : "");
-          } else {
-            const nonOutsideScheduledHours = shiftScheduledHours(effectiveShift);
-            const nonOutsideCap =
-              standardHours !== null && standardHours > 0
-                ? standardHours
-                : nonOutsideScheduledHours;
-            counted = hasOverride
-              ? effectiveActual
-              : nonOutsideCap > 0
-                ? Math.min(effectiveActual, nonOutsideCap)
-                : effectiveActual;
-            regularHours =
-              hasOverride && nonOutsideCap > 0
-                ? Math.min(counted, nonOutsideCap)
-                : counted;
-            otHours = hasOverride
-              ? Math.max(0, counted - regularHours)
-              : 0;
-            otStartLabel = otHours > 0 ? "Sau " + num(regularHours) + "h" : "-";
-            caLabel =
-              teamLabel +
-              (effectiveShift ? " - ca " + effectiveShift : " - ca linh động") +
-              (otHours > 0 ? "" : ", không OT");
-          }
 
-          const beforeRound = counted;
-          const roundEligible =
-            !isPlaceholderOnly &&
-            !hasOverride &&
-            g.matrixHours == null &&
-            !isPTProfile &&
-            !isFTRegularProfile &&
-            (is12 ||
-              shiftScheduledHours(effectiveShift) >= 12 ||
-              standardHours === 12 ||
-              payrollProfile?.workType === "OL");
-          counted = roundLongShift(
+            const rBeforeRound = rCounted;
+            const rRoundEligible =
+              !effPlaceholder &&
+              !effAdjusted &&
+              g.matrixHours == null &&
+              !isPTProfile &&
+              !isFTRegularProfile &&
+              (is12 ||
+                shiftScheduledHours(effectiveShift) >= 12 ||
+                standardHours === 12 ||
+                payrollProfile?.workType === "OL");
+            rCounted = roundLongShift(
+              rCounted,
+              rRoundEligible,
+              ruleSettings.enabled &&
+                (!is12 || !rSplit12 || rSplit12.completeHalves === 2),
+              ruleSettings.threshold,
+            );
+            if (rCounted !== rBeforeRound) {
+              rReg = rCounted;
+              rOt = 0;
+              rCaLabel += " · làm tròn từ " + num(rBeforeRound) + "h lên 12h";
+            }
+
+            const rWarnParts = [];
+            if (!effPlaceholder && !effAdjusted && g.matrixHours == null) {
+              if (is12 && rSplit12 && rSplit12.completeHalves < 2) {
+                rWarnParts.push(
+                  `Ca 12h đủ ${rSplit12.completeHalves}/2 nửa ca; nửa thiếu vào/ra không tính công`,
+                );
+              } else if (g.punches.length === 1) {
+                rWarnParts.push(
+                  g.records.some((r) => r.twoColOvernightCollision)
+                    ? "Chỉ có 1 lượt quẹt (file 2 cột Vào/Ra có thể ẩn giờ vào giữa ngày sau ca qua đêm)"
+                    : "Chỉ có 1 lượt quẹt",
+                );
+              }
+              if (teamNgoai && !effectiveShift && !isCui2Col && g.punches.length >= 2) {
+                rWarnParts.push("Không nhận diện được ca từ giờ vào");
+              }
+            }
+            return {
+              regularHours: rReg,
+              otHours: rOt,
+              counted: rCounted,
+              beforeRound: rBeforeRound,
+              otStartLabel: rOtStart,
+              caLabel: rCaLabel,
+              split12Info: rSplit12,
+              warning: rWarnParts.join(" | "),
+            };
+          };
+
+          const effectiveRule = evalDayRules(hasOverride);
+          const baselineRule = hasOverride ? evalDayRules(false) : effectiveRule;
+          const {
+            regularHours,
+            otHours,
             counted,
-            roundEligible,
-            ruleSettings.enabled &&
-              (!is12 || !split12Info || split12Info.completeHalves === 2),
-            ruleSettings.threshold,
-          );
-          if (counted !== beforeRound) {
-            regularHours = counted;
-            otHours = 0;
-            caLabel += " · làm tròn từ " + num(beforeRound) + "h lên 12h";
-          }
-
-          const warningParts = [];
-          if (!isPlaceholderOnly && g.matrixHours == null) {
-            if (is12 && split12Info && split12Info.completeHalves < 2) {
-              warningParts.push(
-                `Ca 12h đủ ${split12Info.completeHalves}/2 nửa ca; nửa thiếu vào/ra không tính công`,
-              );
-            } else if (g.punches.length === 1) {
-              warningParts.push(
-                g.records.some((r) => r.twoColOvernightCollision)
-                  ? "Chỉ có 1 lượt quẹt (file 2 cột Vào/Ra có thể ẩn giờ vào giữa ngày sau ca qua đêm)"
-                  : "Chỉ có 1 lượt quẹt",
-              );
-            }
-            if (teamNgoai && !effectiveShift && !isCui2Col && g.punches.length >= 2) {
-              warningParts.push("Không nhận diện được ca từ giờ vào");
-            }
-          }
-          const warning = warningParts.join(" | ");
+            beforeRound,
+            otStartLabel,
+            caLabel,
+            split12Info,
+            warning,
+          } = effectiveRule;
 
           const lateEligible = !isPlaceholderOnly && g.matrixHours == null && teamNgoai;
           const lateInfo =
@@ -7616,6 +7833,8 @@
             "Giờ ra": pairs.length ? fmtTime(pairs[pairs.length - 1][1]) : "",
             "Các lần quẹt": g.punches.map(fmtTime).join(", "),
             "Giờ quẹt gốc": num(rawActual),
+            "Giờ thường gốc": num(baselineRule.regularHours),
+            "Giờ OT gốc": num(baselineRule.otHours),
             "Giờ thực tế": num(effectiveActual),
             "Giờ thường": num(regularHours),
             "Giờ OT": num(otHours),
@@ -7652,6 +7871,7 @@
               : "",
             "Số lần quẹt": isPlaceholderOnly ? 0 : g.punches.length,
             "Không có quẹt trong file": isPlaceholderOnly ? "CÓ" : "",
+            "Cảnh báo gốc": baselineRule.warning,
             "Cảnh báo": warning,
           };
           detail.push(rowObj);
@@ -7660,6 +7880,7 @@
             over12.push({
               "ID Người": g.id,
               Tên: g.name,
+              "Chi nhánh hồ sơ": rowObj["Chi nhánh hồ sơ"],
               "Hình thức": workType,
               "Giờ công chuẩn hồ sơ": standardHours ?? "",
               Ngày: dateText,
@@ -7915,12 +8136,21 @@
           month,
           year,
         };
+        const reviewCount = new Set([
+          ...over12.map((r) => normalizeEmpId(r["ID Người"]) + "|" + r["Ngày"]),
+          ...warnings.map((r) => normalizeEmpId(r["ID Người"]) + "|" + r["Ngày"]),
+        ]).size;
         const over12Tab = document.querySelector('.tab[data-tab="over12"]');
         if (over12Tab) {
           over12Tab.textContent =
-            over12.length > 0
-              ? `Tăng cường / Đổi giờ (>12h) (${over12.length})`
+            reviewCount > 0
+              ? `Tăng cường / Đổi giờ (>12h) (${reviewCount})`
               : "Tăng cường / Đổi giờ (>12h)";
+        }
+        const warnTab = document.querySelector('.tab[data-tab="warnings"]');
+        if (warnTab) {
+          warnTab.textContent =
+            warnings.length > 0 ? `Cảnh báo (${warnings.length})` : "Cảnh báo";
         }
         fillDailyDates(daysInMonth, month, year);
         const activeDetailCount = detail.filter(
@@ -7989,6 +8219,208 @@
         const d = +($("#dailyDate").value || 1);
         return result.daily.filter((r) => +r["Ngày"].slice(0, 2) === d);
       }
+      function attNotify(message, type = "info") {
+        const msg = String(message || "").trim();
+        if (!msg) return;
+        let host = document.getElementById("attToastHost");
+        if (!host) {
+          host = document.createElement("div");
+          host.id = "attToastHost";
+          host.setAttribute("aria-live", "polite");
+          document.body.appendChild(host);
+        }
+        const kind = ["success", "warning", "error", "info"].includes(type)
+          ? type
+          : "info";
+        const key = kind + "|" + msg;
+        const existing = [...host.children].find((el) => el.dataset.toastKey === key);
+        if (existing) {
+          clearTimeout(Number(existing.dataset.timerId || 0));
+          existing.classList.remove("is-pulse");
+          void existing.offsetWidth;
+          existing.classList.add("is-pulse");
+          if (kind !== "error") {
+            existing.dataset.timerId = String(
+              setTimeout(() => existing.remove(), kind === "success" ? 4500 : 6500),
+            );
+          }
+          return;
+        }
+        while (host.children.length >= 3) {
+          host.firstElementChild?.remove();
+        }
+        const titles = {
+          success: "Thành công",
+          warning: "Cảnh báo",
+          error: "Cần kiểm tra",
+          info: "Thông tin",
+        };
+        const icons = { success: "✓", warning: "!", error: "✕", info: "i" };
+        const card = document.createElement("div");
+        card.className = "att-toast " + kind;
+        card.dataset.toastKey = key;
+        card.setAttribute("role", kind === "error" ? "alert" : "status");
+        card.innerHTML = `<span class="att-toast-ico" aria-hidden="true">${icons[kind]}</span><div class="att-toast-body"><strong>${titles[kind]}</strong><div>${esc(msg)}</div></div><button type="button" class="att-toast-close" aria-label="Đóng">×</button>`;
+        card.querySelector(".att-toast-close").onclick = () => card.remove();
+        host.appendChild(card);
+        if (kind !== "error") {
+          card.dataset.timerId = String(
+            setTimeout(() => card.remove(), kind === "success" ? 4500 : 6500),
+          );
+        }
+      }
+      function attConfirm({
+        title = "Xác nhận thao tác",
+        message = "",
+        confirmText = "Xác nhận",
+        cancelText = "Hủy",
+        variant = "primary",
+      } = {}) {
+        return new Promise((resolve) => {
+          document.getElementById("attConfirmDlg")?.remove();
+          const dlg = document.createElement("dialog");
+          dlg.id = "attConfirmDlg";
+          dlg.className = "att-confirm-dlg";
+          dlg.innerHTML = `<h3 style="margin:0 0 8px;font-size:17px">${esc(title)}</h3><p style="margin:0 0 16px;font-size:13.5px;color:var(--muted);line-height:1.5">${esc(message)}</p><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="boost-btn" data-att-cancel>${esc(cancelText)}</button><button type="button" class="boost-btn ${variant === "danger" ? "danger" : "primary"}" data-att-ok>${esc(confirmText)}</button></div>`;
+          document.body.appendChild(dlg);
+          let settled = false;
+          const finish = (v) => {
+            if (settled) return;
+            settled = true;
+            dlg.close();
+            dlg.remove();
+            resolve(v);
+          };
+          dlg.querySelector("[data-att-cancel]").onclick = () => finish(false);
+          dlg.querySelector("[data-att-ok]").onclick = () => finish(true);
+          dlg.addEventListener("cancel", (e) => {
+            e.preventDefault();
+            finish(false);
+          });
+          dlg.showModal();
+        });
+      }
+      function attPromptBranch(defaultBranch = "CTDM") {
+        return new Promise((resolve) => {
+          document.getElementById("attBranchDlg")?.remove();
+          const dlg = document.createElement("dialog");
+          dlg.id = "attBranchDlg";
+          dlg.className = "att-confirm-dlg";
+          const opts = DQ_BRANCHES.map(
+            (b) => `<option value="${b}"${b === defaultBranch ? " selected" : ""}>${b}</option>`,
+          ).join("");
+          dlg.innerHTML = `<h3 style="margin:0 0 8px;font-size:17px">Chọn chi nhánh cho bảng lương</h3><p style="margin:0 0 12px;font-size:13px;color:var(--muted)">Không nhận diện được mã quán từ tên file. Vui lòng chọn đúng chi nhánh:</p><select id="attBranchPick" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--text);margin-bottom:16px">${opts}</select><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="boost-btn" data-br-cancel>Hủy</button><button type="button" class="boost-btn primary" data-br-ok>Áp dụng</button></div>`;
+          document.body.appendChild(dlg);
+          let settled = false;
+          const finish = (v) => {
+            if (settled) return;
+            settled = true;
+            dlg.close();
+            dlg.remove();
+            resolve(v);
+          };
+          dlg.querySelector("[data-br-cancel]").onclick = () => finish("");
+          dlg.querySelector("[data-br-ok]").onclick = () =>
+            finish(dlg.querySelector("#attBranchPick").value);
+          dlg.addEventListener("cancel", (e) => {
+            e.preventDefault();
+            finish("");
+          });
+          dlg.showModal();
+        });
+      }
+      let over12FilterMode = "all";
+      function openAttRowEditor(empId, dateText) {
+        const nid = normalizeEmpId(empId);
+        const row = result.detail.find(
+          (r) => normalizeEmpId(r["ID Người"]) === nid && r["Ngày"] === dateText,
+        );
+        if (!row) return;
+        const br =
+          DQ_BRANCHES.includes(dqNormalizeBranch(row["Chi nhánh hồ sơ"]))
+            ? dqNormalizeBranch(row["Chi nhánh hồ sơ"])
+            : activeOverrideBranch();
+        const isAdj = row["Đã đổi giờ thực tế"] === "CÓ";
+        document.getElementById("attRowEditDlg")?.remove();
+        const dlg = document.createElement("dialog");
+        dlg.id = "attRowEditDlg";
+        dlg.style.cssText =
+          "border:1px solid var(--line);border-radius:14px;padding:20px;max-width:460px;width:92%;background:var(--card);color:var(--text);";
+        dlg.innerHTML = `
+          <h3 style="margin:0 0 6px">${esc(row["Tên"])} (${esc(row["ID Người"])})</h3>
+          <p style="margin:0 0 12px;font-size:12.5px;color:var(--muted)">
+            Ngày <b>${esc(dateText)}</b> · ${esc(row["Hình thức"] || "Chưa có HS")}${row["Giờ công chuẩn hồ sơ"] ? " " + row["Giờ công chuẩn hồ sơ"] + "h" : ""} · Giờ gốc: <b>${Number(row["Giờ quẹt gốc"]).toFixed(2)}h</b>
+            ${row["Cảnh báo"] ? '<br><span style="color:var(--warn)">Cảnh báo: ' + esc(row["Cảnh báo"]) + "</span>" : ""}
+          </p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+            <div><label class="label" style="font-size:12px">Giờ thường (h)</label><input id="dlgReg" type="number" step="0.25" min="0" max="24" value="${Number(row["Giờ thường"]).toFixed(2)}" /></div>
+            <div><label class="label" style="font-size:12px">Giờ OT (h)</label><input id="dlgOt" type="number" step="0.25" min="0" max="24" value="${Number(row["Giờ OT"]).toFixed(2)}" /></div>
+          </div>
+          <div style="margin-bottom:12px">
+            <label class="label" style="font-size:12px">Ghi chú điều chỉnh</label>
+            <input id="dlgNote" type="text" value="${esc(isAdj ? (getDayOverride(nid, dateText, br)?.note || "") : "")}" placeholder="Ví dụ: Chấm thiếu lượt / Tăng cường 15h..." />
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+            <button type="button" class="boost-btn" data-dlg-preset="12">Đặt 12h (0 OT)</button>
+            <button type="button" class="boost-btn" data-dlg-preset="15">Đặt 15h (0 OT)</button>
+            <button type="button" class="boost-btn" data-dlg-preset="9">Đặt 9h (0 OT)</button>
+            <button type="button" class="boost-btn" data-dlg-preset="0">Đặt 0h</button>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+            ${isAdj ? '<button type="button" id="dlgReset" class="boost-btn danger" style="margin-right:auto">Khôi phục gốc</button>' : ""}
+            <button type="button" id="dlgCancel" class="boost-btn">Hủy</button>
+            <button type="button" id="dlgSave" class="boost-btn primary">Lưu giờ công</button>
+          </div>
+        `;
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        dlg.querySelectorAll("[data-dlg-preset]").forEach((b) => {
+          b.onclick = () => {
+            const h = Number(b.dataset.dlgPreset);
+            dlg.querySelector("#dlgReg").value = h.toFixed(2);
+            dlg.querySelector("#dlgOt").value = "0.00";
+            if (!dlg.querySelector("#dlgNote").value.trim()) {
+              dlg.querySelector("#dlgNote").value =
+                h === 15
+                  ? "Tăng cường 15 tiếng"
+                  : h === 12
+                    ? "Điều chỉnh đủ 12 tiếng"
+                    : `Điều chỉnh ${h} tiếng`;
+            }
+          };
+        });
+        dlg.querySelector("#dlgCancel").onclick = () => dlg.close();
+        dlg.querySelector("#dlgReset")?.addEventListener("click", () => {
+          deleteDayOverride(nid, dateText, br);
+          saveActualHourOverrides();
+          dlg.close();
+          calculate();
+        });
+        dlg.querySelector("#dlgSave").onclick = () => {
+          const reg = Number(dlg.querySelector("#dlgReg").value);
+          const ot = Number(dlg.querySelector("#dlgOt").value || 0);
+          if (!Number.isFinite(reg) || reg < 0 || !Number.isFinite(ot) || ot < 0 || reg + ot > 24) {
+            attNotify("Giờ thường và OT phải không âm và tổng không quá 24 giờ.", "error");
+            return;
+          }
+          const note = dlg.querySelector("#dlgNote").value.trim() || `Điều chỉnh ${num(reg + ot)}h`;
+          setDayOverride(
+            nid,
+            dateText,
+            {
+              name: row["Tên"] || "",
+              actualHours: num(reg + ot),
+              regularHours: num(reg),
+              otHours: num(ot),
+              note,
+            },
+            br,
+          );
+          saveActualHourOverrides();
+          dlg.close();
+          calculate();
+        };
+      }
       function renderOver12Tab(area) {
         if (!result.detail.length) {
           area.innerHTML = '<div class="empty">Chọn file chấm công để bắt đầu</div>';
@@ -8003,38 +8435,102 @@
         let barHtml = `
           <div class="over12-bar">
             <div class="f">
-              <label>Nhân viên (chọn để tăng cường / đổi giờ)</label>
+              <label>Nhân viên (chọn để điều chỉnh / tăng cường)</label>
               <select id="boostEmpSelect">${empOptions}</select>
             </div>
             <div class="f">
               <label>Ngày đi làm</label>
               <select id="boostDateSelect"></select>
             </div>
-            <div class="f" style="min-width:95px">
-              <label>Giờ thực tế (h)</label>
+            <div class="f" style="min-width:92px">
+              <label>Giờ thường (h)</label>
               <input id="boostHoursInput" type="number" step="0.25" min="0" max="24" value="15" />
             </div>
-            <div class="f" style="flex:1;min-width:190px">
-              <label>Ghi chú / Yêu cầu tăng cường</label>
+            <div class="f" style="min-width:80px">
+              <label>Giờ OT (h)</label>
+              <input id="boostOtInput" type="number" step="0.25" min="0" max="24" value="0" />
+            </div>
+            <div class="f" style="flex:1;min-width:170px">
+              <label>Ghi chú / Lý do điều chỉnh</label>
               <input id="boostNoteInput" type="text" value="Tăng cường 15 tiếng" />
             </div>
+            <button class="boost-btn" id="boostQuick12Btn" type="button">12h</button>
             <button class="boost-btn primary" id="boostAddBtn" type="button">+ Áp dụng</button>
+          </div>
+          <div class="over12-bar" style="padding:8px 12px;margin-top:-4px;justify-content:space-between">
+            <div class="f" style="min-width:240px">
+              <label>Hiển thị danh sách cần rà soát</label>
+              <select id="over12FilterSel">
+                <option value="all">Tất cả (>12h, chấm thiếu/cảnh báo, đã chỉnh)</option>
+                <option value="over12">Chỉ ngày >12h hoặc đã chỉnh giờ</option>
+                <option value="warnings">Chỉ ngày chấm thiếu / cảnh báo (${(result.warnings || []).length})</option>
+              </select>
+            </div>
+            <div style="font-size:12px;color:var(--muted);align-self:center">
+              Có thể sửa trực tiếp Giờ thường &amp; Giờ OT (kể cả nhân viên cài cứng 12h không OT khi làm tăng cường).
+            </div>
           </div>`;
-        const rows = result.over12 || [];
+        const over12Map = new Map(
+          (result.over12 || []).map((r) => [
+            `${normalizeEmpId(r["ID Người"])}|${r["Ngày"]}`,
+            { ...r, _warn: "" },
+          ]),
+        );
+        const combined = [...over12Map.values()];
+        for (const w of result.warnings || []) {
+          const wk = `${normalizeEmpId(w["ID Người"])}|${w["Ngày"]}`;
+          if (over12Map.has(wk)) {
+            over12Map.get(wk)._warn = w["Cảnh báo"] || "";
+          } else {
+            combined.push({
+              "ID Người": w["ID Người"],
+              Tên: w["Tên"],
+              "Hình thức": w["Hình thức"],
+              "Giờ công chuẩn hồ sơ": w["Giờ công chuẩn hồ sơ"] ?? "",
+              "Chi nhánh hồ sơ": w["Chi nhánh hồ sơ"] || "",
+              Ngày: w["Ngày"],
+              "Giờ vào": w["Giờ vào"],
+              "Giờ ra": w["Giờ ra"],
+              "Giờ quẹt gốc": w["Giờ quẹt gốc"],
+              "Giờ thực tế": w["Giờ thực tế"],
+              "Chênh lệch (h)": num(Number(w["Giờ thực tế"]) - Number(w["Giờ quẹt gốc"])),
+              "Giờ thường": w["Giờ thường"],
+              "Giờ OT": w["Giờ OT"],
+              "Trạng thái": w["Đã đổi giờ thực tế"] === "CÓ" ? "Đã đổi giờ" : "Cảnh báo / thiếu quẹt",
+              "Ghi chú thay đổi": w["Cảnh báo"] || "",
+              _warn: w["Cảnh báo"] || "",
+            });
+          }
+        }
+        const rows = combined.filter((r) => {
+          if (over12FilterMode === "over12")
+            return r["Trạng thái"] === "Đã đổi giờ" || Number(r["Giờ quẹt gốc"]) > 12;
+          if (over12FilterMode === "warnings") return !!r._warn;
+          return true;
+        });
         if (!rows.length) {
           barHtml +=
-            '<div class="empty" style="padding:24px">Chưa có ngày nào vượt 12h hoặc được đổi giờ thực tế. Chọn nhân viên + ngày ở thanh trên để áp dụng (ví dụ tăng cường 15h).</div>';
+            '<div class="empty" style="padding:24px">Không có dòng nào phù hợp bộ lọc. Chọn nhân viên + ngày ở thanh trên để điều chỉnh thủ công.</div>';
         } else {
           barHtml += `<table><thead><tr>
             <th>ID</th><th>Tên nhân viên</th><th>Hình thức</th><th>Chuẩn</th>
             <th>Ngày</th><th>Vào</th><th>Ra</th><th>Giờ gốc</th>
-            <th>Giờ thực tế (h)</th><th>Lệch</th><th>Thường</th><th>OT</th>
-            <th>Ghi chú thay đổi</th><th>Thao tác nhanh</th>
+            <th>Giờ thường (h)</th><th>Giờ OT (h)</th><th>Tổng tính</th><th>Lệch</th>
+            <th>Ghi chú thay đổi / Cảnh báo</th><th>Thao tác nhanh</th>
           </tr></thead><tbody>`;
           for (const r of rows) {
             const k = `${normalizeEmpId(r["ID Người"])}|${r["Ngày"]}`;
             const isAdj = r["Trạng thái"] === "Đã đổi giờ";
-            barHtml += `<tr class="${isAdj ? "row-adjusted" : ""}" data-over12-key="${esc(k)}">
+            const brHint =
+              DQ_BRANCHES.includes(dqNormalizeBranch(r["Chi nhánh hồ sơ"]))
+                ? dqNormalizeBranch(r["Chi nhánh hồ sơ"])
+                : "";
+            const ovObj = getDayOverride(r["ID Người"], r["Ngày"], brHint || activeOverrideBranch());
+            const noteVal = isAdj ? (ovObj?.note || r["Ghi chú thay đổi"] || "") : "";
+            const warnHtml = r._warn
+              ? `<div style="font-size:11px;color:var(--warn);margin-top:3px">${esc(r._warn)}</div>`
+              : "";
+            barHtml += `<tr class="${isAdj ? "row-adjusted" : ""}" data-over12-key="${esc(k)}" data-over12-br="${esc(brHint)}">
               <td>${esc(r["ID Người"])}</td>
               <td>${esc(r["Tên"])}</td>
               <td>${workTypeBadge(r["Hình thức"], false)}</td>
@@ -8043,11 +8539,11 @@
               <td>${esc(r["Giờ vào"])}</td>
               <td>${esc(r["Giờ ra"])}</td>
               <td>${Number(r["Giờ quẹt gốc"]).toFixed(2)}</td>
-              <td><input class="boost-input" type="number" step="0.25" min="0" max="24" value="${Number(r["Giờ thực tế"]).toFixed(2)}" /></td>
+              <td><input class="boost-input boost-reg" type="number" step="0.25" min="0" max="24" value="${Number(r["Giờ thường"]).toFixed(2)}" /></td>
+              <td><input class="boost-input boost-ot" style="width:66px" type="number" step="0.25" min="0" max="24" value="${Number(r["Giờ OT"]).toFixed(2)}" /></td>
+              <td><b>${(Number(r["Giờ thường"]) + Number(r["Giờ OT"])).toFixed(2)}</b></td>
               <td>${r["Chênh lệch (h)"] > 0 ? "+" : ""}${Number(r["Chênh lệch (h)"]).toFixed(2)}</td>
-              <td>${Number(r["Giờ thường"]).toFixed(2)}</td>
-              <td>${Number(r["Giờ OT"]).toFixed(2)}</td>
-              <td><input class="boost-note" type="text" value="${esc(r["Ghi chú thay đổi"] || "")}" placeholder="Tăng cường 15 tiếng..." /></td>
+              <td><input class="boost-note" type="text" value="${esc(noteVal)}" placeholder="Lý do đổi giờ / tăng cường..." />${warnHtml}</td>
               <td><div class="boost-actions">
                 <button class="boost-btn primary" data-boost-action="set15" type="button">15h</button>
                 <button class="boost-btn" data-boost-action="set12" type="button">12h</button>
@@ -8060,8 +8556,34 @@
         }
         area.innerHTML = barHtml;
 
+        const filterSel = $("#over12FilterSel");
+        if (filterSel) {
+          filterSel.value = over12FilterMode;
+          filterSel.onchange = () => {
+            over12FilterMode = filterSel.value;
+            renderOver12Tab(area);
+          };
+        }
+
         const empSel = $("#boostEmpSelect");
         const dateSel = $("#boostDateSelect");
+        function syncTopInputsForSelected() {
+          const eid = normalizeEmpId(empSel.value);
+          const dStr = dateSel.value;
+          const row = result.detail.find(
+            (r) => normalizeEmpId(r["ID Người"]) === eid && r["Ngày"] === dStr,
+          );
+          if (row) {
+            $("#boostHoursInput").value = Number(row["Giờ thường"] || 0).toFixed(2);
+            $("#boostOtInput").value = Number(row["Giờ OT"] || 0).toFixed(2);
+            if (row["Đã đổi giờ thực tế"] === "CÓ") {
+              const br = DQ_BRANCHES.includes(dqNormalizeBranch(row["Chi nhánh hồ sơ"]))
+                ? dqNormalizeBranch(row["Chi nhánh hồ sơ"])
+                : activeOverrideBranch();
+              $("#boostNoteInput").value = getDayOverride(eid, dStr, br)?.note || "";
+            }
+          }
+        }
         function fillBoostDates() {
           const eid = normalizeEmpId(empSel.value);
           const empRows = new Map(
@@ -8076,64 +8598,111 @@
             const row = empRows.get(dStr);
             const label =
               row && !row["Không có quẹt trong file"]
-                ? `${dStr} (gốc ${Number(row["Giờ quẹt gốc"]).toFixed(2)}h)`
+                ? `${dStr} (gốc ${Number(row["Giờ quẹt gốc"]).toFixed(2)}h · tính ${Number(row["Giờ tính công (đã gồm OT)"]).toFixed(2)}h)`
                 : `${dStr} (0.00h · chưa có quẹt)`;
             opts.push(`<option value="${esc(dStr)}">${esc(label)}</option>`);
           }
           dateSel.innerHTML = opts.join("");
+          syncTopInputsForSelected();
         }
         empSel.addEventListener("change", fillBoostDates);
+        dateSel.addEventListener("change", syncTopInputsForSelected);
         fillBoostDates();
 
-        $("#boostAddBtn").addEventListener("click", () => {
+        const applyTopOverride = (regOverride, otOverride, defaultNote) => {
           const eid = normalizeEmpId(empSel.value);
           const dStr = dateSel.value;
-          const hrs = Number($("#boostHoursInput").value);
-          if (!eid || !dStr || !Number.isFinite(hrs) || hrs < 0 || hrs > 24)
+          const reg = regOverride ?? Number($("#boostHoursInput").value);
+          const ot = otOverride ?? Number($("#boostOtInput").value || 0);
+          if (
+            !eid ||
+            !dStr ||
+            !Number.isFinite(reg) ||
+            reg < 0 ||
+            !Number.isFinite(ot) ||
+            ot < 0 ||
+            reg + ot > 24
+          ) {
+            attNotify("Giờ thường và OT phải không âm và tổng không quá 24 giờ.", "error");
             return;
+          }
           const emp = result.summary.find(
             (e) => normalizeEmpId(e["ID Người"]) === eid,
           );
-          actualHourOverrides[`${eid}|${dStr}`] = {
-            empId: eid,
-            name: emp?.["Tên"] || "",
-            date: dStr,
-            actualHours: hrs,
-            note: $("#boostNoteInput").value.trim() || `Tăng cường ${hrs} tiếng`,
-            updatedAt: new Date().toISOString(),
-          };
+          const br =
+            emp && DQ_BRANCHES.includes(dqNormalizeBranch(emp["Chi nhánh hồ sơ"]))
+              ? dqNormalizeBranch(emp["Chi nhánh hồ sơ"])
+              : activeOverrideBranch();
+          setDayOverride(
+            eid,
+            dStr,
+            {
+              name: emp?.["Tên"] || "",
+              actualHours: num(reg + ot),
+              regularHours: num(reg),
+              otHours: num(ot),
+              note:
+                $("#boostNoteInput").value.trim() ||
+                defaultNote ||
+                `Điều chỉnh ${num(reg + ot)}h`,
+            },
+            br,
+          );
           saveActualHourOverrides();
           calculate();
-        });
+        };
+
+        $("#boostAddBtn").addEventListener("click", () => applyTopOverride());
+        $("#boostQuick12Btn").addEventListener("click", () =>
+          applyTopOverride(12, 0, "Điều chỉnh đủ 12 tiếng"),
+        );
 
         area.querySelectorAll("[data-boost-action]").forEach((btn) => {
           btn.addEventListener("click", () => {
             const tr = btn.closest("tr");
             const key = tr.dataset.over12Key;
+            const br = tr.dataset.over12Br || activeOverrideBranch();
+            const [empId, date] = key.split("|");
             const act = btn.dataset.boostAction;
             if (act === "reset") {
-              delete actualHourOverrides[key];
+              deleteDayOverride(empId, date, br);
             } else {
-              const inp = tr.querySelector(".boost-input");
+              const regInp = tr.querySelector(".boost-reg");
+              const otInp = tr.querySelector(".boost-ot");
               const noteInp = tr.querySelector(".boost-note");
-              let val = Number(inp.value);
+              let reg = Number(regInp.value);
+              let ot = Number(otInp.value || 0);
               let note = noteInp.value.trim();
               if (act === "set15") {
-                val = 15;
+                reg = 15;
+                ot = 0;
                 if (!note) note = "Tăng cường lên 15 tiếng";
               } else if (act === "set12") {
-                val = 12;
-                if (!note) note = "Giới hạn 12 tiếng";
+                reg = 12;
+                ot = 0;
+                if (!note) note = "Điều chỉnh đủ 12 tiếng";
               }
-              if (!Number.isFinite(val) || val < 0 || val > 24) return;
-              const [empId, date] = key.split("|");
-              actualHourOverrides[key] = {
+              if (
+                !Number.isFinite(reg) ||
+                reg < 0 ||
+                !Number.isFinite(ot) ||
+                ot < 0 ||
+                reg + ot > 24
+              ) {
+                attNotify("Giờ thường và OT phải không âm và tổng không quá 24 giờ.", "error");
+                return;
+              }
+              setDayOverride(
                 empId,
                 date,
-                actualHours: val,
-                note: note || `Điều chỉnh ${val}h`,
-                updatedAt: new Date().toISOString(),
-              };
+                {
+                  actualHours: num(reg + ot),
+                  regularHours: num(reg),
+                  otHours: num(ot),
+                  note: note || `Điều chỉnh ${num(reg + ot)}h`,
+                },
+                br,
+              );
             }
             saveActualHourOverrides();
             calculate();
@@ -8157,6 +8726,7 @@
           return;
         }
 
+        const canInlineEditRow = activeTab === "warnings" || activeTab === "detail";
         let cols;
         let tableClass = "";
         if (activeTab === "calendar") {
@@ -8187,6 +8757,7 @@
 
         let h =
           `<table class="${tableClass}"><thead><tr>` +
+          (canInlineEditRow ? "<th>Chỉnh giờ</th>" : "") +
           cols
             .map(
               (c) =>
@@ -8195,8 +8766,18 @@
             .join("") +
           "</tr></thead><tbody>";
         for (const r of rows.slice(0, 3000)) {
+          const isAdj = r["Đã đổi giờ thực tế"] === "CÓ";
+          const actionCell = canInlineEditRow
+            ? `<td><div class="boost-actions">
+                <button type="button" class="boost-btn" data-quick-edit="12" data-eid="${esc(r["ID Người"])}" data-date="${esc(r["Ngày"])}">12h</button>
+                <button type="button" class="boost-btn" data-quick-edit="15" data-eid="${esc(r["ID Người"])}" data-date="${esc(r["Ngày"])}">15h</button>
+                <button type="button" class="boost-btn primary" data-open-edit="1" data-eid="${esc(r["ID Người"])}" data-date="${esc(r["Ngày"])}">Sửa</button>
+                ${isAdj ? `<button type="button" class="boost-btn danger" data-quick-edit="reset" data-eid="${esc(r["ID Người"])}" data-date="${esc(r["Ngày"])}">Gốc</button>` : ""}
+              </div></td>`
+            : "";
           h +=
-            "<tr>" +
+            `<tr class="${isAdj ? "row-adjusted" : ""}">` +
+            actionCell +
             cols
               .map((c) => {
                 let v = r[c] ?? "";
@@ -8218,6 +8799,46 @@
         }
         h += "</tbody></table>";
         area.innerHTML = h;
+        if (canInlineEditRow) {
+          area.querySelectorAll("[data-open-edit]").forEach((btn) => {
+            btn.addEventListener("click", () =>
+              openAttRowEditor(btn.dataset.eid, btn.dataset.date),
+            );
+          });
+          area.querySelectorAll("[data-quick-edit]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const eid = normalizeEmpId(btn.dataset.eid);
+              const dateText = btn.dataset.date;
+              const row = result.detail.find(
+                (x) => normalizeEmpId(x["ID Người"]) === eid && x["Ngày"] === dateText,
+              );
+              const br =
+                row && DQ_BRANCHES.includes(dqNormalizeBranch(row["Chi nhánh hồ sơ"]))
+                  ? dqNormalizeBranch(row["Chi nhánh hồ sơ"])
+                  : activeOverrideBranch();
+              const act = btn.dataset.quickEdit;
+              if (act === "reset") {
+                deleteDayOverride(eid, dateText, br);
+              } else {
+                const hrs = Number(act);
+                setDayOverride(
+                  eid,
+                  dateText,
+                  {
+                    name: row?.["Tên"] || "",
+                    actualHours: hrs,
+                    regularHours: hrs,
+                    otHours: 0,
+                    note: hrs === 15 ? "Tăng cường lên 15 tiếng" : "Điều chỉnh đủ 12 tiếng",
+                  },
+                  br,
+                );
+              }
+              saveActualHourOverrides();
+              calculate();
+            });
+          });
+        }
       }
       async function copyText(text, ok) {
         try {
@@ -8394,9 +9015,7 @@
               ? $("#payrollBranch").dataset.guess
               : "");
           if (!DQ_BRANCHES.includes(br)) {
-            br = dqNormalizeBranch(
-              prompt("Nhập mã chi nhánh cho bảng lương này (NVK, LVT, CLT, CTDM):", "CTDM") || "",
-            );
+            br = dqNormalizeBranch((await attPromptBranch("CTDM")) || "");
           }
           if (!DQ_BRANCHES.includes(br)) {
             setStatus("Chưa chọn chi nhánh hợp lệ để nạp bảng lương.", "warn");
@@ -8815,14 +9434,17 @@
         let pending = null,
           canImportAttendance = true,
           allowedBranches = null;
-        document.getElementById("gasSend").onclick = () => {
+        document.getElementById("gasSend").onclick = async () => {
+          const sendBtn = document.getElementById("gasSend");
           const status = document.getElementById("gasStatus");
           if (!canImportAttendance) {
             status.textContent = "Vai trò của bạn chỉ xem & xuất Excel chấm công; không thể ghi đè bảng công chi nhánh.";
+            attNotify(status.textContent, "warning");
             return;
           }
           if (!result.detail.length) {
             status.textContent = "Chưa có công.";
+            attNotify("Vui lòng chọn file chấm công trước khi gửi.", "warning");
             return;
           }
           const sel = document.getElementById("payrollBranch");
@@ -8836,10 +9458,12 @@
           }
           if (!DQ_BRANCHES.includes(branch)) {
             status.textContent = "Chọn rõ quán (NVK, LVT, CLT, CTDM).";
+            attNotify(status.textContent, "warning");
             return;
           }
           if (Array.isArray(allowedBranches) && !allowedBranches.includes(branch)) {
             status.textContent = "Bạn không có quyền gửi công cho chi nhánh " + branch + ".";
+            attNotify(status.textContent, "error");
             return;
           }
           if (payrollBranchMode !== branch && rawPunches.length) {
@@ -8848,20 +9472,23 @@
           const adjustedCount = result.detail.filter(
             (r) => r["Đã đổi giờ thực tế"] === "CÓ",
           ).length;
-          if (
-            !confirm(
+          const ok = await attConfirm({
+            title: "Gửi công vào bảng lương chính thức",
+            message:
               "Nhập " +
-                result.detail.length +
-                " dòng công " +
-                branch +
-                (adjustedCount
-                  ? " (gồm " + adjustedCount + " dòng đã đổi giờ / tăng cường)"
-                  : "") +
-                "? Dữ liệu công cùng tháng/quán sẽ được thay thế.",
-            )
-          )
-            return;
+              result.detail.length +
+              " dòng công " +
+              branch +
+              (adjustedCount
+                ? " (gồm " + adjustedCount + " dòng đã đổi giờ / tăng cường)"
+                : "") +
+              "? Dữ liệu công cùng tháng/quán sẽ được thay thế ở bản nháp.",
+            confirmText: "Xác nhận gửi công",
+            cancelText: "Hủy",
+          });
+          if (!ok) return;
           pending = String(Date.now());
+          if (sendBtn) sendBtn.disabled = true;
           status.textContent = "Đang lưu…";
           parent.postMessage(
             {
@@ -8928,9 +9555,16 @@
             e.data?.type === "dq-import-result" &&
             e.data.id === pending
           ) {
-            document.getElementById("gasStatus").textContent = e.data.error
-              ? "Chưa lưu: " + e.data.error
-              : "Đã lưu " + e.data.result.count + " dòng công ở bản nháp.";
+            const sendBtn = document.getElementById("gasSend");
+            if (sendBtn && canImportAttendance) sendBtn.disabled = false;
+            if (e.data.error) {
+              document.getElementById("gasStatus").textContent = "Chưa lưu: " + e.data.error;
+              attNotify(e.data.error, "error");
+            } else {
+              const msg = "Đã lưu " + e.data.result.count + " dòng công ở bản nháp.";
+              document.getElementById("gasStatus").textContent = msg;
+              attNotify(msg, "success");
+            }
             pending = null;
           }
         });

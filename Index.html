@@ -980,112 +980,184 @@
         }
       }
 
-      /* Compact, accessible operation notifications. */
+      /* Compact, accessible toast stack & modern confirmation modal. */
       #notice {
-        position: fixed;
-        inset: auto 24px 24px auto;
-        left: auto;
-        transform: none;
-        width: min(440px, calc(100vw - 32px));
-        max-width: 440px;
-        z-index: 10001;
-        background: #fff;
-        color: #243d35;
-        border: 1px solid #dce6df;
-        border-radius: 16px;
-        padding: 0;
-        box-shadow: 0 12px 42px #102d2826;
-        display: none;
-        font:
-          14px/1.5 "Segoe UI",
-          Arial,
-          sans-serif;
-        overflow: hidden;
+        display: none !important;
       }
-      #notice.show {
+      #dqToastHost {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 10050;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: min(420px, calc(100vw - 32px));
+        pointer-events: none;
+      }
+      .dq-toast {
+        pointer-events: auto;
         display: flex;
         align-items: flex-start;
         gap: 12px;
-        padding: 18px;
-        animation: notice-in 0.18s ease-out;
+        padding: 14px 16px;
+        border-radius: 14px;
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+        box-shadow: 0 14px 36px rgba(10, 40, 30, 0.16);
+        animation: notice-in 0.16s ease-out;
       }
-      #notice[hidden] {
-        display: none;
+      .dq-toast.is-pulse {
+        animation: dq-toast-pulse 0.24s ease-out;
       }
-      #notice .notice-icon {
+      .dq-toast .notice-icon {
         flex: none;
-        width: 32px;
-        height: 32px;
+        width: 28px;
+        height: 28px;
         border-radius: 50%;
         display: grid;
         place-items: center;
-        background: #e8f3ec;
-        color: #21654c;
+        background: var(--ok-bg);
+        color: var(--ok-fg);
         font-weight: 800;
-        font-size: 18px;
+        font-size: 15px;
       }
-      #notice.error .notice-icon {
-        background: #fdecea;
-        color: #b63d35;
+      .dq-toast.error .notice-icon {
+        background: var(--err-bg);
+        color: var(--err-fg);
       }
-      #notice.info .notice-icon {
-        background: #eaf0fb;
-        color: #38619b;
+      .dq-toast.warning .notice-icon {
+        background: var(--warn-bg);
+        color: var(--warn-fg);
       }
-      #notice .notice-copy {
+      .dq-toast.info .notice-icon {
+        background: var(--info-bg);
+        color: var(--info-fg);
+      }
+      .dq-toast .notice-copy {
         flex: 1;
         min-width: 0;
       }
-      #notice strong {
+      .dq-toast strong {
         display: block;
-        font-size: 14px;
-        margin: 0 0 4px;
+        font-size: 13.5px;
+        margin: 0 0 2px;
       }
-      #notice p {
+      .dq-toast p {
         margin: 0;
+        font-size: 13px;
+        line-height: 1.45;
         overflow-wrap: anywhere;
-        color: #52645e;
+        color: var(--text-2);
       }
-      #notice .notice-close {
+      .dq-toast .notice-close {
         background: transparent;
-        color: #77847e;
+        color: var(--text-2);
         border: 0;
         padding: 0;
-        width: 28px;
-        height: 28px;
+        width: 26px;
+        height: 26px;
+        min-height: 26px;
         flex: none;
         border-radius: 7px;
-        font-size: 22px;
+        font-size: 20px;
         line-height: 1;
         cursor: pointer;
       }
-      #notice .notice-close:hover {
-        background: #eef2ef;
+      .dq-toast .notice-close:hover {
+        background: var(--surface-2);
+        color: var(--text);
       }
-      #notice .notice-close:focus-visible {
-        outline: 2px solid #267459;
-        outline-offset: 2px;
+      dialog.dq-confirm-dialog {
+        width: min(460px, calc(100vw - 24px));
+        padding: 22px;
+        z-index: 10040;
+      }
+      .dq-confirm-actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        margin-top: 18px;
+      }
+      .dq-btn-busy {
+        position: relative;
+        opacity: 0.78;
+        cursor: wait !important;
+      }
+      .dq-att-filter-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 10px;
+      }
+      .dq-att-pill {
+        min-height: 32px !important;
+        padding: 5px 12px !important;
+        border-radius: 999px !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        border: 1px solid var(--border) !important;
+        background: var(--surface-2) !important;
+        color: var(--text-2) !important;
+        cursor: pointer;
+      }
+      .dq-att-pill.active {
+        background: var(--primary) !important;
+        color: #fff !important;
+        border-color: var(--primary) !important;
+      }
+      .dq-hist-list {
+        display: grid;
+        gap: 8px;
+        margin-top: 10px;
+        max-height: 220px;
+        overflow: auto;
+      }
+      .dq-hist-item {
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-2);
+        font-size: 12.5px;
+        line-height: 1.45;
       }
       @keyframes notice-in {
         from {
           opacity: 0;
-          translate: 0 8px;
+          transform: translateY(8px);
         }
         to {
           opacity: 1;
-          translate: 0 0;
+          transform: translateY(0);
+        }
+      }
+      @keyframes dq-toast-pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.015); }
+      }
+      @keyframes dqFadeUp {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
         }
       }
       @media (max-width: 600px) {
-        #notice {
-          right: 16px;
-          bottom: max(16px, env(safe-area-inset-bottom));
-          width: calc(100vw - 32px);
+        #dqToastHost {
+          right: 14px;
+          bottom: max(14px, env(safe-area-inset-bottom));
+          width: calc(100vw - 28px);
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        #notice.show {
-          animation: none;
+        .dq-toast,
+        dialog[open] {
+          animation: none !important;
         }
       }
 
@@ -1521,12 +1593,25 @@
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius);
-        box-shadow: var(--shadow);
+        box-shadow: 0 20px 54px rgba(8, 25, 18, 0.24);
         color: var(--text);
         width: min(650px, calc(100vw - 24px));
         max-width: calc(100vw - 24px);
         margin: auto;
         box-sizing: border-box;
+      }
+      dialog[open] {
+        animation: dqFadeUp 0.16s ease-out;
+      }
+      .stat strong,
+      .s5-stat strong,
+      .dq-kpi strong,
+      .ov-bm b,
+      table td {
+        font-variant-numeric: tabular-nums;
+      }
+      .card {
+        transition: border-color 0.15s, box-shadow 0.15s;
       }
       dialog::backdrop {
         background: rgba(8, 20, 15, 0.55);
@@ -1732,9 +1817,10 @@
       /* ---- Header cố định ---- */
       header {
         height: var(--head-h);
-        background: var(--surface);
+        background: color-mix(in srgb, var(--surface) 92%, transparent);
+        backdrop-filter: blur(10px);
         border-bottom: 1px solid var(--border);
-        box-shadow: none;
+        box-shadow: 0 1px 0 rgba(10, 40, 30, 0.03);
         position: sticky;
         top: 0;
         z-index: 40;
@@ -1776,11 +1862,16 @@
       }
       .hdr select {
         width: auto;
+        height: 38px;
         min-height: 38px;
         padding: 7px 10px;
         font-size: 13px;
         font-weight: 600;
         max-width: 170px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex-shrink: 1;
       }
       .icon-btn,
       #who .icon-btn,
@@ -2254,7 +2345,8 @@
       @media (max-width: 760px) {
         header,
         .admin-mode header {
-          padding: 0 12px;
+          padding: 0 10px;
+          gap: 8px;
           flex-wrap: nowrap;
           height: var(--head-h);
           min-height: var(--head-h);
@@ -2263,9 +2355,15 @@
         .user-btn b {
           display: none;
         }
+        .hdr {
+          gap: 6px;
+        }
         .hdr select {
-          max-width: 112px;
-          padding: 7px 6px;
+          height: 38px;
+          min-height: 38px;
+          max-width: 128px;
+          padding: 0 8px;
+          font-size: 12.5px;
         }
         .admin-mode main {
           display: block;
@@ -2350,6 +2448,12 @@
         .brand span,
         .user-btn .caret {
           display: none;
+        }
+        .hdr {
+          gap: 5px;
+        }
+        .hdr select {
+          max-width: 118px;
         }
         .branch-card .kv {
           grid-template-columns: 1fr 1fr;
@@ -4043,6 +4147,7 @@
             canEditTerms: p.canEditTerms ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
             canImportSalary: p.canImportSalary ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
             canImportAttendance: p.canImportAttendance ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
+            canEditAttendance: p.canEditAttendance ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
             canPublish: p.canPublish ?? (def.group === "owner" || def.group === "accountant" || (def.group === "manager" && !isKitchen) || def.group === "supervisor"),
             canLock: p.canLock ?? (def.group === "owner" || def.group === "accountant"),
             canEditRetention: p.canEditRetention ?? (def.group === "owner" || def.group === "accountant"),
@@ -5276,75 +5381,9 @@
       }
 
       let accountFilters = { query: "", branch: "", status: "", team: "" };
-      function setupAccountTools() {
-        const access = userAccess();
-        const toolbar = document.createElement("div");
-        toolbar.className = "account-tools";
-        toolbar.innerHTML =
-          (access.permissions.canManageAccounts
-            ? '<div class="row"><button id="bulkAccounts" class="secondary">Nhập tài khoản từ Excel</button><button id="accountTemplate" class="secondary">Tải mẫu Excel</button></div>'
-            : "") +
-          '<div class="account-filters"><label>Tìm tên / ID<input id="accountSearch" placeholder="Ví dụ: Minh Trung hoặc NVK-59"></label><label>Quán<select id="accountBranch">' +
-          dqAllowedBranchOptionsHtml(access.isGlobal ? "" : access.branches[0] || "", access.isGlobal ? "Tất cả quán" : access.branches.length > 1 ? "Các quán được phân" : "") +
-          '</select></label><label>Trạng thái / Quyền<select id="accountStatus"><option value="">Tất cả trạng thái</option><option value="pending">Chờ duyệt</option><option value="active">Nhân viên đang hoạt động</option><option value="locked">Đã khóa</option><option value="admin">Nhóm quản lý &amp; kế toán</option><option value="owner">Chủ đầu tư / Tổng QL</option><option value="accountant">Kế toán</option><option value="manager">Quản lý / QL bếp</option><option value="supervisor">Giám sát</option></select></label></div><p id="accountCount" class="muted" role="status"></p>';
-        const table = $("#content .table");
-        table.before(toolbar);
-        $("#accountSearch").value = accountFilters.query;
-        if ([...$("#accountBranch").options].some((o) => o.value === accountFilters.branch)) {
-          $("#accountBranch").value = accountFilters.branch;
-        }
-        $("#accountStatus").value = accountFilters.status;
-        function filter() {
-          accountFilters = {
-            query: $("#accountSearch").value,
-            branch: $("#accountBranch").value,
-            status: $("#accountStatus").value,
-          };
-          const visible = new Set(
-            AccountImport.filter(
-              adminData.users,
-              accountFilters.query,
-              accountFilters.branch,
-              accountFilters.status,
-            ).map((u) => u.id),
-          );
-          table
-            .querySelectorAll("tbody tr")
-            .forEach(
-              (tr, i) => (tr.hidden = !visible.has(adminData.users[i].id)),
-            );
-          $("#accountCount").textContent =
-            "Hiển thị " +
-            visible.size +
-            "/" +
-            adminData.users.length +
-            " tài khoản" +
-            (visible.size ? "" : ". Không có tài khoản phù hợp.");
-        }
-        $("#accountSearch").oninput = filter;
-        $("#accountBranch").onchange = filter;
-        $("#accountStatus").onchange = filter;
-        filter();
-        if ($("#accountTemplate")) $("#accountTemplate").onclick = () => {
-          const bytes = Uint8Array.from(atob(ACCOUNT_TEMPLATE_BASE64), (c) =>
-              c.charCodeAt(0),
-            ),
-            url = URL.createObjectURL(
-              new Blob([bytes], {
-                type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-              }),
-            ),
-            a = document.createElement("a");
-          a.href = url;
-          a.download = "Mau-tai-khoan.xlsx";
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        };
-        if ($("#bulkAccounts")) $("#bulkAccounts").onclick = bulkAccounts;
-      }
       function bulkAccounts() {
         const d = modal(
-          '<h2>Nhập tài khoản từ Excel</h2><p>Dùng mẫu .xlsx, tối đa 200 dòng. Tài khoản có sẵn được bỏ qua; tài khoản mới có quyền nhân viên và đăng nhập được ngay.</p><label>File tài khoản<input id="bulkFile" type="file" accept=".xlsx"></label><p id="bulkProgress" role="status" aria-live="polite">Chọn file để xem trước. Chưa tạo tài khoản ở bước này.</p><div id="bulkPreview"></div><div class="row divider"><button id="bulkCreate" disabled>Tạo tài khoản hợp lệ</button><button class="secondary" data-close>Đóng</button></div>',
+          '<h2>Nhập tài khoản từ Excel</h2><p>Dùng mẫu .xlsx, tối đa 200 dòng. Có thể dùng trực tiếp file từ nút <b>Xuất file tạo TK</b>. Tài khoản có sẵn được bỏ qua; tài khoản mới có quyền nhân viên và đăng nhập được ngay.</p><label>File tài khoản<input id="bulkFile" type="file" accept=".xlsx"></label><p id="bulkProgress" role="status" aria-live="polite">Chọn file để xem trước. Chưa tạo tài khoản ở bước này.</p><div id="bulkPreview"></div><div class="row divider"><button id="bulkCreate" disabled>Tạo tài khoản hợp lệ</button><button type="button" id="bulkExportHelper" class="secondary">Xuất file tạo TK</button><button class="secondary" data-close>Đóng</button></div>',
         );
         d.classList.add("bulk-dialog");
         let rows = [],
@@ -5353,7 +5392,13 @@
         const progress = d.querySelector("#bulkProgress"),
           create = d.querySelector("#bulkCreate"),
           input = d.querySelector("#bulkFile"),
+          exportHelper = d.querySelector("#bulkExportHelper"),
           close = d.querySelector("[data-close]");
+        if (exportHelper) {
+          exportHelper.onclick = () => {
+            if (!busy) openExportAccountFileModal(accountFilters?.branch || "");
+          };
+        }
         d.addEventListener("cancel", (e) => {
           if (busy) e.preventDefault();
         });
@@ -5415,14 +5460,15 @@
         create.onclick = async () => {
           const valid = rows.filter((r) => r.status === "ready");
           if (!valid.length || busy) return;
-          if (
-            !confirm(
+          const ok = await dqConfirm({
+            title: "Tạo tài khoản nhân viên hàng loạt",
+            message:
               "Tạo " +
-                valid.length +
-                " tài khoản nhân viên? Các tài khoản này được xem công/lương đã công bố theo Quán + ID.",
-            )
-          )
-            return;
+              valid.length +
+              " tài khoản nhân viên? Các tài khoản này được xem công/lương đã công bố theo Quán + ID.",
+            confirmText: "Tạo " + valid.length + " tài khoản",
+          });
+          if (!ok) return;
           busy = true;
           input.disabled = true;
           create.disabled = true;
@@ -5464,6 +5510,315 @@
             close.disabled = false;
           }
         };
+      }
+      function dqStripVietnamese(str) {
+        return String(str ?? "")
+          .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/đ/g, "d")
+          .replace(/Đ/g, "D");
+      }
+      function dqBuildAccountPassword(
+        name,
+        employeeId = "",
+        mode = "compact",
+        padShort = true,
+      ) {
+        let base = dqStripVietnamese(name).replace(/\s+/g, " ").trim();
+        if (mode === "compact") {
+          base = base.replace(/\s+/g, "").toLowerCase();
+        } else if (mode === "spaced_lower") {
+          base = base.toLowerCase();
+        }
+        let password = base;
+        let padded = false;
+        if (padShort && password.length < 4) {
+          const suffix = dqStripVietnamese(employeeId)
+            .replace(/\s+/g, "")
+            .toLowerCase();
+          if (suffix) password += suffix;
+          while (password.length < 4) password += "0";
+          padded = true;
+        }
+        if (password.length > 128) password = password.slice(0, 128);
+        return {
+          password,
+          padded,
+          tooShort: password.length < 4,
+        };
+      }
+      function dqCollectAccountExportRows({
+        branch = "",
+        scope = "missing",
+        team = "",
+        pwdMode = "compact",
+        padShort = true,
+      } = {}) {
+        const users = Array.isArray(adminData?.users) ? adminData.users : [];
+        const groups = typeof employeeGroups === "function" ? employeeGroups() : [];
+        const access = userAccess();
+        const allowed = new Set(access.branches || []);
+        const isInsideOnly = !access.isGlobal && access.teamScope === "inside";
+        const userByKey = new Map();
+        const userById = new Map();
+        users.forEach((u) => {
+          if (u?.key) userByKey.set(u.key, u);
+          if (u?.id) userById.set(u.id, u);
+        });
+        const seen = new Set();
+        const rows = [];
+        let invalidCount = 0;
+        let shortCount = 0;
+        let paddedCount = 0;
+        groups.forEach((p) => {
+          const rawKey = String(p?.key || "");
+          const sep = rawKey.indexOf("|");
+          const brRaw = p?.branch || (sep >= 0 ? rawKey.slice(0, sep) : "");
+          const br =
+            dqNormalizeBranch(brRaw) || String(brRaw).trim().toUpperCase();
+          const empId = (sep >= 0 ? rawKey.slice(sep + 1) : "").trim();
+          const name = String(p?.name ?? "")
+            .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+            .trim();
+          const dedupKey = br + "|" + empId;
+          if ((!br && !empId) || seen.has(dedupKey)) return;
+          seen.add(dedupKey);
+          if (allowed.size && !allowed.has(br)) return;
+          if (branch && br !== branch) return;
+          const tVal = p?.team || "";
+          if (isInsideOnly && tVal !== "inside") return;
+          if (team === "unknown" && tVal) return;
+          if (team && team !== "unknown" && tVal !== team) return;
+          const accId = br + "-" + empId;
+          const existing =
+            userByKey.get(dedupKey) ||
+            userByKey.get(rawKey) ||
+            userById.get(accId) ||
+            null;
+          if (scope === "missing" && existing) return;
+          const validBranch = DQ_BRANCHES.includes(br);
+          const validId = /^[\p{L}\p{N}_-]{1,40}$/u.test(empId);
+          const validName = name.length >= 1 && name.length <= 120;
+          const pwdInfo = dqBuildAccountPassword(name, empId, pwdMode, padShort);
+          let issue = "";
+          if (!validBranch) issue = "Quán không hợp lệ";
+          else if (!validId) issue = "ID không hợp lệ";
+          else if (!validName) issue = "Họ tên không hợp lệ";
+          else if (pwdInfo.tooShort) issue = "Mật khẩu < 4 ký tự";
+          if (!validBranch || !validId || !validName) invalidCount++;
+          if (pwdInfo.tooShort) shortCount++;
+          if (pwdInfo.padded) paddedCount++;
+          const accountStatusLabel = existing
+            ? existing.pending
+              ? "Chờ duyệt"
+              : existing.active
+                ? "Đã có tài khoản"
+                : "Đã khóa"
+            : "Chưa có tài khoản";
+          const teamText =
+            tVal === "inside"
+              ? "Team trong"
+              : tVal === "outside"
+                ? "Team ngoài"
+                : "Chưa phân team";
+          const groupLabel = [teamText, p?.employment || ""].filter(Boolean).join(" · ");
+          rows.push({
+            key: dedupKey,
+            branch: br,
+            employeeId: empId,
+            name,
+            password: pwdInfo.password,
+            padded: pwdInfo.padded,
+            tooShort: pwdInfo.tooShort,
+            structuralInvalid: !validBranch || !validId || !validName,
+            issue,
+            existing,
+            accountStatusLabel,
+            groupLabel,
+          });
+        });
+        rows.sort(
+          (a, b) =>
+            DQ_BRANCHES.indexOf(a.branch) - DQ_BRANCHES.indexOf(b.branch) ||
+            (typeof groupRank === "function"
+              ? groupRank(a.key) - groupRank(b.key)
+              : 0) ||
+            a.name.localeCompare(b.name, "vi"),
+        );
+        return { rows, invalidCount, shortCount, paddedCount };
+      }
+      function dqBuildAccountCreateXlsxBlob(rows) {
+        const sheetRows = [
+          ["Quán", "ID", "Họ tên", "Mật khẩu", "Team / Hình thức", "Trạng thái hiện tại"],
+          ...rows.map((r) => [
+            String(r.branch ?? ""),
+            String(r.employeeId ?? ""),
+            String(r.name ?? ""),
+            String(r.password ?? ""),
+            String(r.groupLabel ?? ""),
+            String(r.accountStatusLabel ?? ""),
+          ]),
+        ];
+        return dqBuildXlsxBlob([
+          {
+            name: "Tai khoan",
+            rows: sheetRows,
+            textCols: [0, 1, 2, 3],
+            widths: [10, 18, 28, 26, 22, 20],
+          },
+        ]);
+      }
+      function dqDownloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+      function openExportAccountFileModal(defaultBranch = "") {
+        const access = userAccess();
+        if (!access.permissions.canManageAccounts) {
+          return notify("Bạn không có quyền quản lý tài khoản.");
+        }
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const isInsideOnly = !access.isGlobal && access.teamScope === "inside";
+        const initBranch =
+          defaultBranch && scopeBranches.includes(defaultBranch) ? defaultBranch : "";
+        const teamOptionsHtml = isInsideOnly
+          ? '<option value="inside">Team trong</option>'
+          : '<option value="">Tất cả team</option><option value="inside">Team trong</option><option value="outside">Team ngoài</option><option value="unknown">Chưa phân team</option>';
+        const d = modal(
+          `<h2>Xuất file tạo tài khoản (.xlsx)</h2>` +
+            `<p class="muted">File xuất theo đúng chuẩn <b>Nhập Excel</b> (sheet <code>Tai khoan</code>: <code>Quán</code>, <code>ID</code>, <code>Họ tên</code>, <code>Mật khẩu</code>). Mật khẩu mặc định là <b>tên không có dấu</b>.</p>` +
+            `<div class="account-filters">` +
+            `<label>Quán<select id="expAccBranch">${dqAllowedBranchOptionsHtml(initBranch, access.isGlobal ? "Tất cả quán" : scopeBranches.length > 1 ? "Các quán được phân" : "")}</select></label>` +
+            `<label>Đối tượng<select id="expAccScope"><option value="missing">Chỉ người chưa có tài khoản</option><option value="all">Tất cả nhân viên trong danh bạ</option></select></label>` +
+            `<label>Team<select id="expAccTeam">${teamOptionsHtml}</select></label>` +
+            `<label>Mật khẩu (tên không dấu)<select id="expAccPwdMode"><option value="compact">Viết liền, chữ thường (nguyenvanan)</option><option value="spaced_lower">Có dấu cách, chữ thường (nguyen van an)</option><option value="preserve_case">Giữ hoa/thường (Nguyen Van An)</option></select></label>` +
+            `</div>` +
+            `<label style="display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-weight:500"><input type="checkbox" id="expAccPadShort" checked style="width:auto;margin:0"> Tự nối thêm mã ID nếu tên dưới 4 ký tự (để hợp lệ 4–128 ký tự khi Nhập Excel)</label>` +
+            `<p id="expAccStatus" class="muted" role="status" aria-live="polite"></p>` +
+            `<div id="expAccWarn"></div>` +
+            `<div id="expAccPreview"></div>` +
+            `<div class="row divider" id="expAccFooter"><div class="row" id="expAccDownloads"></div><button type="button" id="expAccGoImport" class="secondary">Mở Nhập Excel</button><button type="button" class="secondary" data-close>Đóng</button></div>`,
+        );
+        d.classList.add("bulk-dialog");
+        const brEl = d.querySelector("#expAccBranch");
+        const scopeEl = d.querySelector("#expAccScope");
+        const teamEl = d.querySelector("#expAccTeam");
+        const modeEl = d.querySelector("#expAccPwdMode");
+        const padEl = d.querySelector("#expAccPadShort");
+        const statusEl = d.querySelector("#expAccStatus");
+        const warnEl = d.querySelector("#expAccWarn");
+        const prevEl = d.querySelector("#expAccPreview");
+        const dlEl = d.querySelector("#expAccDownloads");
+        d.querySelector("#expAccGoImport").onclick = () => bulkAccounts();
+
+        const renderPreview = () => {
+          const res = dqCollectAccountExportRows({
+            branch: brEl.value,
+            scope: scopeEl.value,
+            team: teamEl.value,
+            pwdMode: modeEl.value,
+            padShort: padEl.checked,
+          });
+          const exportable = res.rows.filter((r) => !r.structuralInvalid);
+          statusEl.textContent =
+            `Tìm thấy ${exportable.length} nhân viên phù hợp để xuất file` +
+            (res.paddedCount ? ` · ${res.paddedCount} người tên ngắn đã nối thêm ID` : "") +
+            (res.invalidCount ? ` · bỏ qua ${res.invalidCount} dòng thiếu Quán/ID/Họ tên` : "") +
+            ".";
+          const warns = [];
+          if (res.shortCount > 0) {
+            warns.push(
+              `Có <b>${res.shortCount} dòng</b> mật khẩu ngắn hơn 4 ký tự — khi đưa vào <b>Nhập Excel</b> sẽ báo lỗi nếu chưa sửa đủ 4–128 ký tự.`,
+            );
+          }
+          if (exportable.length > 200) {
+            warns.push(
+              `Danh sách có <b>${exportable.length} dòng</b> (vượt giới hạn 200 dòng/lần của <b>Nhập Excel</b>). Hãy tải theo từng phần 200 dòng bên dưới hoặc lọc theo từng chi nhánh.`,
+            );
+          }
+          warnEl.innerHTML = warns.length
+            ? `<div class="banner" style="margin:8px 0">${warns.join("<br>")}</div>`
+            : "";
+          if (!exportable.length) {
+            prevEl.innerHTML =
+              scopeEl.value === "missing"
+                ? '<div class="empty">Không có nhân viên nào phù hợp. Nếu tất cả đã có tài khoản, hãy đổi bộ lọc "Đối tượng" sang "Tất cả nhân viên trong danh bạ".</div>'
+                : '<div class="empty">Không có nhân viên nào khớp bộ lọc hiện tại.</div>';
+            dlEl.innerHTML = "";
+            return;
+          }
+          prevEl.innerHTML =
+            '<div class="table"><table><thead><tr><th>Quán</th><th>ID</th><th>Họ tên</th><th>Mật khẩu</th><th>Ghi chú</th></tr></thead><tbody>' +
+            exportable
+              .map(
+                (r) =>
+                  `<tr><td><b>${esc(r.branch)}</b></td><td>${esc(r.employeeId)}</td><td>${esc(r.name)}</td><td><code>${esc(r.password)}</code></td><td>${
+                    r.tooShort
+                      ? '<span class="badge warning">MK &lt; 4 ký tự</span>'
+                      : r.padded
+                        ? '<span class="badge">Đã nối ID cho đủ 4 ký tự</span>'
+                        : esc(r.accountStatusLabel)
+                  }</td></tr>`,
+              )
+              .join("") +
+            "</tbody></table></div>";
+
+          const now = new Date();
+          const dateTag =
+            now.getFullYear() +
+            "-" +
+            String(now.getMonth() + 1).padStart(2, "0") +
+            "-" +
+            String(now.getDate()).padStart(2, "0");
+          const brTag = brEl.value || "tat-ca-quan";
+          const baseName = `Tao-tai-khoan-${brTag}-${dateTag}`;
+          if (exportable.length <= 200) {
+            dlEl.innerHTML = `<button type="button" id="expAccDlSingle">Tải file Excel (${exportable.length} TK)</button>`;
+            dlEl.querySelector("#expAccDlSingle").onclick = () => {
+              const fname = `${baseName}.xlsx`;
+              dqDownloadBlob(dqBuildAccountCreateXlsxBlob(exportable), fname);
+              notify(`Đã tải ${fname} (${exportable.length} tài khoản).`);
+            };
+          } else {
+            const chunks = [];
+            for (let i = 0; i < exportable.length; i += 200) {
+              chunks.push(exportable.slice(i, i + 200));
+            }
+            dlEl.innerHTML =
+              chunks
+                .map(
+                  (ch, idx) =>
+                    `<button type="button" data-exp-chunk="${idx}">Tải Phần ${idx + 1} (${idx * 200 + 1}–${idx * 200 + ch.length})</button>`,
+                )
+                .join("") +
+              `<button type="button" id="expAccDlAll" class="secondary">Tải gộp 1 file (${exportable.length} dòng)</button>`;
+            dlEl.querySelectorAll("[data-exp-chunk]").forEach((btn) => {
+              btn.onclick = () => {
+                const idx = Number(btn.dataset.expChunk);
+                const fname = `${baseName}-phan-${idx + 1}.xlsx`;
+                dqDownloadBlob(dqBuildAccountCreateXlsxBlob(chunks[idx]), fname);
+                notify(`Đã tải ${fname} (${chunks[idx].length} tài khoản).`);
+              };
+            });
+            dlEl.querySelector("#expAccDlAll").onclick = () => {
+              const fname = `${baseName}.xlsx`;
+              dqDownloadBlob(dqBuildAccountCreateXlsxBlob(exportable), fname);
+              notify(`Đã tải ${fname} (${exportable.length} dòng).`);
+            };
+          }
+        };
+
+        [brEl, scopeEl, teamEl, modeEl, padEl].forEach((el) => {
+          el.onchange = renderPreview;
+        });
+        renderPreview();
       }
 
       const salaryLabels = {
@@ -5679,9 +6034,15 @@
                       ? "<small>" + dt(r.respondedAt) + "</small>"
                       : "") +
                     (adminMode
-                      ? '<button data-response="' +
+                      ? '<div class="row" style="gap:6px"><button data-response="' +
                         esc(r.id) +
-                        '">Phản hồi / cập nhật</button>'
+                        '">Phản hồi / cập nhật</button>' +
+                        (userAccess().permissions.canEditAttendance
+                          ? '<button type="button" class="secondary" data-req-edit-att="' +
+                            esc(r.id) +
+                            '">Sửa giờ công</button>'
+                          : "") +
+                        "</div>"
                       : "") +
                     "</td></tr>",
                 )
@@ -5693,11 +6054,7 @@
       /* ===== Giai đoạn 5: thành phần dùng chung cho các module ===== */
       const S5_PAGE = 25;
       function s5Fold(v) {
-        return String(v || "")
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/đ/gi, "d")
-          .toLowerCase();
+        return dqStripVietnamese(v).toLowerCase();
       }
       function s5Strip(items) {
         return (
@@ -5764,6 +6121,405 @@
         d.addEventListener("close", () => URL.revokeObjectURL(url), {
           once: true,
         });
+      }
+      function dqBuildXlsxBlob(sheets) {
+        const te = new TextEncoder();
+        const crc32 = (bytes) => {
+          let c = 0xffffffff;
+          for (const b of bytes) {
+            c ^= b;
+            for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+          }
+          return (c ^ 0xffffffff) >>> 0;
+        };
+        const u16 = (n) => new Uint8Array([n & 255, (n >>> 8) & 255]);
+        const u32 = (n) =>
+          new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
+        const cat = (...arrs) => {
+          const out = new Uint8Array(arrs.reduce((s, a) => s + a.length, 0));
+          let p = 0;
+          for (const a of arrs) {
+            out.set(a, p);
+            p += a.length;
+          }
+          return out;
+        };
+        const xmlEsc = (v) =>
+          String(v ?? "")
+            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+            .replace(
+              /[&<>"']/g,
+              (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[ch],
+            );
+        const colName = (n) => {
+          let s = "";
+          while (n > 0) {
+            n--;
+            s = String.fromCharCode(65 + (n % 26)) + s;
+            n = Math.floor(n / 26);
+          }
+          return s;
+        };
+        const cleanSheetName = (name, idx, used) => {
+          let s = String(name || "Sheet" + (idx + 1))
+            .replace(/[\\/?*\[\]:]/g, " ")
+            .trim()
+            .slice(0, 31) || "Sheet" + (idx + 1);
+          let base = s,
+            n = 2;
+          while (used.has(s)) {
+            const suf = " " + n++;
+            s = base.slice(0, 31 - suf.length) + suf;
+          }
+          used.add(s);
+          return s;
+        };
+        const cellXml = (ref, v, style) => {
+          if (typeof v === "number" && Number.isFinite(v)) {
+            return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
+          }
+          const txt = String(v ?? "");
+          const spaceAttr = /^\s|\s$/.test(txt) ? ' xml:space="preserve"' : "";
+          return `<c r="${ref}" t="inlineStr" s="${style}"><is><t${spaceAttr}>${xmlEsc(txt)}</t></is></c>`;
+        };
+        const sheetXml = (sh) => {
+          const rows = sh.rows || [];
+          if (!rows.length)
+            return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>';
+          const moneyCols = new Set(sh.moneyCols || []);
+          const hourCols = new Set(sh.hourCols || []);
+          const textCols = new Set(sh.textCols || []);
+          const colWidths = Array.isArray(sh.widths) ? sh.widths : [];
+          let x =
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+          if (colWidths.length) {
+            x +=
+              "<cols>" +
+              colWidths
+                .map((w, idx) => `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`)
+                .join("") +
+              "</cols>";
+          }
+          x += "<sheetData>";
+          rows.forEach((row, ri) => {
+            const isTotal = sh.hasTotalRow && ri === rows.length - 1;
+            x += `<row r="${ri + 1}">`;
+            row.forEach((v, ci) => {
+              let st = 0;
+              if (ri === 0) st = 1;
+              else if (isTotal) {
+                st = moneyCols.has(ci) ? 4 : hourCols.has(ci) ? 5 : 6;
+              } else {
+                st = moneyCols.has(ci) ? 3 : hourCols.has(ci) ? 2 : textCols.has(ci) ? 7 : 0;
+              }
+              x += cellXml(colName(ci + 1) + (ri + 1), v, st);
+            });
+            x += "</row>";
+          });
+          const maxCols = Math.max(1, rows[0].length);
+          const filterEndRow = sh.hasTotalRow ? Math.max(1, rows.length - 1) : rows.length;
+          x += `</sheetData><autoFilter ref="A1:${colName(maxCols)}${filterEndRow}"/></worksheet>`;
+          return x;
+        };
+        const usedNames = new Set();
+        const normSheets = sheets.map((s, i) => ({
+          ...s,
+          cleanName: cleanSheetName(s.name, i, usedNames),
+        }));
+        const files = [
+          {
+            name: "[Content_Types].xml",
+            data: `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${normSheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`,
+          },
+          {
+            name: "_rels/.rels",
+            data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+          },
+          {
+            name: "xl/workbook.xml",
+            data: `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${normSheets.map((s, i) => `<sheet name="${xmlEsc(s.cleanName)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`,
+          },
+          {
+            name: "xl/_rels/workbook.xml.rels",
+            data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${normSheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${normSheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+          },
+          {
+            name: "xl/styles.xml",
+            data: `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="#,##0 &quot;₫&quot;"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF164E40"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF5EB"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFD0D7D1"/></left><right style="thin"><color rgb="FFD0D7D1"/></right><top style="thin"><color rgb="FFD0D7D1"/></top><bottom style="thin"><color rgb="FFD0D7D1"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="165" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="164" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/></cellXfs></styleSheet>`,
+          },
+        ];
+        normSheets.forEach((s, i) => {
+          files.push({
+            name: `xl/worksheets/sheet${i + 1}.xml`,
+            data: sheetXml(s),
+          });
+        });
+        const locals = [],
+          centrals = [];
+        let off = 0;
+        for (const f of files) {
+          const name = te.encode(f.name),
+            data = typeof f.data === "string" ? te.encode(f.data) : f.data,
+            crc = crc32(data);
+          const local = cat(
+            u32(0x04034b50),
+            u16(20),
+            u16(0),
+            u16(0),
+            u16(0),
+            u16(0),
+            u32(crc),
+            u32(data.length),
+            u32(data.length),
+            u16(name.length),
+            u16(0),
+            name,
+            data,
+          );
+          locals.push(local);
+          centrals.push(
+            cat(
+              u32(0x02014b50),
+              u16(20),
+              u16(20),
+              u16(0),
+              u16(0),
+              u16(0),
+              u16(0),
+              u32(crc),
+              u32(data.length),
+              u32(data.length),
+              u16(name.length),
+              u16(0),
+              u16(0),
+              u16(0),
+              u16(0),
+              u32(0),
+              u32(off),
+              name,
+            ),
+          );
+          off += local.length;
+        }
+        const cd = cat(...centrals);
+        const body = cat(...locals, cd);
+        const end = cat(
+          u32(0x06054b50),
+          u16(0),
+          u16(0),
+          u16(files.length),
+          u16(files.length),
+          u32(cd.length),
+          u32(off),
+          u16(0),
+        );
+        return new Blob([body, end], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+      }
+      function dqBuildPayrollXlsxSheets(items) {
+        const sumHeaders = [
+          "Kỳ",
+          "Quán",
+          "ID",
+          "Họ tên",
+          "Team / Hình thức",
+          "Loại lương",
+          "Công chuẩn (ngày)",
+          "Giờ chuẩn/ngày",
+          "Mức lương",
+          "Giờ thường",
+          "Giờ OT",
+          "Số ngày chỉnh công",
+          "Lương chính",
+          "Đơn giá OT",
+          "Lương OT",
+          "Phụ cấp",
+          "Tạm ứng",
+          "Lương giam",
+          "Giữ Tết",
+          "BHXH",
+          "AIA",
+          "Khấu trừ khác",
+          "Dự kiến thực nhận",
+          "Đã trả",
+          "Còn lại",
+          "Trạng thái kỳ",
+          "Ghi chú",
+        ];
+        const sumRows = [sumHeaders];
+        const totals = new Array(sumHeaders.length).fill(0);
+        const sumColIdxs = [9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+        const dayRows = [[
+          "Kỳ",
+          "Quán",
+          "ID",
+          "Họ tên",
+          "Ngày",
+          "Ca / Loại ca",
+          "Giờ vào",
+          "Giờ ra",
+          "Giờ gốc",
+          "Giờ thường",
+          "Giờ OT",
+          "Tổng giờ công",
+          "Đã chỉnh công",
+          "Ghi chú chỉnh sửa",
+          "Cảnh báo",
+        ]];
+        const adjRows = [[
+          "Kỳ",
+          "Quán",
+          "ID",
+          "Họ tên",
+          "Ngày",
+          "Giờ gốc",
+          "Giờ thường mới",
+          "Giờ OT mới",
+          "Tổng giờ mới",
+          "Người chỉnh",
+          "Thời điểm chỉnh",
+          "Ghi chú điều chỉnh",
+        ]];
+        items.forEach(({ e, b }) => {
+          const idPart = e.key.split("|").slice(1).join("|");
+          const grp = typeof employeeGroup === "function" ? employeeGroup(e.key) : {};
+          const teamTxt = grp.team === "inside" ? "Team trong" : grp.team === "outside" ? "Team ngoài" : "";
+          const empTypeTxt = e.terms
+            ? e.terms.type === "hourly"
+              ? "PT theo giờ"
+              : e.terms.hoursPerDay >= 12 || e.terms.ftKind === "stay"
+                ? "FT 12h (ở lại)"
+                : "FT " + (e.terms.hoursPerDay || 9) + "h"
+            : grp.employment || "Chưa cấu hình";
+          const row = [
+            b.period,
+            b.branch,
+            idPart,
+            e.name || "",
+            [teamTxt, grp.employment].filter(Boolean).join(" · "),
+            empTypeTxt,
+            e.days ?? "",
+            e.terms?.hoursPerDay ?? "",
+            e.terms?.rate ?? "",
+            Number(e.regular || 0),
+            Number(e.ot || 0),
+            Number(e.adjustedCount || 0),
+            Number.isFinite(e.base) ? e.base : "",
+            Number(e.effectiveOtRate || 0),
+            Number.isFinite(e.overtime) ? e.overtime : "",
+            Number(e.terms?.allowance ?? 0),
+            Number(e.terms?.advance ?? 0),
+            Number(e.terms?.heldSalary ?? 0),
+            Number(e.terms?.tetReserve ?? 0),
+            Number(e.terms?.socialInsurance ?? 0),
+            Number(e.terms?.aiaInsurance ?? 0),
+            Number(e.terms?.adjustment ?? 0),
+            Number.isFinite(e.estimate) ? e.estimate : "Chưa tính được",
+            Number(e.payment?.paid ?? 0),
+            Number.isFinite(e.payment?.remaining) ? e.payment.remaining : "",
+            b.locked ? "Đã chốt" : b.published ? "Đã công bố" : "Bản nháp",
+            e.terms?.note || "",
+          ];
+          sumRows.push(row);
+          sumColIdxs.forEach((ci) => {
+            if (typeof row[ci] === "number" && Number.isFinite(row[ci])) {
+              totals[ci] += row[ci];
+            }
+          });
+          (e.rows || []).forEach((r) => {
+            const origComputed =
+              r.rawRegular != null && r.rawOt != null
+                ? Math.round((Number(r.rawRegular) + Number(r.rawOt)) * 100) / 100
+                : Number(r.rawHours ?? r.total ?? 0);
+            dayRows.push([
+              b.period,
+              b.branch,
+              idPart,
+              e.name || r.name || "",
+              r.date,
+              r.shift || "",
+              r.in || "",
+              r.out || "",
+              origComputed,
+              Number(r.regular || 0),
+              Number(r.ot || 0),
+              Number(r.total ?? Number(r.regular || 0) + Number(r.ot || 0)),
+              r.adjusted ? "CÓ" : "",
+              r.adjustmentNote || "",
+              r.warning || "",
+            ]);
+            if (r.adjusted || r.adjustmentNote) {
+              adjRows.push([
+                b.period,
+                b.branch,
+                idPart,
+                e.name || r.name || "",
+                r.date,
+                origComputed,
+                Number(r.regular || 0),
+                Number(r.ot || 0),
+                Number(r.total ?? Number(r.regular || 0) + Number(r.ot || 0)),
+                r.adjustedBy || "",
+                r.adjustedAt || "",
+                r.adjustmentNote || "",
+              ]);
+            }
+          });
+        });
+        if (items.length) {
+          const totalRow = sumHeaders.map((_, ci) =>
+            ci === 0
+              ? "TỔNG CỘNG"
+              : ci === 3
+                ? items.length + " nhân viên"
+                : sumColIdxs.includes(ci)
+                  ? Math.round(totals[ci] * 100) / 100
+                  : "",
+          );
+          sumRows.push(totalRow);
+        }
+        if (adjRows.length === 1) {
+          adjRows.push(["", "", "", "Chưa có dòng chỉnh sửa giờ công thủ công nào trong phạm vi đang lọc.", "", "", "", "", "", "", "", ""]);
+        }
+        return [
+          {
+            name: "Bang luong",
+            rows: sumRows,
+            hasTotalRow: items.length > 0,
+            hourCols: [9, 10],
+            moneyCols: [8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24],
+            widths: [10, 8, 12, 24, 18, 16, 14, 12, 15, 12, 10, 14, 16, 14, 15, 14, 14, 14, 14, 14, 14, 15, 18, 15, 15, 14, 28],
+          },
+          {
+            name: "Chi tiet ngay cong",
+            rows: dayRows,
+            hourCols: [8, 9, 10, 11],
+            widths: [10, 8, 12, 24, 12, 28, 10, 10, 10, 12, 10, 12, 12, 28, 28],
+          },
+          {
+            name: "Nhat ky chinh cong",
+            rows: adjRows,
+            hourCols: [5, 6, 7, 8],
+            widths: [10, 8, 12, 24, 12, 10, 14, 12, 14, 16, 20, 32],
+          },
+        ];
+      }
+      function dqExportPayrollXlsxModal(filename, items) {
+        const blob = dqBuildXlsxBlob(dqBuildPayrollXlsxSheets(items));
+        const url = URL.createObjectURL(blob);
+        const d = modal(
+          "<h2>Xuất file bảng lương Excel (.xlsx)</h2><p>Gồm <b>" +
+            items.length +
+            " nhân viên</b> theo bộ lọc hiện tại (đã cập nhật đầy đủ các ngày chỉnh sửa giờ công, OT và cấu hình lương).</p>" +
+            '<p class="muted">File gồm 3 sheet: <b>Bang luong</b>, <b>Chi tiet ngay cong</b> và <b>Nhat ky chinh cong</b>.</p>' +
+            '<div class="row"><a class="button" href="' +
+            url +
+            '" download="' +
+            esc(filename) +
+            '">Tải file Excel (.xlsx)</a> <button data-close class="secondary">Đóng</button></div>',
+        );
+        d.addEventListener("close", () => URL.revokeObjectURL(url), { once: true });
       }
       function s5Empty(title, sub) {
         return (
@@ -5895,9 +6651,10 @@
           };
           render();
         };
-        ["#payQ", "#payPeriod", "#payStatus"].forEach(
-          (s) => ($(s).oninput = sync),
-        );
+        const debouncedPaySync = dqDebounce(sync, 140);
+        $("#payQ").oninput = debouncedPaySync;
+        $("#payPeriod").onchange = sync;
+        $("#payStatus").onchange = sync;
         $("#payCsv").onclick = () =>
           s5Csv("Thanh-toan-luong.csv", [
             ["Kỳ", "Quán", "ID", "Tên", "Dự kiến", "Đã trả", "Còn lại", "Trạng thái"],
@@ -5963,12 +6720,65 @@
                 (el.onclick = () =>
                   respondForm(all.find((r) => r.id === el.dataset.response))),
             );
+          document.querySelectorAll("[data-req-edit-att]").forEach((el) => {
+            el.onclick = () => {
+              const req = all.find((r) => r.id === el.dataset.reqEditAtt);
+              if (!req) return;
+              const branch = String(req.key || "").split("|")[0];
+              const batch = (adminData.batches || []).find(
+                (b) => b.period === req.period && b.branch === branch,
+              );
+              const emp = batch?.employees?.find((x) => x.key === req.key);
+              if (!emp) {
+                notify("Không tìm thấy dữ liệu công của nhân viên trong kỳ " + req.period + ".");
+                return;
+              }
+              openAttendanceEditor(
+                emp,
+                req.kind === "attendance" ? req.target : "",
+                !!batch.locked,
+              );
+            };
+          });
         };
-        $("#reqQ").oninput = render;
+        $("#reqQ").oninput = dqDebounce(render, 140);
         $("#requestStatus").onchange = render;
         render();
       }
 
+      function formatAuditDetail(a) {
+        const raw = String(a?.detail || "");
+        if (!raw || raw[0] !== "{") return raw;
+        try {
+          const obj = JSON.parse(raw);
+          if (a.action === "attendance-edit") {
+            const items = Array.isArray(obj.changes) ? obj.changes : [];
+            const summary = items
+              .slice(0, 4)
+              .map((c) => {
+                if (c.reset) return `${c.date}: Khôi phục gốc (${c.regular}h + ${c.ot}h OT)`;
+                if (c.added) return `${c.date}: Thêm mới ${c.after?.regular ?? 0}h + ${c.after?.ot ?? 0}h OT (${c.note || ""})`;
+                return `${c.date}: ${c.before?.regular ?? "?"}h+${c.before?.ot ?? 0}OT → ${c.after?.regular ?? 0}h+${c.after?.ot ?? 0}OT (${c.note || ""})`;
+              })
+              .join(" · ");
+            const who = obj.employeeName ? `${obj.employeeName} (${obj.key})` : obj.key || "";
+            return `${who} · ${obj.count || items.length} ngày: ${summary}${items.length > 4 ? " …" : ""}`;
+          }
+          if (a.action === "terms") {
+            return `Cấu hình lương ${obj.key || ""}: ${obj.after?.type === "hourly" ? "PT " + money(obj.after?.rate) + "/h" : "FT " + (obj.after?.hoursPerDay || "") + "h · " + money(obj.after?.rate)}`;
+          }
+          if (a.action === "employee-group") {
+            return `Phân loại ${obj.key || ""}: ${obj.after?.team || "—"} · ${obj.after?.employment || "—"}`;
+          }
+          if (a.action === "delete-employee") {
+            return `Xóa nhân sự ${obj.name || ""} (${obj.key || ""})`;
+          }
+          if (a.action === "lock" || a.action === "reopen") {
+            return `${obj.branch || ""} · ${obj.period || ""}${obj.reason ? " — Lý do: " + obj.reason : ""}`;
+          }
+        } catch (e) {}
+        return raw;
+      }
       /* ---- Lịch sử hoạt động ---- */
       let s5AuditState = { q: "", action: "", page: 1 };
       function audit() {
@@ -5987,7 +6797,7 @@
           return all.filter(
             (a) =>
               (!s5AuditState.action || a.action === s5AuditState.action) &&
-              (!q || s5Fold(a.actor + " " + a.action + " " + a.detail).includes(q)),
+              (!q || s5Fold(a.actor + " " + a.action + " " + formatAuditDetail(a) + " " + a.detail).includes(q)),
           );
         };
         const render = () => {
@@ -6006,7 +6816,7 @@
                     '</b></td><td data-l="Thao tác"><span class="badge">' +
                     esc(a.action) +
                     '</span></td><td data-l="Nội dung" class="s5-wrap">' +
-                    esc(a.detail) +
+                    esc(formatAuditDetail(a)) +
                     "</td></tr>",
                 )
                 .join("") +
@@ -6017,7 +6827,7 @@
           s5AuditState = { q: $("#auditQ").value, action: $("#auditAction").value, page: 1 };
           render();
         };
-        $("#auditQ").oninput = sync;
+        $("#auditQ").oninput = dqDebounce(sync, 140);
         $("#auditAction").onchange = sync;
         $("#auditCsv").onclick = () =>
           s5Csv("Nhat-ky-quan-tri.csv", [
@@ -6082,17 +6892,44 @@
                 cls: sum((e) => e.warnings) ? "warn" : "",
               },
             ]) +
-            '<div class="row" style="margin:-6px 0 16px"><button type="button" class="secondary" id="s5PayrollCsv">Xuất CSV bảng lương đang lọc</button>' +
+            '<div class="row" style="margin:-6px 0 16px"><button type="button" id="s5PayrollXlsx">Xuất Excel bảng lương (.xlsx)</button><button type="button" class="secondary" id="s5PayrollCsv">Xuất CSV bảng lương đang lọc</button>' +
             (userAccess().permissions.canImportSalary
-              ? '<button type="button" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls/.csv)</button>'
+              ? '<button type="button" class="secondary" data-open-salary-import>+ Nạp bảng lương tháng (.xlsx/.xls/.csv)</button>'
               : "") +
             (userAccess().permissions.canBackup
               ? '<button type="button" class="secondary" data-open-restore-backup>↑ Khôi phục / Ghép dữ liệu cũ (.json)</button>'
               : "") +
             "</div>";
+          $("#s5PayrollXlsx").onclick = () => {
+            const items = visible();
+            const per = filters.period || items[0]?.b?.period || "tat-ca";
+            const br = filters.branch || "tat-ca";
+            dqExportPayrollXlsxModal(`Bang-luong-${br}-${per}.xlsx`, items);
+          };
           $("#s5PayrollCsv").onclick = () =>
             s5Csv("Bang-luong-du-kien.csv", [
-              ["Kỳ", "Quán", "ID", "Tên", "Giờ thường", "Giờ OT", "Lương chính", "OT", "Phụ cấp", "Dự kiến thực nhận", "Đã trả", "Còn lại", "Trạng thái kỳ"],
+              [
+                "Kỳ",
+                "Quán",
+                "ID",
+                "Tên",
+                "Giờ thường",
+                "Giờ OT",
+                "Số ngày chỉnh công",
+                "Lương chính",
+                "OT",
+                "Phụ cấp",
+                "Tạm ứng",
+                "Lương giam",
+                "Giữ Tết",
+                "BHXH",
+                "AIA",
+                "Khấu trừ khác",
+                "Dự kiến thực nhận",
+                "Đã trả",
+                "Còn lại",
+                "Trạng thái kỳ",
+              ],
               ...visible().map(({ e, b }) => [
                 b.period,
                 b.branch,
@@ -6100,9 +6937,16 @@
                 e.name,
                 e.regular,
                 e.ot,
+                e.adjustedCount ?? 0,
                 e.base ?? "",
                 e.overtime ?? "",
                 e.terms?.allowance ?? "",
+                e.terms?.advance ?? "",
+                e.terms?.heldSalary ?? "",
+                e.terms?.tetReserve ?? "",
+                e.terms?.socialInsurance ?? "",
+                e.terms?.aiaInsurance ?? "",
+                e.terms?.adjustment ?? "",
                 Number.isFinite(e.estimate) ? e.estimate : "Chưa tính được",
                 e.payment?.paid ?? 0,
                 e.payment?.remaining ?? "",
@@ -6110,9 +6954,7 @@
               ]),
             ]);
         };
-        bar
-          .querySelectorAll("select,input")
-          .forEach((el) => el.addEventListener("input", () => setTimeout(paint, 0)));
+        bar.addEventListener("dq-payroll-filtered", () => setTimeout(paint, 0));
         paint();
       }
       function respondForm(r) {
@@ -6187,11 +7029,6 @@
           }
         };
         $("#refreshNotices").onclick = refresh;
-      }
-
-      /* ---- Bổ sung Giai đoạn 5: Tài khoản, Thông báo, Chi tiết lương ---- */
-      function s5AccountsEnhance() {
-        /* Đã tích hợp trực tiếp vào giao diện Tài khoản & Phân quyền theo nhóm */
       }
 
       /* ---- Thông báo trong web (nâng cấp Giai đoạn 5) ---- */
@@ -6650,30 +7487,61 @@
         adminLoadedAt = 0,
         tab = "hub";
       function notify(s, kind) {
-        const el = document.getElementById("notice");
-        clearTimeout(notify.timer);
+        let host = document.getElementById("dqToastHost");
         if (!s) {
-          el.className = "";
-          el.hidden = true;
+          if (host) host.replaceChildren();
           return;
         }
+        if (!host) {
+          host = document.createElement("div");
+          host.id = "dqToastHost";
+          host.setAttribute("aria-live", "polite");
+          document.body.appendChild(host);
+        }
+        const msg = String(s).replace(/^Error:\s*/, "").trim();
+        if (!msg) return;
         const type =
           kind ||
           (/error|lỗi|không|thất bại|mất kết nối|chưa cập nhật|web đang bận|vui lòng đăng nhập/i.test(
-            s,
+            msg,
           )
             ? "error"
-            : /^đã /i.test(s)
-              ? "success"
-              : "info");
-        el.replaceChildren();
-        el.hidden = false;
-        el.className = "show " + type;
-        el.setAttribute("role", type === "error" ? "alert" : "status");
+            : /cảnh báo|chú ý|kiểm tra lại|nháp/i.test(msg)
+              ? "warning"
+              : /^đã /i.test(msg)
+                ? "success"
+                : "info");
+        const key = type + "|" + msg;
+        const dup = [...host.children].find((el) => el.dataset.toastKey === key);
+        if (dup) {
+          clearTimeout(Number(dup.dataset.timerId || 0));
+          dup.classList.remove("is-pulse");
+          void dup.offsetWidth;
+          dup.classList.add("is-pulse");
+          if (type !== "error") {
+            dup.dataset.timerId = String(
+              setTimeout(() => dup.remove(), type === "success" ? 5500 : 8000),
+            );
+          }
+          return;
+        }
+        while (host.children.length >= 3) {
+          host.firstElementChild?.remove();
+        }
+        const card = document.createElement("div");
+        card.className = "dq-toast " + type;
+        card.dataset.toastKey = key;
+        card.setAttribute("role", type === "error" ? "alert" : "status");
         const icon = document.createElement("span");
         icon.className = "notice-icon";
         icon.textContent =
-          type === "error" ? "!" : type === "success" ? "✓" : "i";
+          type === "error"
+            ? "✕"
+            : type === "warning"
+              ? "!"
+              : type === "success"
+                ? "✓"
+                : "i";
         icon.setAttribute("aria-hidden", "true");
         const copy = document.createElement("div");
         copy.className = "notice-copy";
@@ -6681,11 +7549,13 @@
         title.textContent =
           type === "error"
             ? "Cần kiểm tra"
-            : type === "success"
-              ? "Đã hoàn tất"
-              : "Thông tin";
+            : type === "warning"
+              ? "Cảnh báo"
+              : type === "success"
+                ? "Đã hoàn tất"
+                : "Thông tin";
         const message = document.createElement("p");
-        message.textContent = String(s).replace(/^Error:\s*/, "");
+        message.textContent = msg;
         copy.append(title, message);
         const close = document.createElement("button");
         close.type = "button";
@@ -6693,21 +7563,95 @@
         close.setAttribute("aria-label", "Đóng thông báo");
         close.textContent = "×";
         close.onclick = () => {
-          clearTimeout(notify.timer);
-          el.className = "";
-          el.hidden = true;
+          clearTimeout(Number(card.dataset.timerId || 0));
+          card.remove();
         };
-        el.append(icon, copy, close);
-        if (type !== "error")
-          notify.timer = setTimeout(
-            () => {
-              el.className = "";
-              el.hidden = true;
-            },
-            type === "success" ? 6000 : 9000,
+        card.append(icon, copy, close);
+        host.appendChild(card);
+        if (type !== "error") {
+          card.dataset.timerId = String(
+            setTimeout(() => card.remove(), type === "success" ? 5500 : 8000),
           );
+        }
       }
-      let gasToken = "";
+      function dqConfirm({
+        title = "Xác nhận thao tác",
+        message = "",
+        confirmText = "Xác nhận",
+        cancelText = "Hủy",
+        variant = "primary",
+      } = {}) {
+        return new Promise((resolve) => {
+          document.querySelectorAll("dialog.dq-confirm-dialog").forEach((x) => x.remove());
+          const d = document.createElement("dialog");
+          d.className = "dq-confirm-dialog";
+          const btnCls =
+            variant === "danger"
+              ? "danger"
+              : variant === "warning"
+                ? "warning"
+                : "";
+          d.innerHTML =
+            `<h2 style="margin:0 0 8px;font-size:18px">${esc(title)}</h2>` +
+            `<p style="margin:0;color:var(--text-2);line-height:1.55">${esc(message)}</p>` +
+            `<div class="dq-confirm-actions">` +
+            `<button type="button" class="secondary" data-dq-cancel>${esc(cancelText)}</button>` +
+            `<button type="button" class="${btnCls}" data-dq-ok>${esc(confirmText)}</button>` +
+            `</div>`;
+          document.body.append(d);
+          let settled = false;
+          const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            d.close();
+            d.remove();
+            resolve(val);
+          };
+          d.querySelector("[data-dq-cancel]").onclick = () => finish(false);
+          d.querySelector("[data-dq-ok]").onclick = () => finish(true);
+          d.addEventListener("cancel", (ev) => {
+            ev.preventDefault();
+            finish(false);
+          });
+          d.showModal();
+        });
+      }
+      function dqDebounce(fn, wait = 140) {
+        let t;
+        return (...args) => {
+          clearTimeout(t);
+          t = setTimeout(() => fn(...args), wait);
+        };
+      }
+      async function withBtnBusy(btn, busyText, fn) {
+        if (!btn) return fn();
+        if (btn.disabled) return;
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.classList.add("dq-btn-busy");
+        if (busyText) btn.textContent = busyText;
+        try {
+          return await fn();
+        } finally {
+          btn.disabled = false;
+          btn.classList.remove("dq-btn-busy");
+          if (busyText) btn.textContent = orig;
+        }
+      }
+      let gasToken = (() => {
+        try {
+          return sessionStorage.getItem("dq-gas-token") || "";
+        } catch (e) {
+          return "";
+        }
+      })();
+      function setStoredToken(nextToken) {
+        gasToken = nextToken || "";
+        try {
+          if (gasToken) sessionStorage.setItem("dq-gas-token", gasToken);
+          else sessionStorage.removeItem("dq-gas-token");
+        } catch (e) {}
+      }
       let loginStatus = null;
       let attendanceReadTimer = null;
       function gasCall(action, data) {
@@ -6791,7 +7735,7 @@
           b.proof = await derive(b.password, c.salt, c.iterations);
           delete b.password;
           const r = await gasCall(url, b);
-          gasToken = r.token;
+          setStoredToken(r.token);
           loginStatus = {
             setupRequired: false,
             secure: true,
@@ -6842,9 +7786,17 @@
           delete b.current;
           delete b.password;
         }
-        const r = await gasCall(url, b);
+        let r;
+        try {
+          r = await gasCall(url, b);
+        } catch (err) {
+          if (/vui lòng đăng nhập/i.test(String(err?.message || ""))) {
+            setStoredToken("");
+          }
+          throw err;
+        }
         if (url === "/api/logout" || url === "/api/password" || url === "/api/login") {
-          if (url !== "/api/login") gasToken = "";
+          if (url !== "/api/login") setStoredToken("");
           adminData = null;
           adminLoadedAt = 0;
           ovRevenueCache = null;
@@ -7065,7 +8017,7 @@
         };
       }
       function modal(html) {
-        document.querySelector("dialog")?.remove();
+        document.querySelectorAll("dialog:not(.dq-confirm-dialog)").forEach((x) => x.remove());
         const d = document.createElement("dialog");
         d.innerHTML = html;
         document.body.append(d);
@@ -7389,12 +8341,40 @@
           };
         }
       }
+      let bootBgCheckGen = 0;
       async function boot() {
+        const gen = ++bootBgCheckGen;
         try {
+          if (!gasToken && !loginStatus) {
+            state = { setupRequired: false, secure: true, user: null, csrf: "gas" };
+            header();
+            login();
+            api("/api/status")
+              .then((s) => {
+                if (gen !== bootBgCheckGen || gasToken) return;
+                if (s && (s.setupRequired || s.user)) {
+                  state = s;
+                  header();
+                  if (s.setupRequired) return setup();
+                  if (s.user) {
+                    if (userAccess().isPortalUser) return admin();
+                    return employee();
+                  }
+                } else if (s) {
+                  state = s;
+                }
+              })
+              .catch(() => {});
+            return;
+          }
           state = await api("/api/status");
+          if (gen !== bootBgCheckGen) return;
           header();
           if (state.setupRequired) return setup();
-          if (!state.user) return login();
+          if (!state.user) {
+            setStoredToken("");
+            return login();
+          }
           if (state.user.changePassword) {
             $("#app").innerHTML =
               '<div class="card"><h1>Đổi mật khẩu lần đầu</h1><p>Đặt mật khẩu riêng trước khi xem công và lương.</p><button id="firstPassword">Đổi mật khẩu</button></div>';
@@ -8627,10 +9607,18 @@
               count += rows;
             });
           $("#filterCount").textContent = count + " kết quả";
+          toolbar.dispatchEvent(new CustomEvent("dq-payroll-filtered"));
         };
+        const debouncedApply = dqDebounce(apply, 140);
         toolbar
           .querySelectorAll("select,input")
-          .forEach((el) => el.addEventListener("input", apply));
+          .forEach((el) =>
+            el.addEventListener(
+              "input",
+              el.tagName === "INPUT" ? debouncedApply : apply,
+            ),
+          );
+        $("#peopleFilter").addEventListener("search", apply);
         apply();
       }
       function payroll() {
@@ -8663,7 +9651,7 @@
           )
           .map(
             (b, i) =>
-              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div>${access.permissions.canPublish ? `<button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button>` : ""}${access.permissions.canLock ? `<button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>` : ""}${b.locked ? '<span class="badge">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ thường / OT</th><th>Dự kiến</th><th>Kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${e.regular} / ${e.ot} giờ</td><td><b>${money(e.estimate)}</b></td><td>${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.adjustedCount ? `<small class="muted">${e.adjustedCount} ngày đổi giờ tăng cường</small>` : ""}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</td><td>${access.permissions.canEditTerms ? `<button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button>` : ""}<button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></td></tr>`).join("")}</tbody></table></div></section>`,
+              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div>${access.permissions.canPublish ? `<button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button>` : ""}${access.permissions.canLock ? `<button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>` : ""}${b.locked ? '<span class="badge">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ thường / OT</th><th>Dự kiến</th><th>Kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${e.regular} / ${e.ot} giờ</td><td><b>${money(e.estimate)}</b></td><td>${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.adjustedCount ? `<small class="muted">${e.adjustedCount} ngày đổi giờ tăng cường</small>` : ""}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</td><td>${access.permissions.canEditAttendance ? `<button class="secondary" data-att-edit="${i},${j}" ${b.locked ? "disabled" : ""}>Sửa giờ công</button>` : ""}${access.permissions.canEditTerms ? `<button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button>` : ""}<button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></td></tr>`).join("")}</tbody></table></div></section>`,
           )
           .join("");
         document.querySelectorAll("[data-history]").forEach(
@@ -8685,6 +9673,13 @@
           .forEach(
             (el) => (el.onclick = () => lockEditor(bs[+el.dataset.lock])),
           );
+        document.querySelectorAll("[data-att-edit]").forEach(
+          (el) =>
+            (el.onclick = () => {
+              const [i, j] = el.dataset.attEdit.split(",").map(Number);
+              openAttendanceEditor(bs[i].employees[j], "", !!bs[i].locked);
+            }),
+        );
         document.querySelectorAll("[data-terms]").forEach(
           (el) =>
             (el.onclick = () => {
@@ -8696,37 +9691,498 @@
           (el) =>
             (el.onclick = () => {
               const [i, j] = el.dataset.detail.split(",").map(Number);
-              modal(
-                detail(bs[i].employees[j]) + "<button data-close>Đóng</button>",
+              const emp = bs[i].employees[j];
+              const locked = !!bs[i].locked;
+              const d = modal(
+                detail(emp, false, locked) + "<button data-close>Đóng</button>",
               );
+              bindDetailAdminActions(d, emp, locked);
             }),
         );
         document.querySelectorAll("[data-publish]").forEach(
           (el) =>
             (el.onclick = async () => {
-              try {
-                const b = bs[+el.dataset.publish];
-                if (
-                  !confirm(
-                    b.published
-                      ? "Thu hồi bản dự kiến của quán/tháng này?"
-                      : `Bạn đã kiểm tra mức lương và ${b.employees.reduce((s, e) => s + e.warnings, 0)} cảnh báo công? Công bố để nhân viên xem dữ liệu của chính họ.`,
-                  )
-                )
-                  return;
-                await api("/api/admin/publish", {
-                  period: b.period,
-                  branch: b.branch,
-                  publish: !b.published,
-                  ackWarnings: true,
-                });
-                await admin();
-                notify("Đã cập nhật trạng thái.");
-              } catch (e) {
-                notify(e.message);
-              }
+              const b = bs[+el.dataset.publish];
+              const warnCnt = b.employees.reduce((s, e) => s + (e.warnings || 0), 0);
+              const ok = await dqConfirm({
+                title: b.published ? "Thu hồi bản công bố" : "Công bố bảng lương " + b.branch + " · " + b.period,
+                message: b.published
+                  ? "Thu hồi bản dự kiến của quán/tháng này? Nhân viên sẽ tạm không xem được phiếu lương cho đến khi công bố lại."
+                  : `Bạn đã kiểm tra mức lương và ${warnCnt} cảnh báo công? Công bố để nhân viên xem dữ liệu của chính họ.`,
+                confirmText: b.published ? "Thu hồi bản xem" : "Công bố ngay",
+                variant: b.published ? "warning" : "primary",
+              });
+              if (!ok) return;
+              await withBtnBusy(el, "Đang xử lý…", async () => {
+                try {
+                  await api("/api/admin/publish", {
+                    period: b.period,
+                    branch: b.branch,
+                    publish: !b.published,
+                    ackWarnings: true,
+                  });
+                  await admin();
+                  notify("Đã cập nhật trạng thái công bố.", "success");
+                } catch (e) {
+                  notify(e.message, "error");
+                }
+              });
             }),
         );
+      }
+      function bindDetailAdminActions(dlg, emp, locked = false) {
+        if (!dlg || !emp || locked || !userAccess().permissions.canEditAttendance) return;
+        const openBtn = dlg.querySelector("[data-detail-edit-all]");
+        if (openBtn) {
+          openBtn.onclick = () => {
+            dlg.close();
+            openAttendanceEditor(emp, "", locked);
+          };
+        }
+        dlg.querySelectorAll("[data-detail-edit-date]").forEach((btn) => {
+          btn.onclick = () => {
+            const targetDate = btn.dataset.detailEditDate || "";
+            dlg.close();
+            openAttendanceEditor(emp, targetDate, locked);
+          };
+        });
+      }
+      function renderAttendanceEditHistoryHtml(historyList) {
+        const list = Array.isArray(historyList) ? historyList : [];
+        if (!list.length) {
+          return '<p class="muted" style="margin:6px 0 0;font-size:12.5px">Chưa có lịch sử chỉnh sửa giờ công thủ công trong kỳ này.</p>';
+        }
+        const actLabel = {
+          edit: "Chỉnh giờ",
+          add: "Thêm ngày công",
+          reset: "Khôi phục gốc",
+        };
+        return (
+          '<div class="dq-hist-list">' +
+          list
+            .map((h) => {
+              const beforeTxt = h.before
+                ? `${h.before.regular ?? 0}h + ${h.before.ot ?? 0}h OT`
+                : "Chưa có";
+              const afterTxt = `${h.after?.regular ?? 0}h + ${h.after?.ot ?? 0}h OT`;
+              return `<div class="dq-hist-item">
+                <div class="row spread" style="gap:8px;margin-bottom:3px">
+                  <span><b>${esc(h.date || "")}</b> · <span class="badge${h.action === "reset" ? " warning" : ""}">${esc(actLabel[h.action] || "Cập nhật")}</span></span>
+                  <small class="muted">${dt(h.at)} · <b>${esc(h.actorName || h.actor || "")}</b></small>
+                </div>
+                <div>${esc(beforeTxt)} → <b>${esc(afterTxt)}</b>${h.reason ? ` · <i>Lý do: ${esc(h.reason)}</i>` : ""}</div>
+              </div>`;
+            })
+            .join("") +
+          "</div>"
+        );
+      }
+      function openAttendanceEditor(e, focusDate = "", locked = false) {
+        if (!userAccess().permissions.canEditAttendance) {
+          notify("Vai trò của bạn không có quyền chỉnh sửa giờ công.");
+          return;
+        }
+        const [branch, ...idParts] = String(e.key || "").split("|");
+        const employeeId = idParts.join("|");
+        const [py, pm] = String(e.period || "").split("-").map(Number);
+        const daysInMonth = py && pm ? new Date(Date.UTC(py, pm, 0)).getUTCDate() : 30;
+        const otDays = Math.max(1, daysInMonth - 2);
+        const t = e.terms || null;
+        const isFT12 = t?.type === "monthly" && (t.hoursPerDay >= 12 || t.ftKind === "stay");
+        const workRows = (e.rows || [])
+          .map((r) => ({
+            date: r.date,
+            regular: Number(r.regular || 0),
+            ot: Number(r.ot || 0),
+            rawHours: Number(r.rawHours ?? r.total ?? 0),
+            rawRegular: r.rawRegular ?? null,
+            rawOt: r.rawOt ?? null,
+            rawWarning: r.rawWarning ?? null,
+            adjusted: !!r.adjusted,
+            shift: r.shift || "",
+            in: r.in || "",
+            out: r.out || "",
+            note: r.adjustmentNote || "",
+            warning: r.warning || "",
+            clearWarning: true,
+            dirty: false,
+            reset: false,
+            isNew: false,
+          }))
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const allDates = [];
+        for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+          allDates.push(`${e.period}-${String(dayNum).padStart(2, "0")}`);
+        }
+        const defaultAddDate =
+          (focusDate && allDates.includes(focusDate) ? focusDate : "") ||
+          allDates.find((dtStr) => !workRows.some((r) => r.date === dtStr)) ||
+          allDates[0] ||
+          "";
+
+        const d = modal(
+          `<div class="row spread" style="margin-bottom:8px">
+            <div>
+              <h2 style="margin:0">Chỉnh sửa giờ công · ${esc(e.name)}</h2>
+              <p class="muted" style="margin:4px 0 0">${esc(e.key)} · Kỳ <b>${esc(e.period)}</b> · ${
+                t
+                  ? t.type === "hourly"
+                    ? "PT theo giờ (" + money(t.rate) + "/h)"
+                    : (isFT12 ? "FT 12h / ở lại (không OT mặc định)" : "FT " + (t.hoursPerDay || 9) + "h") +
+                      " · " +
+                      money(t.rate)
+                  : "Chưa cấu hình mức lương"
+              }</p>
+            </div>
+            <span class="badge${locked ? " warning" : ""}">${locked ? "Kỳ đã chốt" : "Đang mở chỉnh sửa"}</span>
+          </div>` +
+            (locked
+              ? '<div class="banner">Kỳ lương đã chốt. Cần Chủ đầu tư hoặc Kế toán mở lại kỳ trước khi lưu chỉnh sửa giờ công.</div>'
+              : '<div class="banner ok">Toàn quyền điều chỉnh giờ thường, giờ OT hoặc bổ sung ngày thiếu quẹt (không cần nhân viên báo trước). ' +
+                (isFT12
+                  ? "Với nhân viên cài cứng 12h, bạn có thể tăng <b>Giờ thường</b> (vd: 12 → 15h) hoặc nhập <b>Giờ OT</b> trực tiếp."
+                  : "") +
+                "</div>") +
+            `<div class="stats" id="attEditPreview" style="margin:12px 0"></div>` +
+            (!locked
+              ? `<div class="card" style="padding:14px;margin:0 0 12px;background:#f8faf8">
+                  <div class="row" style="gap:10px;align-items:end">
+                    <div style="min-width:155px"><label style="margin:0 0 4px">Thêm / sửa nhanh ngày</label><select id="attAddDate">${allDates
+                      .map((dtStr) => {
+                        const ex = workRows.find((r) => r.date === dtStr);
+                        return `<option value="${esc(dtStr)}"${dtStr === defaultAddDate ? " selected" : ""}>${esc(dtStr)}${ex ? ` (${ex.regular}+${ex.ot}h)` : " (chưa có công)"}</option>`;
+                      })
+                      .join("")}</select></div>
+                    <div style="width:105px"><label style="margin:0 0 4px">Giờ thường</label><input id="attAddReg" type="number" step="0.25" min="0" max="24" value="12"></div>
+                    <div style="width:90px"><label style="margin:0 0 4px">Giờ OT</label><input id="attAddOt" type="number" step="0.25" min="0" max="24" value="0"></div>
+                    <div style="flex:1;min-width:160px"><label style="margin:0 0 4px">Ghi chú</label><input id="attAddNote" type="text" placeholder="Vd: Bổ sung quên chấm / Tăng cường 15h"></div>
+                    <button type="button" class="secondary" id="attAddBtn">+ Áp dụng ngày này</button>
+                  </div>
+                </div>`
+              : "") +
+            `<div class="dq-att-filter-pills" id="attFilterPills">
+              <button type="button" class="dq-att-pill active" data-att-filter="all">Tất cả ngày (${workRows.length})</button>
+              <button type="button" class="dq-att-pill" data-att-filter="warn">Có cảnh báo (${workRows.filter((x) => x.warning).length})</button>
+              <button type="button" class="dq-att-pill" data-att-filter="adj">Đã chỉnh sửa (${workRows.filter((x) => x.adjusted || x.dirty).length})</button>
+            </div>` +
+            `<div class="table" style="max-height:42vh;overflow:auto"><table class="s5-table"><thead><tr><th>Ngày</th><th>Vào–Ra / Ca</th><th>Giờ thường</th><th>Giờ OT</th><th>Thao tác nhanh</th><th>Ghi chú &amp; Cảnh báo</th></tr></thead><tbody id="attEditBody"></tbody></table></div>` +
+            `<details style="margin-top:10px" open><summary style="cursor:pointer;font-weight:700;font-size:13.5px">Lịch sử chỉnh sửa giờ công (${(e.editHistory || []).length})</summary>${renderAttendanceEditHistoryHtml(e.editHistory)}</details>` +
+            `<div class="row divider" style="justify-content:space-between">
+              <small id="attEditChangeCount" class="muted">Chưa có thay đổi nào.</small>
+              <div class="row">
+                ${!locked ? '<button type="button" id="attEditSave">Lưu thay đổi giờ công</button>' : ""}
+                <button type="button" class="secondary" data-close>Đóng</button>
+              </div>
+            </div>`,
+        );
+        d.classList.add("bulk-dialog");
+
+        const computePreview = () => {
+          const r2 = (n) => Math.round(n * 100) / 100;
+          const totalReg = r2(workRows.reduce((s, r) => s + (Number(r.regular) || 0), 0));
+          const totalOt = r2(
+            isFT12
+              ? workRows.reduce(
+                  (s, r) => s + ((r.adjusted && !r.reset) || r.dirty ? Number(r.ot) || 0 : 0),
+                  0,
+                )
+              : workRows.reduce((s, r) => s + (Number(r.ot) || 0), 0),
+          );
+          let base = null,
+            overtime = null,
+            estimate = null;
+          if (t && (t.type === "hourly" || t.hoursPerDay > 0)) {
+            const regUnit = t.type === "hourly" ? t.rate : t.rate / e.days / t.hoursPerDay;
+            const otUnit =
+              t.type === "hourly"
+                ? t.otRate > 0
+                  ? t.otRate
+                  : t.rate
+                : isFT12
+                  ? totalOt > 0
+                    ? t.otRate > 0
+                      ? t.otRate
+                      : t.rate / otDays / t.hoursPerDay
+                    : 0
+                  : t.otRate > 0
+                    ? t.otRate
+                    : t.rate / otDays / t.hoursPerDay;
+            base = Math.round(totalReg * regUnit);
+            overtime = isFT12 && !(totalOt > 0) ? 0 : Math.round(totalOt * otUnit);
+            estimate =
+              base +
+              overtime +
+              (t.allowance || 0) -
+              (t.advance || 0) -
+              (t.adjustment || 0) -
+              (t.heldSalary || 0) -
+              (t.tetReserve || 0) -
+              (t.socialInsurance || 0) -
+              (t.aiaInsurance || 0);
+          }
+          const dirtyCount = workRows.filter((r) => r.dirty || r.reset).length;
+          d.querySelector("#attEditPreview").innerHTML =
+            `<div class="stat"><small>Tổng giờ thường</small><strong>${totalReg} giờ</strong></div>` +
+            `<div class="stat"><small>Tổng giờ OT</small><strong>${totalOt} giờ</strong></div>` +
+            `<div class="stat"><small>Lương công + OT</small><strong>${Number.isFinite(base) ? money(base + (overtime || 0)) : "—"}</strong></div>` +
+            `<div class="stat money"><small>Dự kiến thực nhận</small><strong>${money(estimate)}</strong></div>`;
+          const cntEl = d.querySelector("#attEditChangeCount");
+          if (cntEl) {
+            cntEl.textContent = dirtyCount
+              ? `Có ${dirtyCount} ngày thay đổi chờ lưu.`
+              : "Chưa có thay đổi nào.";
+          }
+        };
+
+        let attRowFilter = "all";
+        const renderRows = () => {
+          const tbody = d.querySelector("#attEditBody");
+          workRows.sort((a, b) => a.date.localeCompare(b.date));
+          const pillWarn = d.querySelector('[data-att-filter="warn"]');
+          const pillAdj = d.querySelector('[data-att-filter="adj"]');
+          const pillAll = d.querySelector('[data-att-filter="all"]');
+          if (pillAll) pillAll.textContent = `Tất cả ngày (${workRows.length})`;
+          if (pillWarn) pillWarn.textContent = `Có cảnh báo (${workRows.filter((x) => x.warning).length})`;
+          if (pillAdj) pillAdj.textContent = `Đã chỉnh sửa (${workRows.filter((x) => (x.adjusted && !x.reset) || x.dirty).length})`;
+          const visibleRows = workRows
+            .map((r, idx) => ({ r, idx }))
+            .filter(({ r }) => {
+              if (attRowFilter === "warn") return !!r.warning;
+              if (attRowFilter === "adj") return (r.adjusted && !r.reset) || r.dirty;
+              return true;
+            });
+          tbody.innerHTML = visibleRows.length
+            ? visibleRows
+                .map(({ r, idx }) => {
+                  const isFocus = focusDate && r.date === focusDate;
+                  const isEffAdj = (r.adjusted && !r.reset) || r.dirty;
+                  const rowBg = r.dirty
+                    ? "background:#eaf5eb;"
+                    : r.reset
+                      ? "background:#f5f5f5;"
+                      : isFocus
+                        ? "background:#fff8dc;"
+                        : r.warning
+                          ? "background:#fff6eb;"
+                          : "";
+                  const hasOrig =
+                    !r.reset &&
+                    (isEffAdj ||
+                      (r.rawRegular != null &&
+                        (Number(r.regular) !== Number(r.rawRegular) ||
+                          Number(r.ot || 0) !== Number(r.rawOt || 0) ||
+                          (r.rawWarning != null &&
+                            String(r.warning || "") !== String(r.rawWarning || "")))));
+                  const origBaseText =
+                    r.rawRegular != null && r.rawOt != null
+                      ? `${Number(r.rawRegular)}h${Number(r.rawOt) > 0 ? `+${Number(r.rawOt)} OT` : ""}${Math.abs(Number(r.rawRegular) + Number(r.rawOt) - Number(r.rawHours || 0)) > 0.01 ? ` (quẹt ${r.rawHours}h)` : ""}`
+                      : `${r.rawHours}h`;
+                  return `<tr data-att-idx="${idx}" style="${rowBg}">
+                    <td><b>${esc(r.date)}</b>${r.isNew ? '<small class="badge">Mới thêm</small>' : r.reset ? '<small class="badge warning">Chờ khôi phục</small>' : isEffAdj ? '<small class="badge">Đã chỉnh</small>' : ""}<small class="muted">Gốc: ${esc(origBaseText)}</small></td>
+                    <td style="min-width:150px"><input data-f="shift" type="text" value="${esc(r.shift)}" placeholder="Ca làm" style="padding:6px 8px;font-size:12px" ${locked ? "disabled" : ""}><div class="row" style="gap:4px;margin-top:4px;flex-wrap:nowrap"><input data-f="in" type="text" value="${esc(r.in)}" placeholder="Vào" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}><input data-f="out" type="text" value="${esc(r.out)}" placeholder="Ra" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}></div></td>
+                    <td style="width:98px"><input data-f="regular" type="number" step="0.01" min="0" max="24" value="${r.regular}" style="padding:7px 8px;text-align:right;font-weight:700" ${locked ? "disabled" : ""}></td>
+                    <td style="width:88px"><input data-f="ot" type="number" step="0.01" min="0" max="24" value="${r.ot}" style="padding:7px 8px;text-align:right;font-weight:700" ${locked ? "disabled" : ""}></td>
+                    <td style="min-width:155px">${
+                      locked
+                        ? "—"
+                        : `<div class="row" style="gap:4px">
+                            <button type="button" class="secondary" data-preset="12">12h</button>
+                            <button type="button" class="secondary" data-preset="15">15h</button>
+                            <button type="button" class="secondary" data-preset="9">9h</button>
+                            <button type="button" class="secondary" data-preset="0">0h</button>
+                            ${hasOrig && !r.isNew ? '<button type="button" class="danger" data-preset="reset">Gốc</button>' : ""}
+                          </div>`
+                    }</td>
+                    <td style="min-width:200px"><input data-f="note" type="text" value="${esc(r.note)}" placeholder="Lý do chỉnh giờ..." style="padding:6px 8px;font-size:12px" ${locked ? "disabled" : ""}>${
+                      r.warning
+                        ? `<label class="row" style="gap:6px;margin:4px 0 0;font-size:11px;font-weight:500"><input data-f="clearWarning" type="checkbox" ${r.clearWarning ? "checked" : ""} ${locked ? "disabled" : ""}> <span>Xóa cảnh báo: ${esc(r.warning)}</span></label>`
+                        : ""
+                    }</td>
+                  </tr>`;
+                })
+                .join("")
+            : '<tr><td colspan="6" class="empty">Chưa có dòng công nào. Dùng thanh phía trên để thêm ngày công.</td></tr>';
+
+          tbody.querySelectorAll("tr[data-att-idx]").forEach((tr) => {
+            const idx = Number(tr.dataset.attIdx);
+            const r = workRows[idx];
+            const markDirty = () => {
+              r.dirty = true;
+              r.reset = false;
+              computePreview();
+            };
+            tr.querySelectorAll("[data-f]").forEach((inp) => {
+              const f = inp.dataset.f;
+              const evName = inp.type === "checkbox" ? "change" : "input";
+              inp.addEventListener(evName, () => {
+                if (f === "regular" || f === "ot") {
+                  r[f] = Number(inp.value || 0);
+                } else if (f === "clearWarning") {
+                  r.clearWarning = inp.checked;
+                } else {
+                  r[f] = inp.value;
+                }
+                markDirty();
+              });
+            });
+            tr.querySelectorAll("[data-preset]").forEach((btn) => {
+              btn.onclick = () => {
+                const p = btn.dataset.preset;
+                if (p === "reset") {
+                  if (r.rawRegular != null && r.rawOt != null) {
+                    r.regular = Number(r.rawRegular);
+                    r.ot = Number(r.rawOt);
+                  } else {
+                    r.regular = Number(r.rawHours || 0);
+                    r.ot = 0;
+                  }
+                  if (r.rawWarning != null) {
+                    r.warning = String(r.rawWarning);
+                  }
+                  r.note = "";
+                  r.clearWarning = false;
+                  r.dirty = false;
+                  r.reset = true;
+                  renderRows();
+                  computePreview();
+                  return;
+                }
+                const hrs = Number(p);
+                r.regular = hrs;
+                r.ot = 0;
+                r.clearWarning = true;
+                if (!r.note.trim()) {
+                  r.note =
+                    hrs === 15
+                      ? "Tăng cường 15 tiếng"
+                      : hrs === 12
+                        ? "Điều chỉnh đủ 12 tiếng"
+                        : `Điều chỉnh ${hrs} tiếng`;
+                }
+                r.dirty = true;
+                r.reset = false;
+                renderRows();
+                computePreview();
+              };
+            });
+          });
+          if (focusDate) {
+            const fIdx = workRows.findIndex((x) => x.date === focusDate);
+            if (fIdx >= 0) {
+              setTimeout(() => {
+                tbody.querySelector(`tr[data-att-idx="${fIdx}"]`)?.scrollIntoView({ block: "center" });
+              }, 30);
+            }
+          }
+        };
+
+        renderRows();
+        computePreview();
+        d.querySelectorAll("[data-att-filter]").forEach((btn) => {
+          btn.onclick = () => {
+            attRowFilter = btn.dataset.attFilter || "all";
+            d.querySelectorAll("[data-att-filter]").forEach((b) =>
+              b.classList.toggle("active", b === btn),
+            );
+            renderRows();
+          };
+        });
+
+        const addBtn = d.querySelector("#attAddBtn");
+        if (addBtn) {
+          addBtn.onclick = () => {
+            const dtStr = d.querySelector("#attAddDate").value;
+            const reg = Number(d.querySelector("#attAddReg").value);
+            const ot = Number(d.querySelector("#attAddOt").value || 0);
+            const note = d.querySelector("#attAddNote").value.trim();
+            if (!dtStr || !Number.isFinite(reg) || reg < 0 || !Number.isFinite(ot) || ot < 0 || reg + ot > 24) {
+              notify("Giờ thường và OT phải không âm và tổng không quá 24 giờ.");
+              return;
+            }
+            const existing = workRows.find((r) => r.date === dtStr);
+            if (existing) {
+              existing.regular = Math.round(reg * 100) / 100;
+              existing.ot = Math.round(ot * 100) / 100;
+              existing.note = note || existing.note || `Điều chỉnh ${existing.regular + existing.ot}h`;
+              existing.clearWarning = true;
+              existing.dirty = true;
+              existing.reset = false;
+            } else {
+              workRows.push({
+                date: dtStr,
+                regular: Math.round(reg * 100) / 100,
+                ot: Math.round(ot * 100) / 100,
+                rawHours: 0,
+                rawRegular: 0,
+                rawOt: 0,
+                rawWarning: "",
+                adjusted: true,
+                shift: "Điều chỉnh thủ công",
+                in: "",
+                out: "",
+                note: note || `Bổ sung ${Math.round((reg + ot) * 100) / 100}h`,
+                warning: "",
+                clearWarning: true,
+                dirty: true,
+                reset: false,
+                isNew: true,
+              });
+            }
+            focusDate = dtStr;
+            renderRows();
+            computePreview();
+          };
+        }
+
+        const saveBtn = d.querySelector("#attEditSave");
+        if (saveBtn) {
+          saveBtn.onclick = async () => {
+            const changed = workRows.filter((r) => r.dirty || r.reset);
+            if (!changed.length) {
+              d.close();
+              return;
+            }
+            for (const r of changed) {
+              if (!r.reset && (!Number.isFinite(r.regular) || r.regular < 0 || !Number.isFinite(r.ot) || r.ot < 0 || r.regular + r.ot > 24)) {
+                notify("Giờ công ngày " + r.date + " không hợp lệ (0–24h).");
+                return;
+              }
+            }
+            saveBtn.disabled = true;
+            saveBtn.textContent = "Đang lưu…";
+            try {
+              const res = await api("/api/admin/attendance-edit", {
+                period: e.period,
+                branch,
+                employeeId,
+                changes: changed.map((r) =>
+                  r.reset
+                    ? { date: r.date, reset: true }
+                    : {
+                        date: r.date,
+                        regular: Math.round(r.regular * 100) / 100,
+                        ot: Math.round(r.ot * 100) / 100,
+                        shift: r.shift,
+                        in: r.in,
+                        out: r.out,
+                        note: r.note || `Điều chỉnh ${Math.round((r.regular + r.ot) * 100) / 100}h`,
+                        clearWarning: r.clearWarning,
+                      },
+                ),
+              });
+              d.close();
+              await admin();
+              notify(
+                `Đã lưu chỉnh sửa ${res.updatedCount} ngày công cho ${e.name}.` +
+                  (res.wasPublished ? " Hãy bấm Công bố lại để nhân viên xem bản cập nhật." : ""),
+              );
+            } catch (err) {
+              notify(err.message);
+              saveBtn.disabled = false;
+              saveBtn.textContent = "Lưu thay đổi giờ công";
+            }
+          };
+        }
       }
       function terms(e) {
         const t = {
@@ -9193,7 +10649,7 @@
           host.innerHTML =
             `<div class="card">` +
             `<div class="row spread"><div><h2>Tài khoản &amp; Phân quyền</h2><p class="muted" style="margin:0">5 nhóm quyền: <b>Chủ đầu tư / Tổng QL</b> (4 CN), <b>Kế toán</b>, <b>Quản lý / QL bếp</b>, <b>Giám sát</b> (xem &amp; sửa vận hành chi nhánh) và <b>Nhân viên</b>.</p></div>` +
-            `<div class="row">${canManage ? '<button id="addUser">+ Cấp tài khoản</button><button id="bulkAccounts" class="secondary">Nhập Excel</button><button id="accountTemplate" class="secondary">Mẫu Excel</button>' : ""}<button id="s5AccCsv" class="secondary" type="button">Xuất CSV</button></div></div>` +
+            `<div class="row">${canManage ? '<button id="addUser">+ Cấp tài khoản</button><button id="bulkAccounts" class="secondary">Nhập Excel</button><button id="exportAccountFile" class="secondary" type="button">Xuất file tạo TK</button><button id="accountTemplate" class="secondary">Mẫu Excel</button>' : ""}<button id="s5AccCsv" class="secondary" type="button">Xuất CSV</button></div></div>` +
             `<div class="account-filters">` +
             `<label>Tìm tên / ID<input id="accountSearch" type="search" placeholder="Ví dụ: Minh Trung, NVK-59…"></label>` +
             `<label>Quán<select id="accountBranch">${dqAllowedBranchOptionsHtml("", access.isGlobal ? "Tất cả quán" : access.branches.length > 1 ? "Các quán được phân" : "")}</select></label>` +
@@ -9230,47 +10686,75 @@
             });
             host.querySelectorAll("[data-approve-user]").forEach((el) => {
               el.onclick = async () => {
-                if (!confirm("Bạn đã xác minh đúng nhân viên sở hữu " + el.dataset.approveUser + "? Sau khi duyệt, tài khoản được xem công/lương đã công bố của ID này.")) return;
-                el.disabled = true;
-                try {
-                  await api("/api/admin/approve-user", { id: el.dataset.approveUser });
-                  await admin();
-                  notify("Đã duyệt đăng ký. Nhân viên có thể đăng nhập.");
-                } catch (e) {
-                  notify(e.message);
-                  el.disabled = false;
-                }
+                const ok = await dqConfirm({
+                  title: "Duyệt tài khoản đăng ký",
+                  message:
+                    "Bạn đã xác minh đúng nhân viên sở hữu " +
+                    el.dataset.approveUser +
+                    "? Sau khi duyệt, tài khoản được xem công/lương đã công bố của ID này.",
+                  confirmText: "Duyệt tài khoản",
+                });
+                if (!ok) return;
+                await withBtnBusy(el, "Đang duyệt…", async () => {
+                  try {
+                    await api("/api/admin/approve-user", { id: el.dataset.approveUser });
+                    await admin();
+                    notify("Đã duyệt đăng ký. Nhân viên có thể đăng nhập.", "success");
+                  } catch (e) {
+                    notify(e.message, "error");
+                  }
+                });
               };
             });
             host.querySelectorAll("[data-delete-user]").forEach((el) => {
               el.onclick = async () => {
                 const id = el.dataset.deleteUser;
-                if (!confirm("Xóa tài khoản đăng nhập " + id + "? Người này sẽ bị đăng xuất và không thể đăng nhập lại. Lịch sử công và lương vẫn được giữ nguyên.")) return;
-                el.disabled = true;
-                try {
-                  await api("/api/admin/delete-user", { id });
-                  await admin();
-                  notify("Đã xóa tài khoản " + id + ". Công và lương vẫn được giữ nguyên.");
-                } catch (e) {
-                  notify(e.message);
-                  el.disabled = false;
-                }
+                const ok = await dqConfirm({
+                  title: "Xóa tài khoản đăng nhập",
+                  message:
+                    "Xóa tài khoản đăng nhập " +
+                    id +
+                    "? Người này sẽ bị đăng xuất và không thể đăng nhập lại. Lịch sử công và lương vẫn được giữ nguyên.",
+                  confirmText: "Xóa tài khoản",
+                  variant: "danger",
+                });
+                if (!ok) return;
+                await withBtnBusy(el, "Đang xóa…", async () => {
+                  try {
+                    await api("/api/admin/delete-user", { id });
+                    await admin();
+                    notify("Đã xóa tài khoản " + id + ". Công và lương vẫn được giữ nguyên.", "success");
+                  } catch (e) {
+                    notify(e.message, "error");
+                  }
+                });
               };
             });
             host.querySelectorAll("[data-account]").forEach((el) => {
               el.onclick = async () => {
                 try {
                   if (el.dataset.action === "reset") return resetPasswordFor(el.dataset.account);
-                  if (!confirm("Xác nhận thao tác với " + el.dataset.account + "? Phiên đăng nhập hiện tại của tài khoản sẽ kết thúc.")) return;
-                  const r = await api("/api/admin/account", {
-                    id: el.dataset.account,
-                    action: el.dataset.action,
+                  const ok = await dqConfirm({
+                    title: "Xác nhận thao tác tài khoản",
+                    message:
+                      "Xác nhận thao tác với " +
+                      el.dataset.account +
+                      "? Phiên đăng nhập hiện tại của tài khoản sẽ kết thúc.",
+                    confirmText: "Tiếp tục",
+                    variant: "warning",
                   });
-                  await admin();
-                  if (r.password) credentials(el.dataset.account, r.password);
-                  else notify("Đã cập nhật tài khoản.");
+                  if (!ok) return;
+                  await withBtnBusy(el, "Đang lưu…", async () => {
+                    const r = await api("/api/admin/account", {
+                      id: el.dataset.account,
+                      action: el.dataset.action,
+                    });
+                    await admin();
+                    if (r.password) credentials(el.dataset.account, r.password);
+                    else notify("Đã cập nhật tài khoản.", "success");
+                  });
                 } catch (e) {
-                  notify(e.message);
+                  notify(e.message, "error");
                 }
               };
             });
@@ -9357,7 +10841,7 @@
             bindAccRowHandlers();
           };
 
-          $("#accountSearch").oninput = renderAccList;
+          $("#accountSearch").oninput = dqDebounce(renderAccList, 140);
           $("#accountBranch").onchange = renderAccList;
           $("#accountStatus").onchange = renderAccList;
           $("#accountTeam").onchange = renderAccList;
@@ -9390,6 +10874,10 @@
             };
           }
           if ($("#bulkAccounts")) $("#bulkAccounts").onclick = bulkAccounts;
+          if ($("#exportAccountFile")) {
+            $("#exportAccountFile").onclick = () =>
+              openExportAccountFileModal(accountFilters.branch || "");
+          }
           $("#s5AccCsv").onclick = () =>
             s5Csv("Danh-sach-tai-khoan.csv", [
               ["Tài khoản", "Quán + ID", "Họ tên", "Quyền hạn", "Team", "Hình thức", "Trạng thái"],
@@ -9523,7 +11011,15 @@
             }
           };
           $("#mobGenKey").onclick = async () => {
-            if (st.configured && !confirm("Tạo API Key mới sẽ vô hiệu hóa API Key cũ ngay lập tức. Tiếp tục?")) return;
+            if (st.configured) {
+              const ok = await dqConfirm({
+                title: "Đổi API Key Mobile",
+                message: "Tạo API Key mới sẽ vô hiệu hóa API Key cũ ngay lập tức. Tiếp tục?",
+                confirmText: "Tạo API Key mới",
+                variant: "warning",
+              });
+              if (!ok) return;
+            }
             const res = await api("/api/admin/mobile/key", {});
             notify("Đã tạo API Key Mobile mới.");
             await renderMobileSyncPanel(host);
@@ -9554,8 +11050,13 @@
           `<h2>Thông tin đăng nhập mới</h2><p>Giao riêng mã này cho đúng nhân viên. Nhân viên mở trang đăng nhập → Tự tạo mật khẩu bằng mã kích hoạt. Mã chỉ dùng một lần; bạn không cần biết mật khẩu nhân viên.</p><pre>Tài khoản: ${esc(id)}\nMã kích hoạt: ${esc(pw)}</pre><button data-close>Đã ghi nhận</button>`,
         );
       }
-      function detail(e, canReport = false) {
+      function detail(e, canReport = false, locked = false) {
         const t = e.terms;
+        const canEditHere =
+          !canReport &&
+          !locked &&
+          typeof userAccess === "function" &&
+          userAccess().permissions.canEditAttendance;
         return (
           "<h2>" +
           esc(e.name) +
@@ -9582,7 +11083,9 @@
               money(e.base) +
               '</b></div><div class="emp-kv-row"><span>Đơn giá OT</span><b>' +
               (t.type === "monthly" && (t.hoursPerDay >= 12 || t.ftKind === "stay")
-                ? "Không có OT (FT 12h)"
+                ? e.ot > 0 && e.effectiveOtRate
+                  ? money(e.effectiveOtRate) + "/giờ (OT điều chỉnh)"
+                  : "Không có OT (FT 12h)"
                 : e.effectiveOtRate
                   ? money(e.effectiveOtRate) + "/giờ"
                   : "—") +
@@ -9608,7 +11111,11 @@
           '<div class="banner">Đây là số dự kiến trên dữ liệu đã nhập, chưa phải xác nhận đã trả lương.' +
           (e.adjustedCount ? " Có <b>" + e.adjustedCount + " ngày</b> đã điều chỉnh giờ thực tế / tăng cường." : "") +
           (e.warnings ? " Có <b>" + e.warnings + " ngày</b> được ghi cảnh báo để đối chiếu." : "") +
-          '</div><div class="table"><table class="s5-table"><thead><tr><th>Ngày</th><th>Ca / vào–ra</th><th>Giờ thường</th><th>OT</th><th>Ghi chú công</th></tr></thead><tbody>' +
+          "</div>" +
+          (canEditHere
+            ? '<div class="row" style="margin:0 0 10px"><button type="button" data-detail-edit-all="1">Chỉnh sửa giờ công / + Thêm ngày thiếu</button></div>'
+            : "") +
+          '<div class="table"><table class="s5-table"><thead><tr><th>Ngày</th><th>Ca / vào–ra</th><th>Giờ thường</th><th>OT</th><th>Ghi chú công</th></tr></thead><tbody>' +
           e.rows
             .map(
               (r) =>
@@ -9621,7 +11128,11 @@
                     '" data-report-kind="attendance" data-report-target="' +
                     esc(r.date) +
                     '">Báo sai ngày này</button>'
-                  : "") +
+                  : canEditHere
+                    ? ' <button type="button" class="secondary" data-detail-edit-date="' +
+                      esc(r.date) +
+                      '">Sửa</button>'
+                    : "") +
                 '</td><td data-l="Ca / vào–ra">' +
                 esc(r.shift) +
                 "<small>" +
@@ -9635,7 +11146,11 @@
                 '</td><td data-l="Ghi chú công">' +
                 (r.adjusted || r.adjustmentNote
                   ? '<span class="badge">Đổi giờ: ' +
-                    esc(r.rawHours ?? r.total) +
+                    esc(
+                      r.rawRegular != null && r.rawOt != null
+                        ? Math.round((Number(r.rawRegular) + Number(r.rawOt)) * 100) / 100
+                        : (r.rawHours ?? r.total),
+                    ) +
                     "h → " +
                     esc(r.total) +
                     "h</span>" +
@@ -9651,6 +11166,9 @@
             )
             .join("") +
           "</tbody></table></div>" +
+          (!canReport && Array.isArray(e.editHistory) && e.editHistory.length
+            ? `<details style="margin:12px 0"><summary style="cursor:pointer;font-weight:700;font-size:13.5px">Lịch sử chỉnh sửa giờ công (${e.editHistory.length})</summary>${renderAttendanceEditHistoryHtml(e.editHistory)}</details>`
+            : "") +
           (canReport ? reportButtons(e) : "")
         );
       }
@@ -9984,13 +11502,7 @@
         ["Doanh thu", /doanh thu/],
         ["Báo cáo & quản lý", /dashboard|tong hop|cogs/],
       ];
-      const hubFold = (s) =>
-        String(s || "")
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/đ/g, "d")
-          .replace(/Đ/g, "D")
-          .toLowerCase();
+      const hubFold = (s) => dqStripVietnamese(s).toLowerCase();
       function hubHeldReview(e) {
         return (
           /chưa phân bổ giam\/Tết/.test(e.terms?.note || "") &&
@@ -10497,9 +12009,14 @@
                 (hubHeldReview(e)
                   ? "<br>Kiểm tra tách lương giam / giữ Tết"
                   : "") +
-                '</td><td><button class="secondary" data-hub-review="' +
+                '</td><td><div class="row" style="gap:6px">' +
+                (access.permissions.canEditAttendance &&
+                !review.batches.find((x) => x.branch === e.branch && x.period === e.period)?.locked
+                  ? '<button type="button" data-hub-edit-att="' + i + '">Sửa giờ công</button>'
+                  : "") +
+                '<button class="secondary" data-hub-review="' +
                 i +
-                '">Chi tiết</button></td></tr>',
+                '">Chi tiết</button></div></td></tr>',
             )
             .join("") +
           "</tbody></table></div>" +
@@ -10508,7 +12025,7 @@
             : "<p>Không có mục cần rà soát trong dữ liệu đã nhập.</p>") +
           "<p>" +
           review.batches.filter((b) => !b.published).length +
-          ' quán/tháng đang ở bản nháp. Rà soát trước khi công bố.</p><button id="hubExport" class="secondary">Tải bảng lương dự kiến CSV</button></section>' +
+          ' quán/tháng đang ở bản nháp. Rà soát trước khi công bố.</p><div class="row"><button id="hubExportXlsx">Tải bảng lương Excel (.xlsx)</button><button id="hubExport" class="secondary">Tải bảng lương dự kiến CSV</button></div></section>' +
           (access.tabs.includes("sheets")
             ? '<section class="card"><h2>Bảng nguồn các chi nhánh</h2><label>Tìm bảng<input id="hubSearch" type="search" placeholder="Nhân viên, lịch làm, doanh thu…"></label><div id="hubSources">Đang đọc danh sách bảng…</div></section>'
             : "") +
@@ -10519,14 +12036,33 @@
           .querySelectorAll("[data-hub-tab]")
           .forEach((b) => (b.onclick = () => switchTab(b.dataset.hubTab)));
         document
+          .querySelectorAll("[data-hub-edit-att]")
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                const emp = review.employees[Number(b.dataset.hubEditAtt)];
+                const batch = review.batches.find((x) => x.branch === emp.branch && x.period === emp.period);
+                openAttendanceEditor(emp, "", !!batch?.locked);
+              }),
+          );
+        document
           .querySelectorAll("[data-hub-review]")
           .forEach(
             (b) =>
-              (b.onclick = () =>
-                modal(
-                  detail(review.employees[Number(b.dataset.hubReview)]) +
-                    "<button data-close>Đóng</button>",
-                )),
+              (b.onclick = () => {
+                const emp = review.employees[Number(b.dataset.hubReview)];
+                const batch = review.batches.find((x) => x.branch === emp.branch && x.period === emp.period);
+                const locked = !!batch?.locked;
+                const d = modal(
+                  detail(emp, false, locked) + "<button data-close>Đóng</button>",
+                );
+                bindDetailAdminActions(d, emp, locked);
+              }),
+          );
+        $("#hubExportXlsx").onclick = () =>
+          dqExportPayrollXlsxModal(
+            "Luong-du-kien-" + (review.period || "chua-co-cong") + ".xlsx",
+            review.batches.flatMap((b) => b.employees.map((e) => ({ e, b }))),
           );
         $("#hubExport").onclick = () => exportHubPayroll(review);
         if (canSeeRev) {
@@ -10614,7 +12150,7 @@
                 }),
             );
           };
-          if ($("#hubSearch")) $("#hubSearch").oninput = render;
+          if ($("#hubSearch")) $("#hubSearch").oninput = dqDebounce(render, 140);
           render();
         } catch (e) {
           const sourcesEl = $("#hubSources");
@@ -10770,12 +12306,14 @@
           renderZaloCreate(campaigns);
           $("#zaloRefresh").onclick = zaloPage;
           $("#zaloPair").onclick = async () => {
-            if (
-              !confirm(
+            const ok = await dqConfirm({
+              title: "Tạo mã kết nối Zalo mới",
+              message:
                 "Tạo mã mới sẽ ngắt kết nối máy gửi cũ. Bạn sẽ dán mã này vào Auto gửi trên laptop. Tiếp tục?",
-              )
-            )
-              return;
+              confirmText: "Tạo mã mới",
+              variant: "warning",
+            });
+            if (!ok) return;
             try {
               const result = await api("/api/admin/zalo/pair", {});
               if ($("#zaloPairResult")) {
@@ -11406,17 +12944,26 @@
                     "Chọn ít nhất một ngày trong tuần (T2–CN).";
                   return;
                 }
-                if (del && !confirm('Xóa lịch "' + c.name + '" khỏi laptop?'))
-                  return;
-                if (
-                  manual &&
-                  !confirm(
-                    "Gửi ngay tới " +
+                if (del) {
+                  const okDel = await dqConfirm({
+                    title: "Xóa lịch gửi Zalo",
+                    message: 'Xóa lịch "' + c.name + '" khỏi laptop?',
+                    confirmText: "Xóa lịch",
+                    variant: "danger",
+                  });
+                  if (!okDel) return;
+                }
+                if (manual) {
+                  const okSend = await dqConfirm({
+                    title: "Gửi tin nhắn Zalo ngay",
+                    message:
+                      "Gửi ngay tới " +
                       recipientIds.length +
                       " nhóm đã chọn, dùng nội dung đang được lưu trên laptop. Những sửa chưa lưu ở đây chưa được gửi. Tiếp tục?",
-                  )
-                )
-                  return;
+                    confirmText: "Gửi ngay",
+                  });
+                  if (!okSend) return;
+                }
                 const enabledVal =
                   act === "enable"
                     ? true
@@ -11452,10 +12999,14 @@
                 } catch (e) {
                   if (
                     String(e.message || "").includes("đang có lệnh chờ") &&
-                    confirm(
-                      e.message +
-                        "\n\nBạn có muốn hủy lệnh chờ cũ của lịch này để gửi ngay lệnh mới không?",
-                    )
+                    (await dqConfirm({
+                      title: "Hủy lệnh chờ cũ",
+                      message:
+                        e.message +
+                        " Bạn có muốn hủy lệnh chờ cũ của lịch này để gửi ngay lệnh mới không?",
+                      confirmText: "Hủy lệnh cũ & gửi mới",
+                      variant: "warning",
+                    }))
                   ) {
                     try {
                       await api("/api/admin/zalo/command", {
@@ -11613,7 +13164,13 @@
               " cũng sẽ bị xóa."
             : "") +
           " Lịch sử công và lương các kỳ đã nhập (nếu có) vẫn được giữ nguyên.";
-        if (!confirm(msg)) return false;
+        const ok = await dqConfirm({
+          title: "Xóa nhân sự khỏi danh sách",
+          message: msg,
+          confirmText: "Xóa nhân sự",
+          variant: "danger",
+        });
+        if (!ok) return false;
         if (triggerBtn) triggerBtn.disabled = true;
         try {
           const res = await api("/api/admin/delete-employee", { key: p.key });
@@ -11683,7 +13240,11 @@
         const section = document.createElement("section");
         section.className = "card staff-directory";
         section.innerHTML =
-          '<div class="row spread"><div><h2>Nhân viên theo team</h2><p class="muted" style="margin:0">Gom nhóm theo Quán &amp; Team trong / Team ngoài để xem nhanh, không cần cuộn dài.</p></div><button type="button" id="s5StaffCsv" class="secondary">Xuất CSV nhân sự</button></div>' +
+          '<div class="row spread"><div><h2>Nhân viên theo team</h2><p class="muted" style="margin:0">Gom nhóm theo Quán &amp; Team trong / Team ngoài để xem nhanh, không cần cuộn dài.</p></div><div class="row">' +
+          (access.permissions.canManageAccounts
+            ? '<button type="button" id="staffExportAccountFile" class="secondary">Xuất file tạo TK</button>'
+            : "") +
+          '<button type="button" id="s5StaffCsv" class="secondary">Xuất CSV nhân sự</button></div></div>' +
           '<div id="staffGroupSummary" style="margin-top:14px">' +
           groupSummary(groups) +
           "</div>" +
@@ -11719,6 +13280,11 @@
         accEl.value = staffFilters.accStatus || "";
         queryEl.value = staffFilters.query || "";
 
+        const staffExpBtn = section.querySelector("#staffExportAccountFile");
+        if (staffExpBtn) {
+          staffExpBtn.onclick = () =>
+            openExportAccountFileModal(staffFilters.branch || "");
+        }
         section.querySelector("#s5StaffCsv").onclick = () =>
           s5Csv("Danh-ba-nhan-su-hai-quan.csv", [
             ["Quán", "ID", "Quán + ID", "Họ tên", "Team", "FT/PT", "Nguồn phân loại"],
@@ -11867,17 +13433,14 @@
           section.querySelector("#staffToggleAll").textContent = staffGroupExpandAll ? "Thu gọn hết" : "Mở tất cả";
           section.querySelectorAll(".dq-group-card").forEach((d) => (d.open = staffGroupExpandAll));
         };
-        section.querySelectorAll("select,input").forEach((e) => (e.oninput = render));
+        const debouncedStaffRender = dqDebounce(render, 140);
+        section.querySelectorAll("select,input").forEach((e) => {
+          e.oninput = e.tagName === "INPUT" ? debouncedStaffRender : render;
+        });
         render();
       }
       function dqStaffFold(v) {
-        return String(v || "")
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/đ/gi, "d")
-          .replace(/\s+/g, " ")
-          .trim()
-          .toLowerCase();
+        return dqStripVietnamese(v).replace(/\s+/g, " ").trim().toLowerCase();
       }
       function setupPayrollGroups() {
         $("#content > .filterbar").insertAdjacentHTML(
@@ -11909,9 +13472,7 @@
               }
             });
           });
-        const inputs = document.querySelectorAll(
-          ".filterbar select,.filterbar input",
-        );
+        const bar = $("#content > .filterbar");
         const apply = () => {
           const team = $("#content [data-staff-team]").value,
             kind = $("#content [data-staff-kind]").value;
@@ -11942,14 +13503,15 @@
           });
           $("#filterCount").textContent = total + " kết quả";
         };
-        inputs.forEach((el) =>
-          el.addEventListener("input", () => {
-            const base = $("#branchFilter");
-            if (el.matches("[data-staff-team],[data-staff-kind]"))
-              base.dispatchEvent(new Event("input"));
-            else apply();
-          }),
-        );
+        bar.addEventListener("dq-payroll-filtered", apply);
+        bar
+          .querySelectorAll("[data-staff-team],[data-staff-kind]")
+          .forEach((el) =>
+            el.addEventListener("input", () =>
+              $("#branchFilter")?.dispatchEvent(new Event("input")),
+            ),
+          );
+        apply();
       }
       function setupScheduleGroups() {
         const d = sheetView.data;
