@@ -1,0 +1,127 @@
+# CHANGELOG.md — Lịch sử thay đổi đáng chú ý
+
+## [2026-12-17] — FT 9h (duyệt đủ 9h nếu không về sớm quá 30'), Làm tròn giờ làm thủ công & Nút `✕ Đóng` cố định trên Modal
+- **Chấm công (`Attendance.html`)**: FT thường (`isFTRegularProfile`) đạt `>= ftStd - 0.5h` (`>= 8.5h` với ca `9h`) được tự động tính đủ `9h` chuẩn; về sớm hơn `30'` giữ nguyên giờ thực tế.
+- **Backend (`Mã.js`, `tests/server.js`)**: Thêm endpoint `/api/admin/payroll/round-hours` hỗ trợ làm tròn hàng loạt theo kỳ với 5 chế độ (`ft9_grace`, `half_nearest`, `half_up`, `hour_nearest`, `hour_up`) và phạm vi `ft`/`all`, lưu `rawRegular` để khôi phục.
+- **Frontend (`Index.html`)**:
+  - Thêm `.dq-modal-closebar` + `.dq-modal-x` (`position: sticky; top: 0`) trong `modal()` để nút `✕ Đóng` luôn nổi ở góc trên mọi hộp thoại khi cuộn.
+  - Thêm nút **`Làm tròn giờ làm`** trên thẻ kỳ lương và thanh **`Làm tròn giờ làm thủ công`** trong `Sửa giờ công` từng nhân viên.
+- **Kiểm thử**: Bổ sung `Req 17` (`14/14` PASS), `14/14` suites PASS, kiểm thử trình duyệt `http://127.0.0.1:4173` (`0` lỗi console/HTTP).
+
+## [2026-12-17] — Ánh xạ chi tiết ngày công khi nạp khác tháng (`Củi T11` → `T12`) & Nút tách 1 chạm dữ liệu tổng công cũ
+- **Backend (`Mã.js`, `tests/server.js`)**:
+  - Cập nhật `/api/admin/import-salary-sheet`: giữ nguyên và ánh xạ từng ngày trong `dailyHours` sang đúng số ngày của kỳ đích khi nạp file tháng trước vào kỳ mới (VD `2026-11-07..21` → `2026-12-07..21`), không còn bị `dStr.startsWith(month + "-")` lọc bỏ.
+  - Thêm `/api/admin/payroll/split-summary-rows`: tách tại chỗ các dòng `"Tổng công từ bảng lương"` cũ thành từng ngày theo trần giờ chuẩn (`8h` PT / `9h` hoặc `12h` FT-OL).
+- **Frontend (`Index.html`)**:
+  - Cho phép `importAttendance` chạy cả với file chỉ có tổng công (`!item.hasDaily`).
+  - Hiển thị nút **`Tách X NV tổng công thành từng ngày`** ngay trên thẻ kỳ lương chưa chốt nếu còn dòng tổng công cũ.
+- **Kiểm thử**: Bổ sung `Req 16` (`13/13` PASS), `14/14` suites PASS, kiểm thử trình duyệt `http://127.0.0.1:4173` (`0` lỗi console/HTTP).
+
+## [2026-12-15] — 2 bảng xuất giờ công (Không lương & Có lương), Thuế Củi (`PT 10%` / `FT-OL 557k`) & Tách ngày công khi nạp
+- **Backend (`Mã.js`, `tests/server.js`)**:
+  - Thêm `dqIsCuiBranch_`, `dqGetCuiFtTaxDefault_`, `dqCalcIncomeTax_` vào `calculate()`/`calculateEmployee()`: `CLT` & `CTDM` tự động trừ `10%` tổng lương đối với `PT`, và `557.000đ/tháng` mặc định đối với `FT & OL` (`0đ` nếu không phát sinh công/lương); `NVK` & `LVT` giữ `0đ`.
+  - Thêm endpoint `/api/admin/cui-tax-config` đổi mức thuế mặc định FT/OL Củi và `terms.incomeTaxOverride` cho phép chỉnh riêng từng người.
+  - Nâng cấp `/api/admin/import-salary-sheet`: khi file không có chi tiết ngày mà chỉ có tổng giờ (`summaryHrs > 0`), tự động tách đều sang từng ngày từ `01` theo trần giờ/ngày (`8h` PT / `9h` hoặc `12h` FT-OL, nhãn `Phân bổ từ tổng công`), cập nhật `dqIsSyntheticSummaryRow_` & `dqMergeEmployee_` để không cộng trùng khi gộp.
+- **Frontend (`Index.html`)**:
+  - Thêm `dqBuildHoursOnlyWorkbookSheets` + `dqExportHoursOnlyXlsxModal` và tách 2 nút xuất trên tab `Bảng lương`: `Xuất giờ công — Không lương (.xlsx)` và `Xuất giờ công & Bảng lương (.xlsx)`.
+  - Thêm nút `Thuế FT/OL Củi · Đổi mức thuế`, hiển thị chip `Thuế -...`, dòng `Thuế TNCN` trong `Chi tiết`/`CSV`/`Excel`, và ô `Thuế TNCN riêng` trong `Mức lương`.
+- **Kiểm thử**: Bổ sung `Req 15` (`12/12` PASS), `14/14` suites PASS, kiểm thử trình duyệt `http://127.0.0.1:4173` (`0` lỗi console/HTTP).
+
+## [2026-12-14] — Sửa lỗi nạp bảng lương WB2 sai cột khấu trừ/BHXH/giờ công (`T7.2026`, `T6.2026`, `T11.2026`)
+- **Frontend (`Index.html`)**:
+  - `DQPayrollDaily.parseWb2PayrollSheets` & `DQReconcile` WB2 parser: chuyển từ chỉ số cột cố định (theo mẫu T11 22 cột) sang **ánh xạ cột theo tiêu đề** (`bhf`) cho `BL KHU TRONG` (21 cột T7, 19 cột T6) và `BL KHU NGOÀI` (23 cột T7, 19 cột T6).
+  - Bổ sung đọc `Ngày công chuẩn` từ dòng banner phía trên tiêu đề bảng (`sheetStdDaysFallback` = `29` cho T7, `28` cho T6) và lọc bỏ dòng tiêu đề khu `A / KHU TRONG`, `B / KHU NGOÀI`, `B1`, `B2`, bỏ giá trị `"0"` từ VLOOKUP rỗng.
+  - Sửa nhận diện sheet cá nhân khi cột `F` mang tiêu đề `"Số giờ công chốt"` (`hours_f` thay vì `days`), tránh nhân nhầm `6h * 12 = 72h > 24h` làm rớt ngày công (`Bao Công` khôi phục đủ `315h`).
+- **Kiểm thử**: Bổ sung `Req 14` trong `tests/payroll-v2-rules.test.js` (`11/11` PASS), xác minh khớp 100% `SUBTOTAL` trên `T7-TAY.xlsx`, `T6-TH.xlsx`, `T11.xlsx`, `14/14` suites PASS, kiểm thử trình duyệt `http://127.0.0.1:4173` (`0` lỗi console/HTTP).
+
+## [2026-12-14] — Xóa nhân viên khỏi bảng lương & Tùy chọn `1. Gộp lại` / `2. Tách riêng hoàn toàn` khi trùng ID
+- **Backend (`Mã.js`, `tests/server.js`)**:
+  - Thêm `/api/admin/payroll/remove-employee`: xóa 1 nhân sự khỏi bảng lương của 1 chi nhánh/kỳ cụ thể (có xác nhận, chặn kỳ đã chốt khóa, ghi audit log).
+  - Thêm `/api/admin/split-employee-id`: tách riêng hoàn toàn cặp trùng ID hoặc trùng tên (`d.splitIdPairs`, gỡ `employeeAliases`, chuyển dòng bảng lương của người cũ sang `<ID>__<TEN_SLUG>` khi cùng 1 ID số).
+  - Sửa `dqScanMergeCandidates_()`: loại trừ các cặp đã gộp (`employeeAliases`) hoặc đã tách (`splitIdPairs`) để không báo lại và không gây lỗi `"Hai mã đã là cùng một nhân sự hoặc đã được gộp trước đó"`.
+- **Frontend (`Index.html`)**:
+  - Thêm nút **`Xóa khỏi bảng lương`** trên từng dòng trong tab `Bảng lương`.
+  - Nâng cấp pop-up `dqShowNameMatchMergePopup()` hiển thị rõ người 1 ↔ người 2 cùng tùy chọn **`1. Gộp lại`** / **`2. Tách riêng hoàn toàn`** cho từng dòng.
+- **Kiểm thử**: Bổ sung `Req 13` (`10/10` PASS), `14/14` suites PASS, kiểm thử trình duyệt `http://127.0.0.1:4173` (`0` lỗi console/HTTP).
+
+## [2026-12-14] — Tự động tách riêng theo tên khi trùng ID (trong cùng lần nạp & trên Tổng hợp lương năm)
+- **Backend (`Mã.js`, `tests/server.js`)**:
+  - Thêm `dqNamesLikelySame_()` / `dqNamesLikelySame()` và nâng cấp `dqBuildAnnualSalaryReport_()` (`empKeysByBaseKey`): nếu 2 nhân sự khác tên dùng chung mã ID ở các tháng khác nhau, tự động tách thành 2 bản ghi riêng biệt (`<baseKey>::<TEN_SLUG>`, gắn `idSplitConflict: true`) để không trộn giờ công/lương/trạng thái nghỉ; vẫn gộp nếu cùng 1 người khác hoa/thường.
+  - Nâng cấp `/api/admin/import-salary-sheet`: khi 1 file có 2 người khác tên trùng ID, tự động tách người thứ 2 sang `<ID>__<TEN_SLUG>` và trả về `idConflicts`.
+- **Frontend (`Index.html`)**:
+  - Hiển thị pill **`Tách trùng ID`** trên bảng `Tổng hợp lương năm` cho các bản ghi bị trùng ID đã tách.
+- **Kiểm thử**: Cập nhật `Req 10` & bổ sung `Req 12` (`9/9` PASS), `14/14` suites PASS, kiểm thử trình duyệt `http://127.0.0.1:4173` (`0` lỗi console/HTTP).
+
+## [2026-12-14] — Loại ID thiếu dữ liệu tháng kế tiếp & `nghỉ ngang` / `nghỉ không lương` khỏi Bảng tổng lương năm
+- **Backend (`Mã.js`, `tests/server.js`)**:
+  - Thêm `dqIsResignedOrUnpaidLeaveText_()` / `dqIsResignedOrUnpaidLeaveText()` phát hiện `"nghỉ ngang"`, `"nghĩ ngang"`, `"nghỉ không lương"`, `"nghĩ không lương"`, `"nghỉ ko/k lương"`, `"NKL"` trên tên, ghi chú tháng (`terms.note`) hoặc ghi chú hồ sơ HR.
+  - Cập nhật `dqBuildAnnualSalaryReport_()`: hạ ngưỡng loại khỏi bảng tổng lương năm xuống `consecNoWork >= 1` (chỉ cần thiếu dữ liệu hoặc `0h` & `0` đã trả ở tháng kế tiếp và không làm liên chi nhánh), lưu rõ `resignedReason` (`"Không có dữ liệu tháng kế tiếp"` hoặc `"Nghỉ ngang / Nghỉ không lương"`).
+- **Frontend (`Index.html`)**:
+  - Cập nhật nhãn `#annHideResigned` và bổ sung cột `Lý do` trong bảng lưu trữ nhân sự không tính vào bảng lương năm.
+- **Kiểm thử**: Bổ sung `Req 11` trong `tests/payroll-v2-rules.test.js` (`8/8` PASS), `14/14` suites PASS, kiểm thử trình duyệt `http://127.0.0.1:4173` (Light/Dark/Mobile `390×844`: `0` lỗi console/HTTP).
+
+## [2026-12-14] — Sửa lỗi tên chủ ID trên Lương năm, ẩn nghỉ > 1 tháng mặc định & chuẩn hóa nạp T3–T6
+- **Backend (`Mã.js`, `tests/server.js`)**:
+  - `dqBuildAnnualSalaryReport_`: cập nhật tên/team/hình thức làm việc theo tháng có công gần nhất (`latestActivePeriod`) thay vì khóa theo tháng đầu; chỉ tính tháng có công khi `regular + ot > 0 || workedElsewhere || paid > 0`; đặt lại `rejoinedInMonth` nếu nhân sự tái nghỉ liên tiếp `>= 2` tháng cuối năm để đưa đúng vào mục lưu trữ.
+  - `/api/admin/import-salary-sheet`: chuẩn hóa ID slug từ bảng lương T3–T5 không có cột ID về ID số tương ứng đã biết theo tên; không cho phép nạp tháng cũ ghi đè `salaryProfiles`/`employeeGroups` của tháng mới hơn (`sourcePeriod > month`).
+- **Frontend (`Index.html`)**:
+  - Mặc định `dqAnnualState.excludeResignedOver1Month = true` để tự động ẩn nhân sự đã nghỉ > 1 tháng vào mục lưu trữ.
+- **Kiểm thử (`tests/payroll-v2-rules.test.js`)**:
+  - Thêm test `Req 10` (`7/7` PASS), dry-run 4 file thật `T3–T6/2026` + `T11/2026`, xác minh `14/14` suites PASS.
+
+## [2026-12-14] — Tối ưu Lương năm v2, Ứng lương/Đồng phục, OT & Chống sai ID
+- **Backend (`Mã.js`, `tests/server.js`)**:
+  - Cập nhật `calculate()` / `calculateEmployee()`: loại phụ cấp khi `0` giờ công & `0` lương cơ bản (trừ khi có giờ làm tại chi nhánh khác), bổ sung `dqIsOtEligiblePosition_()` (chỉ `Phục vụ PT` và `Thu ngân` FT/PT tính OT), `dqBuildCrossBranchActivityMap_()`, `d.resignedArchive`, `d.uniformLedger`.
+  - Nâng cấp `dqBuildAnnualSalaryReport_()`: bổ sung cờ nghỉ > 1 tháng (`resignedOver1Month`, `archivedEmployees`, `excludeResignedOver1Month`), phát hiện quay lại khác ID (`rejoinedInMonth`, `restoredFromArchive`).
+  - Sửa `/api/admin/import-salary-sheet`: cập nhật tên theo chủ ID mới nhất từ máy chấm công (`idConflicts`), bảo toàn `in`/`out`/`shifts` khi nạp lại bảng lương, khôi phục hồ sơ từ `resignedArchive`, trả về `nameMatchCandidates`.
+  - Thêm các endpoint: `/api/admin/scan-merge-candidates`, `/api/admin/branch-revenue`, `/api/admin/uniform-ledger`, `/api/admin/deductions/import-batch`, cùng hàm trigger GAS `DQ_KIEM_TRA_DINH_KY_HANG_NGAY()` & `DQ_KHOI_TAO_TRIGGERS()`.
+- **Frontend (`Index.html`, `Attendance.html`)**:
+  - `Index.html`: Nâng cấp `dqBuildXlsxBlob()` (sheet ẩn `state="hidden"`, freeze `D8`, palette Drive v2), thêm `dqBuildAnnualSalaryXlsxSheets()` (6 sheet chuẩn `tong-hop-luong-nam-2026-formatted-v2.xlsx`), `dqBuildAdvanceUniformWorkbookSheets()` (ĐK ứng lương, Đồng phục `125k/60k/0đ`, ẩn `DM_NHAN_VIEN`), `dqShowNameMatchMergePopup()`, kéo doanh thu chi nhánh vào `BÁO CÁO!C1`, sửa `parseWb2PayrollSheets` giữ `Giờ vào`/`Giờ ra`/`Ghi chú` & kiểm tên `indivById`, cập nhật `DQReconcile` khóa tự gộp nếu 2 bên có 2 ID số khác nhau.
+  - `Attendance.html`: Giới hạn OT theo vị trí (`Phục vụ PT` + `Thu ngân`), áp trần giờ về PT `23:30` (T2–T6) / `23:59` (T7–CN), giữ nguyên `Giờ vào` khi thiếu lượt ra, thêm `detect0015MultiRoleAlerts` và pop-up `showLateCheckout0015Modal`.
+- **Kiểm thử (`tests/payroll-v2-rules.test.js`)**:
+  - Thêm bộ test 6 nhóm (`6/6` PASS), `14/14` test suites PASS, `vm.Script` & browser check Light/Dark/Mobile `0` lỗi.
+
+## [2026-12-10] — Xuất Excel bảng lương đúng mẫu Đồng Quê WB2 (bỏ `LĐ NGOÀI`) & Cho phép nạp lại tháng đã đủ 4 chi nhánh
+- **Frontend (`Index.html`)**:
+  - Nâng cấp `dqBuildXlsxBlob(sheets)` hỗ trợ công thức Excel (`<f>` + `<v>`), `<mergeCells>`, độ cao dòng, tắt/bật `autoFilter` từng sheet, định dạng WB2 (`8–23`: tiêu đề, header xanh, nhóm vàng, tổng cộng vàng, tiền `#,##0`, giờ `0.00`, ngày `dd/mm/yyyy`, giờ `hh:mm`, `%`), tên sheet duy nhất không phân biệt hoa thường (`<= 31` ký tự), không chứa `<?`.
+  - Bổ sung `dqBuildDongQueWorkbookSheets(items, opts)` và cập nhật `dqExportPayrollXlsxModal`: mặc định tải file `BẢNG_LƯƠNG_<CN>_T<MM>.<YYYY>.xlsx` đúng cấu trúc WB2 gồm `DSNV`, `BL KHU TRONG`, `BL KHU NGOÀI`, `BÁO CÁO` và sheet chấm công từng nhân viên (tự động loại bỏ phần `LĐ NGOÀI` & nhân sự lao động ngoài, hỗ trợ công thức Lễ `x2` *2), kèm nút phụ `Tải mẫu gọn 3 sheet` cho nhu cầu đối chiếu nhanh.
+  - Mở khóa thao tác trên `annualSalaryPage()`: mọi ô tháng `T1–T12` (bao gồm ô `Đủ` 4/4 chi nhánh) đều là `<button>` bấm được để nạp bổ sung/nạp lại khi bảng cũ có sai sót; trong `openEmpAnnualModal()` bổ sung nút `Nạp lại` cho các tháng chưa chốt khóa.
+- **Kiểm thử (`tests/annual-salary.test.js`)**:
+  - Bổ sung `A8` (kiểm tra xuất WB2 `DSNV`/`BL KHU TRONG`/`BL KHU NGOÀI`/`BÁO CÁO` + sheet cá nhân, bỏ `LĐ NGOÀI`, khớp cached netPay với `calculate()` và round-trip ngược lại qua `DQPayrollDaily.parsePayrollWorkbookBuffer`) và `A9` (kiểm tra `4/4` chi nhánh `Đủ` vẫn cho phép bấm nạp lại & cập nhật tổng năm ngay).
+  - Xác minh `13/13` suites PASS (`tests/challenger-upgrade.test.js` `C1` vẫn PASS), xuất file thật `83` sheet (`1.649.941` bytes) và nạp lại `T11/2026` khi đã đủ `4/4` chi nhánh qua trình duyệt thật (`0` lỗi console/HTTP, Light/Dark/Mobile `390×844`).
+
+## [2026-12-10] — Nạp nhiều file bảng lương & nhiều chi nhánh cùng lúc (`openSalarySheetImporter` + `annual_salary`)
+- **Frontend (`Index.html`)**:
+  - Nâng cấp `openSalarySheetImporter` hỗ trợ chọn nhiều file (`multiple`), hàng đợi `#impSalQueue` tự nhận diện chi nhánh & tháng theo từng file, cho phép chỉnh tay chi nhánh/tháng từng file, bấm `Xem` chuyển bảng xem trước, xóa khỏi hàng đợi, nạp tuần tự nhiều chi nhánh liên tiếp (giữ trạng thái file đã lưu nếu lỗi giữa chừng) và tự chuyển `dqAnnualState.branch = ""` (`Tất cả chi nhánh`) sau khi nạp nhiều chi nhánh từ `Tổng hợp lương năm`.
+  - Thêm nút `+ Nạp bảng lương (nhiều CN)` (`#annImportMultiBtn`) ngay trên thẻ Tiến độ bảng lương 12 tháng trong `annualSalaryPage()`.
+  - Trong `DQPayrollDaily`: thêm `detectBranchFromSheets(visibleSheets, fileName)` tự nhận diện chi nhánh (`NVK`, `LVT`, `CLT`, `CTDM`) từ tiêu đề sheet `BL`/`DSNV` khi tên file không chứa mã chi nhánh; sửa `parseWb2PayrollSheets` ưu tiên kỳ trên tên file khi banner các sheet `BL KHU TRONG` và `BL KHU NGOÀI` lệch tháng nhau (như file thật `LVT` `T09` vs `T08` trong file `T11.2026`, khôi phục đầy đủ `430` dòng công ngày từ các sheet chấm công T11).
+- **Kiểm thử (`tests/annual-salary.test.js`, `tests/module2-audit.test.js`)**:
+  - Bổ sung `A6`, `A7` kiểm thử tự nhận diện chi nhánh từ sheet header, giải xung đột banner `BL`, hợp nhất `LVT + NVK` trên `/api/admin/annual-salary` (`7/7` PASS).
+  - Sửa `tests/module2-audit.test.js` dùng ngày giờ Việt Nam (`UTC+7`) đồng bộ `vnDateOf` trong `Mã.js` (`5/5` PASS). Xác minh `13/13` test suites PASS và kiểm thử trình duyệt thực tế với 2 file `BẢNG_LƯƠNG_LVT_T11.2026_.xlsx` + `BẢNG_LƯƠNG_NVK_T11.2026_.xlsx` (`110 NV`, `1432` dòng công đọc trước / `1479` dòng ghi nhận, `0` lỗi console/HTTP).
+
+## [2026-12-09] — Tính năng Tổng hợp lương nhận trong năm (`annual_salary`) & theo dõi bổ sung tháng thiếu
+- **Backend (`Mã.js`, `tests/server.js`)**: Thêm endpoint lock-free `/api/admin/annual-salary` (`dqBuildAnnualSalaryReport_`) và đăng ký tab `annual_salary` cho 5 nhóm quản trị (Chủ đầu tư, Kế toán, Quản lý chi nhánh, Quản lý bộ phận theo `teamScope`, Giám sát). Tự động tổng hợp 12 tháng theo từng nhân sự (Đã nhận, Tổng bảng lương, Còn lại, Trả dư, Công/OT, Lương giam/Giữ Tết), phát hiện chính xác các tháng chưa có dữ liệu (`T1–T8`...) và tự cập nhật ngay khi bổ sung bảng lương tháng thiếu sau này.
+- **Frontend (`Index.html`)**: Thêm trang `annualSalaryPage()` với KPI strip, lưới tiến độ 12 tháng cho phép bấm trực tiếp vào tháng thiếu để mở `openSalarySheetImporter` điền sẵn kỳ/chi nhánh, ma trận 12 tháng + bộ lọc đa chiều + chuyển đổi chỉ số (`Đã nhận` / `Bảng lương` / `Còn lại`), Modal chi tiết 12 tháng từng người, Xuất CSV năm, Light/Dark theme parity, và thẻ tổng hợp lương năm trên Cổng nhân viên (`payrollHistory`).
+- **Kiểm thử (`tests/annual-salary.test.js`)**: Bổ sung 5 bài test (`A1–A5`) kiểm tra tổng hợp năm, tháng thiếu T1–T8, bảo toàn khóa kỳ + bổ sung tháng thiếu, lock-free + RBAC 6 vai trò, biên năm rỗng và round-trip HTTP `tests/server.js`.
+
+## [2026-12-09] — Sửa lỗi nạp bảng lương WB2 (lệch Lễ x2, đơn vị ngày/giờ, và lỗi nhảy 2,97 tỷ đ)
+- **Chống nhảy lương tỷ đồng (`NVK-65` Trần Hoàng Hiệp)**: Giữ nguyên ID có số `0` đầu (`001`/`002`) trong `parseWb2PayrollSheets`; reset `dSecPt = false` khi chuyển sang `KHU TRONG`/`KHU NGOÀI`/`LĐ NGOÀI`; chặn `rate >= 500.000` bị phân loại `hourly` ở cả `Index.html`, `Mã.js`, `tests/server.js`; thêm cơ chế kiểm tra tên khi phân giải `employeeAliases` và không cho dòng 0h ghi đè dòng đã có công trong cùng đợt nạp.
+- **Khôi phục ngày Lễ x2 (`> 24h`) & chuẩn hóa giờ công (`NVK-10`, `NVK-40`, `NVK-64`, `NVK-61`)**: Tự nhận diện công thức `*2` / `24 < hrs <= 48` / `1 < daysF <= 2` trên từng sheet cá nhân WB2 để chia đôi về giờ gốc `<= 24h` kèm `holidayDates` riêng từng nhân viên; hiển thị chip `Lễ x2 +...` trên bảng lương; sửa nhận diện `unitMode`/`totalCol` theo cột `C` trước để tránh lệch `LUÂN BN` (`-0,5h`) và `BAO CÔNG` (`+24h`); truyền `standardDays` từ cột `F` bảng lương.
+- Bổ sung test hồi quy `B3` trong `tests/payroll-daily-import.test.js` và xác minh `12/12` test suites PASS cùng round-trip nạp file thật T11.2026 qua `tests/server.js`.
+
+## [2026-12-09] — Harness & Context Engineering
+- Thêm `AGENTS.md` làm tài liệu điều phối trung tâm và cập nhật `.claspignore` để loại trừ `AGENTS.md` và `docs/**` khỏi `clasp push`.
+- Xây dựng bộ Knowledge Base & trí nhớ liên phiên trong `docs/` (14 tài liệu chuẩn hóa trích từ mã nguồn thật).
+
+## [2026-12-08] — Nâng cấp Nền tảng Kiểm soát & 3 Module Ưu tiên (Teamwork M1–M5)
+- Bổ sung phân quyền 6 nhóm vai trò, kiểm tra phạm vi bộ phận `dqCheckDeptScope_`, xác nhận bắt buộc thao tác nhạy cảm (`dqConfirm` / `dqRequireConfirm_`), kiểm tra Google Sheets Safe Mode (`/api/admin/sheets/health`) và trạng thái tích hợp (`/api/admin/integrations/*`).
+- Triển khai **01. Nhật ký hoạt động** (`audit`), **02. Trung tâm cảnh báo** (`alerts`), **03. Quản lý tạm ứng & khấu trừ** (`deductions`), và **Hồ sơ & lịch sử nhân sự** (`hr`).
+- Thêm 6 bộ test mới (`tests/module1-foundation.test.js` .. `tests/module5-hr.test.js`, `tests/challenger-upgrade.test.js`); xác minh đạt `12/12` suites và kiểm tra trực tiếp trên trình duyệt (`0` lỗi console/HTTP).
+
+## [2026-12-06] — Modern SaaS Dashboard 2026, Lock-Free Login & Module 3
+- Sửa triệt để lỗi `"Web đang bận"` khi đăng nhập; thêm cache `dq_auth_meta_` và retry/dedup trong `gasCall`.
+- Nâng cấp Light/Dark Emerald Design System, Dashboard Doanh thu (lọc thời gian, tooltip nổi, so sánh chi nhánh, insights), Dashboard Bảng lương (KPI strip, lọc trạng thái, tách chip CB/OT/PC/KT), Thanh toán hàng loạt (`/api/admin/payments-bulk`), Yêu cầu kiểm tra và Phiếu lương Mobile-first.
+- Thêm `.agents/rules/dongque-gas-guardrails.md` và `tests/login-lock-perf.test.js`.
+
+## [2026-12-05] — Gộp hàng loạt, Phân team hàng loạt & Thống nhất FT/PT/OL
+- Bổ sung Gộp tài khoản/nhân sự hàng loạt (`/api/admin/merge-employees-bulk`), tự động gộp bảng lương mới, xem danh sách TK chưa gộp, phân team hàng loạt (`/api/admin/employee-groups-bulk`), hỗ trợ bảng công 2 sheet FT/PT và giữ nguyên phân loại `OL` thủ công (`M15`–`M20`).

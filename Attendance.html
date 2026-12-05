@@ -1636,6 +1636,14 @@
             <button class="btn primary" id="exportBtn" disabled>
               Xuất .xlsx
             </button>
+            <button
+              class="btn secondary"
+              id="reviewLate0015Btn"
+              style="display: none"
+              type="button"
+            >
+              Duyệt giờ sau 00:15
+            </button>
           </div>
           <div id="status" class="status">Chưa có dữ liệu</div>
 
@@ -1643,12 +1651,23 @@
             <summary>Quy tắc đang áp dụng</summary>
             <div class="details-body rule-list">
               <div class="rule">
-                <strong>OT:</strong> chỉ <b>TEAM NGOÀI</b> mới được tính OT.
-                TEAM TRONG hoặc bộ phận khác luôn OT = 0.
+                <strong>OT theo vị trí:</strong> chỉ <b>Phục vụ PT</b> và
+                <b>Thu ngân</b> (FT &amp; PT) mới được tính OT. Tiếp thực, Phục
+                vụ FT, Giám sát, Quản lý, Bếp, Bar và các FT/OL khác luôn OT = 0.
+              </div>
+              <div class="rule">
+                <strong>Trần giờ về PT:</strong> Thứ 2 – Thứ 6 tối đa đến
+                <b>23:30</b>, Thứ 7 – Chủ nhật tối đa đến <b>23:59</b> (chấm sau
+                không tính thêm, trừ khi duyệt qua pop-up 00:15).
+              </div>
+              <div class="rule">
+                <strong>Pop-up 00:15 nhiều vị trí:</strong> nếu trong ngày có
+                Phục vụ cùng Quản lý/Giám sát tới <b>00:15</b> chưa chấm ra hoặc
+                chấm sau 00:15, hệ thống bật pop-up để xem xét cho chấm hơn.
               </div>
               <div class="rule">
                 <strong>Hồ sơ 2 chi nhánh:</strong> Team + FT/PT + giờ công
-                chuẩn lấy từ 2 file NVK/LVT T8/2026. ID trùng sẽ đối chiếu thêm
+                chuẩn lấy từ hồ sơ các chi nhánh. ID trùng sẽ đối chiếu thêm
                 tên; có thể ép chi nhánh bằng dropdown.
               </div>
               <div class="rule">
@@ -1666,30 +1685,20 @@
                 báo thiếu lượt. NVK vẫn đủ 4 lượt.
               </div>
               <div class="rule">
-                <strong>08:00–20:00:</strong> không OT; tính theo giờ thực tế,
-                không trừ 3h nghỉ.
-              </div>
-              <div class="rule"><strong>11:00–23:00:</strong> không OT.</div>
-              <div class="rule">
-                <strong>Chỉ 3 ca được tính OT:</strong> 14–23 (từ 23:30), 17–23
-                (từ 23:00), 18–23 (từ 23:00).
+                <strong>08:00–20:00 &amp; 11:00–23:00:</strong> không tính OT (trừ
+                vị trí được phép OT khi chỉnh tay).
               </div>
               <div class="rule">
-                <strong>Không OT:</strong> 08–23, 11–23, 08–20 và các ca linh
-                động khác.
-              </div>
-              <div class="rule">
-                <strong>TEAM TRONG:</strong> không tính OT; phần đến sớm/về trễ
-                ngoài ca không cộng thêm công. Web nhận ca theo từng ngày từ giờ
-                vào + giờ ra.
+                <strong>TEAM TRONG:</strong> không tính OT (trừ Thu ngân); phần
+                đến sớm/về trễ ngoài ca không cộng thêm công.
               </div>
               <div class="rule">
                 <strong>Đi trễ TEAM NGOÀI:</strong> miễn theo từng ngày (mặc
                 định 5 phút); phần vượt tính theo bậc 2k / 4k / 8k mỗi phút.
               </div>
               <div class="rule">
-                <strong>Lượt quẹt:</strong> ca thường có từ 2 lượt trở lên lấy
-                giờ đầu và giờ cuối; đúng 1 lượt thì cảnh báo.
+                <strong>Lượt quẹt:</strong> đủ 2 lượt lấy giờ đầu/cuối; chỉ có
+                1 lượt thì giữ nguyên Giờ vào, để trống Giờ ra và ghi chú thiếu.
               </div>
             </div>
           </details>
@@ -1790,6 +1799,7 @@
           over12: [],
           boostReport: [],
           warnings: [],
+          late0015Alerts: [],
           holidayDates: [],
           month: null,
           year: null,
@@ -1801,6 +1811,26 @@
         lastHolidaySeedKey = "";
       const OVERRIDE_STORAGE_KEY = "dq-actual-overrides-v1";
       const CUSTOM_PROFILE_STORAGE_KEY = "dq-custom-payroll-profiles-v1";
+      const LATE_CHECKOUT_APPROVED_KEY = "dq_late_checkout_approved_v1";
+      let lateCheckoutApprovedDates = (() => {
+        try {
+          const arr = JSON.parse(
+            localStorage.getItem(LATE_CHECKOUT_APPROVED_KEY) || "[]",
+          );
+          return new Set(Array.isArray(arr) ? arr : []);
+        } catch {
+          return new Set();
+        }
+      })();
+      const lateCheckoutDismissedDates = new Set();
+      function saveLateCheckoutApprovedDates() {
+        try {
+          localStorage.setItem(
+            LATE_CHECKOUT_APPROVED_KEY,
+            JSON.stringify([...lateCheckoutApprovedDates]),
+          );
+        } catch {}
+      }
       let actualHourOverrides = loadActualHourOverrides();
       function loadActualHourOverrides() {
         try {
@@ -5001,12 +5031,12 @@
         const posNorm = normalizeProfileName(posText || "");
         const shNorm = normalizeProfileName(sheetName || "");
         if (/\bTC\b/.test(posNorm) || /\bTC\b/.test(clean)) return "TC";
-        if (/\bOL\b|O LAI/.test(posNorm) || /\bOL\b|O LAI/.test(clean)) return "OL";
+        if (/\bOL\b|O LAI/.test(posNorm) || /\bOL\b|O LAI/.test(clean) || /\bOL\b|O LAI/.test(shNorm)) return "OL";
         const fb = String(fallbackWorkType || "").trim().toUpperCase();
         if (DQ_POSITION_CODES.includes(fb)) return fb;
-        if (/\bPT\b/.test(shNorm)) return "PT";
+        if (/\bPT\b|PART\s*TIME/.test(shNorm)) return "PT";
         if (Number(stdHours) >= 12) return "OL";
-        if (/\bFT\b/.test(shNorm) || Number(stdHours) > 0) return "FT";
+        if (/\bFT\b|FULL\s*TIME/.test(shNorm) || Number(stdHours) > 0) return "FT";
         return "";
       }
 
@@ -6358,7 +6388,11 @@
               id: finalId,
               name,
               team: rowTeam,
-              employment: isHourly ? "PT" : "FT",
+              employment: isHourly
+                ? "PT"
+                : positionCode === "OL" || hrsNum >= 12
+                  ? "OL"
+                  : "FT",
               positionCode,
               type: isHourly ? "hourly" : "monthly",
               hoursPerDay: isHourly ? 0 : hrsNum || 9,
@@ -6611,11 +6645,11 @@
                 : 0;
             const fallbackType =
               sectionType ||
-              (hasHourlyRateCol || /\bPT\b/.test(shNorm)
+              (hasHourlyRateCol || /\bPT\b|PART\s*TIME/.test(shNorm)
                 ? "PT"
-                : rowStd >= 12 || /\bOL\b|O LAI/.test(normalizeProfileName(posText))
+                : rowStd >= 12 || /\bOL\b|O LAI/.test(normalizeProfileName(posText)) || /\bOL\b|O LAI/.test(shNorm)
                   ? "OL"
-                  : /\bFT\b/.test(shNorm) || rowStd > 0
+                  : /\bFT\b|FULL\s*TIME/.test(shNorm) || rowStd > 0
                     ? "FT"
                     : "");
             const positionCode = normalizePositionCode(
@@ -7602,7 +7636,187 @@
         if (branch) delete actualHourOverrides[`${branch}|${nid}|${dateText}`];
         delete actualHourOverrides[`${nid}|${dateText}`];
       }
+      function normalizeAttendanceRoleText(v) {
+        return String(v || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[Đđ]/g, "D")
+          .toUpperCase()
+          .replace(/[^A-Z0-9 ]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+      function isOtEligibleRole(dept, positionCode, workType) {
+        const pos = normalizeAttendanceRoleText(
+          [dept, positionCode].filter(Boolean).join(" "),
+        );
+        const posCodeNorm = normalizeAttendanceRoleText(positionCode);
+        const wt = String(workType || "").trim().toUpperCase();
+        // Thu ngân (cả FT & PT) luôn được phép tính OT.
+        if (
+          pos.includes("THU NGAN") ||
+          pos.includes("CASHIER") ||
+          posCodeNorm === "TN" ||
+          wt === "TN"
+        ) {
+          return true;
+        }
+        // Tiếp thực, Giám sát, Quản lý, Bếp, Bar, Lễ tân, Tạp vụ -> không tính OT.
+        const excluded = [
+          "TIEP THUC",
+          "GIAM SAT",
+          "QUAN LY",
+          "BEP",
+          "PHU BEP",
+          "CHAO",
+          "BAR",
+          "PHA CHE",
+          "LE TAN",
+          "TAP VU",
+          "BAO VE",
+          "KHO",
+          "KE TOAN",
+          "THUONG",
+          "TEAM TRONG",
+        ];
+        if (excluded.some((kw) => pos.includes(kw))) return false;
+        // Các vị trí FT / OL khác (bao gồm Phục vụ FT) không được tính OT.
+        if (
+          wt === "FT" ||
+          wt === "OL" ||
+          /\bFT\b|\bOL\b/.test(posCodeNorm) ||
+          pos.includes("PHUC VU FT")
+        ) {
+          return false;
+        }
+        // Phục vụ PT / PT Team Ngoài được tính OT.
+        if (
+          pos.includes("PHUC VU PT") ||
+          pos.includes("PHUC VU") ||
+          pos.includes("TEAM NGOAI") ||
+          wt === "PT" ||
+          ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(wt)
+        ) {
+          return true;
+        }
+        return false;
+      }
+      function checkoutCapMinutesForDay(dayDate) {
+        const d = dayDate instanceof Date ? dayDate : new Date(dayDate);
+        const dow = d.getDay(); // 0=CN, 6=T7
+        return dow === 0 || dow === 6 ? 23 * 60 + 59 : 23 * 60 + 30;
+      }
+      function applyCheckoutCapToPairs(dayDate, first, last, approved) {
+        const capMin = checkoutCapMinutesForDay(dayDate);
+        const capLabel = capMin === 23 * 60 + 59 ? "23:59" : "23:30";
+        const rawHours = Math.max(0, (last - first) / 3600000);
+        if (approved) {
+          return { hours: rawHours, capped: false, capLabel, rawHours };
+        }
+        const midnight = new Date(
+          dayDate.getFullYear(),
+          dayDate.getMonth(),
+          dayDate.getDate(),
+          0,
+          0,
+          0,
+          0,
+        );
+        const endMin = (last - midnight) / 60000;
+        if (endMin > capMin) {
+          const cappedLast = new Date(midnight.getTime() + capMin * 60000);
+          return {
+            hours: Math.max(0, (cappedLast - first) / 3600000),
+            capped: true,
+            capLabel,
+            rawHours,
+          };
+        }
+        return { hours: rawHours, capped: false, capLabel, rawHours };
+      }
+      function detect0015MultiRoleAlerts(records, approvedSet = lateCheckoutApprovedDates) {
+        const byDate = new Map();
+        for (const r of records || []) {
+          if (!r || !r.dateIso) continue;
+          if (!byDate.has(r.dateIso)) byDate.set(r.dateIso, []);
+          byDate.get(r.dateIso).push(r);
+        }
+        const alerts = [];
+        for (const [dateIso, list] of byDate.entries()) {
+          const flagged = [];
+          for (const r of list) {
+            const punches = Array.isArray(r.punches) ? r.punches : [];
+            const missingOut = punches.length === 1;
+            let past0015 = false;
+            if (punches.length >= 2 && r.dayDate) {
+              const midnight = new Date(
+                r.dayDate.getFullYear(),
+                r.dayDate.getMonth(),
+                r.dayDate.getDate(),
+                0,
+                0,
+                0,
+                0,
+              );
+              const lastMin = (punches[punches.length - 1] - midnight) / 60000;
+              if (lastMin >= 24 * 60 + 15) past0015 = true;
+            }
+            if (missingOut || past0015) {
+              flagged.push({
+                id: r.id,
+                name: r.name,
+                dept: r.dept || "",
+                position: r.position || "",
+                inTime: r.inTime || "",
+                outTime: r.outTime || "",
+                missingOut,
+                past0015,
+              });
+            }
+          }
+          if (!flagged.length) continue;
+          const allRoles = list.concat(flagged);
+          const hasPhucVu = flagged.some((x) => {
+            const t = normalizeAttendanceRoleText(x.dept + " " + x.position);
+            return t.includes("PHUC VU") || /\bPV\b/.test(t);
+          });
+          const hasManagerOrSup =
+            flagged.some((x) => {
+              const t = normalizeAttendanceRoleText(x.dept + " " + x.position);
+              return (
+                t.includes("QUAN LY") ||
+                t.includes("GIAM SAT") ||
+                /\bQL\b|\bGS\b/.test(t)
+              );
+            }) ||
+            allRoles.some((x) => {
+              const t = normalizeAttendanceRoleText(x.dept + " " + x.position);
+              return t.includes("QUAN LY") || t.includes("GIAM SAT");
+            });
+          if (hasPhucVu && hasManagerOrSup && flagged.length >= 2) {
+            const first = list[0];
+            const dow = first.dayDate ? new Date(first.dayDate).getDay() : 1;
+            const isWeekend = dow === 0 || dow === 6;
+            alerts.push({
+              dateIso,
+              dateText: first.dateText || dateIso,
+              isWeekend,
+              capLabel: isWeekend ? "23:59" : "23:30",
+              approved: approvedSet ? approvedSet.has(dateIso) : false,
+              staff: flagged,
+            });
+          }
+        }
+        return alerts.sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+      }
+      window.DQAttendanceRules = {
+        isOtEligibleRole,
+        checkoutCapMinutesForDay,
+        applyCheckoutCapToPairs,
+        detect0015MultiRoleAlerts,
+      };
       function calculate() {
+        const late0015RawCandidates = [];
         if (!rawPunches.length) return;
         const ruleSettings = attendanceRuleSettings();
         payrollBranchMode = $("#payrollBranch")?.value || "AUTO";
@@ -7911,6 +8125,22 @@
               ? false
               : !isCui2Col && (detectedShift === "08-23" || g.auto12);
 
+          const dateText = fmtDate(g.day);
+          const dateIsoForCap = `${g.day.getFullYear()}-${pad(g.day.getMonth() + 1)}-${pad(g.day.getDate())}`;
+          const capApproved = lateCheckoutApprovedDates.has(dateIsoForCap);
+          const otEligibleForCap = isOtEligibleRole(
+            g.dept || dayProfile?.dept || "",
+            gPosCode || dayProfile?.position || "",
+            workTypeUpper ||
+              (isPTProfile
+                ? "PT"
+                : isFT12Profile
+                  ? "OL"
+                  : isFTRegularProfile
+                    ? "FT"
+                    : ""),
+          );
+          let checkoutCapInfo = null;
           let rawActual = 0;
           const pairs = [];
           if (g.matrixHours != null) {
@@ -7937,14 +8167,23 @@
           } else if (g.punches.length >= 2) {
             const first = g.punches[0];
             const last = g.punches[g.punches.length - 1];
-            const h = (last - first) / 3600000;
-            if (h >= 0 && h <= 24) {
-              rawActual = h;
-              pairs.push([first, last, h]);
+            const hRaw = (last - first) / 3600000;
+            if (hRaw >= 0 && hRaw <= 24) {
+              if (!is12 && (isPTProfile || otEligibleForCap) && !isFTRegularProfile) {
+                checkoutCapInfo = applyCheckoutCapToPairs(
+                  g.day,
+                  first,
+                  last,
+                  capApproved,
+                );
+                rawActual = checkoutCapInfo.hours;
+              } else {
+                rawActual = hRaw;
+              }
+              pairs.push([first, last, rawActual]);
             }
           }
 
-          const dateText = fmtDate(g.day);
           const payrollProfile = dayProfile;
           const empBranchForOv = payrollProfile?.branch || activeOvBranch;
           const override = getDayOverride(g.id, dateText, empBranchForOv);
@@ -8076,19 +8315,30 @@
                   "/2 nửa ca, không OT";
               }
             } else if (isFTRegularProfile) {
-              // FT thường (vd 9h): chia tổng ngày - 2 / giờ chuẩn khi tính tiền OT; làm trên chuẩn -> OT.
+              // FT thường: nếu không về sớm quá 30' (>= ftStd - 0.5h) thì chấm đủ 9 tiếng chuẩn; Thu ngân FT được tính OT; các FT khác OT = 0.
               const ftStd = standardHours || 9;
-              rCounted = effActual;
-              rReg = Math.min(effActual, ftStd);
-              rOt = Math.max(0, effActual - ftStd);
-              rOtStart = "Sau " + num(ftStd) + "h chuẩn";
+              const ftEffActual =
+                !effAdjusted && ftStd >= 9 && effActual >= ftStd - 0.5 && effActual < ftStd
+                  ? ftStd
+                  : effActual;
+              if (otEligibleForCap) {
+                rCounted = ftEffActual;
+                rReg = Math.min(ftEffActual, ftStd);
+                rOt = Math.max(0, ftEffActual - ftStd);
+                rOtStart = "Sau " + num(ftStd) + "h chuẩn";
+              } else {
+                rReg = Math.min(ftEffActual, ftStd);
+                rOt = 0;
+                rCounted = effAdjusted ? ftEffActual : rReg;
+                rOtStart = "Không OT (chỉ PV PT / Thu ngân)";
+              }
               rCaLabel =
                 teamLabel +
                 ` - FT ${num(ftStd)}h` +
-                (rOt > 0 ? ` (+${num(rOt)}h OT)` : "") +
+                (rOt > 0 ? ` (+${num(rOt)}h OT)` : ", không OT") +
                 (effAdjusted ? " · Đã đổi giờ" : "");
             } else if (isPTProfile || isCui2Col || (!payrollProfile && !teamTrong)) {
-              // PT: làm bao nhiêu tính bấy nhiêu (không cắt/giới hạn tổng giờ).
+              // PT: chỉ Phục vụ PT & Thu ngân PT được tính OT (có trần 23:30 T2-T6 / 23:59 T7-CN).
               const scheduledH = shiftScheduledHours(effectiveShift);
               const fixedStdShift = [
                 "08-20",
@@ -8098,7 +8348,11 @@
                 "18-23",
               ].includes(effectiveShift);
               rCounted = effActual;
-              if (fixedStdShift && scheduledH > 0) {
+              if (!otEligibleForCap) {
+                rReg = effActual;
+                rOt = 0;
+                rOtStart = "Không OT theo vị trí";
+              } else if (fixedStdShift && scheduledH > 0) {
                 rReg = Math.min(effActual, scheduledH);
                 rOt = Math.max(0, effActual - scheduledH);
                 rOtStart = "Sau " + num(scheduledH) + "h ca";
@@ -8111,22 +8365,34 @@
                 teamLabel +
                 (isPTProfile ? " - PT theo giờ" : " - linh động (chưa có HS)") +
                 (effectiveShift ? ` (${effectiveShift})` : "") +
+                (!otEligibleForCap ? " · Không OT" : "") +
                 (effAdjusted ? " · Đã đổi giờ" : "");
             } else if (teamNgoai) {
               const scheduledHours = shiftScheduledHours(effectiveShift);
-              rCounted = effActual;
-              if (scheduledHours > 0 && scheduledHours < 12) {
-                rReg = Math.min(effActual, scheduledHours);
-                rOt = Math.max(0, effActual - scheduledHours);
-                rOtStart = "Sau " + num(scheduledHours) + "h ca";
+              if (!otEligibleForCap) {
+                rReg =
+                  scheduledHours > 0 && scheduledHours < 12 && !effAdjusted
+                    ? Math.min(effActual, scheduledHours)
+                    : effActual;
+                rOt = 0;
+                rCounted = rReg;
+                rOtStart = "Không OT theo vị trí";
               } else {
-                rReg = Math.min(effActual, 12);
-                rOt = Math.max(0, effActual - 12);
-                rOtStart = effActual > 12 ? "Trên 12h" : "-";
+                rCounted = effActual;
+                if (scheduledHours > 0 && scheduledHours < 12) {
+                  rReg = Math.min(effActual, scheduledHours);
+                  rOt = Math.max(0, effActual - scheduledHours);
+                  rOtStart = "Sau " + num(scheduledHours) + "h ca";
+                } else {
+                  rReg = Math.min(effActual, 12);
+                  rOt = Math.max(0, effActual - 12);
+                  rOtStart = effActual > 12 ? "Trên 12h" : "-";
+                }
               }
               rCaLabel =
                 "TEAM NGOÀI" +
                 (effectiveShift ? " - ca " + effectiveShift : "") +
+                (!otEligibleForCap ? " · Không OT" : "") +
                 (effAdjusted ? " · Đã đổi giờ" : "");
             } else {
               const nonOutsideScheduledHours = shiftScheduledHours(effectiveShift);
@@ -8182,8 +8448,13 @@
               } else if (g.punches.length === 1) {
                 rWarnParts.push(
                   g.records.some((r) => r.twoColOvernightCollision)
-                    ? "Chỉ có 1 lượt quẹt (file 2 cột Vào/Ra có thể ẩn giờ vào giữa ngày sau ca qua đêm)"
-                    : "Chỉ có 1 lượt quẹt",
+                    ? "Thiếu giờ ra (chỉ có 1 lượt quẹt vào, file 2 cột có thể ẩn sau ca qua đêm)"
+                    : "Thiếu giờ ra (chỉ có 1 lượt quẹt)",
+                );
+              }
+              if (checkoutCapInfo && checkoutCapInfo.capped) {
+                rWarnParts.push(
+                  `Cắt trần ${checkoutCapInfo.capLabel} (chưa tính phần sau trần)`,
                 );
               }
               if (teamNgoai && !effectiveShift && !isCui2Col && g.punches.length >= 2) {
@@ -8264,7 +8535,11 @@
             Ngày: dateText,
             "Ngày lễ x2": isHolidayDay ? "CÓ" : "",
             "Loại ca": caLabel,
-            "Giờ vào": pairs.length ? fmtTime(pairs[0][0]) : "",
+            "Giờ vào": pairs.length
+              ? fmtTime(pairs[0][0])
+              : !isPlaceholderOnly && g.punches.length
+                ? fmtTime(g.punches[0])
+                : "",
             "Giờ ra": pairs.length ? fmtTime(pairs[pairs.length - 1][1]) : "",
             "Các lần quẹt": g.punches.map(fmtTime).join(", "),
             "Giờ quẹt gốc": num(rawActual),
@@ -8312,6 +8587,20 @@
             "Cảnh báo": warning,
           };
           detail.push(rowObj);
+          if (!isPlaceholderOnly && g.punches.length) {
+            late0015RawCandidates.push({
+              id: g.id,
+              name: g.name,
+              dept: g.dept || dayProfile?.dept || "",
+              position: positionCode || dayProfile?.position || "",
+              dateIso,
+              dateText,
+              dayDate: g.day,
+              punches: g.punches,
+              inTime: rowObj["Giờ vào"],
+              outTime: rowObj["Giờ ra"],
+            });
+          }
 
           if (rawActual > 12 || adjusted) {
             over12.push({
@@ -8575,6 +8864,10 @@
           }
         }
         const holidayDates = [...activeHolidaySet].sort();
+        const late0015Alerts = detect0015MultiRoleAlerts(
+          late0015RawCandidates,
+          lateCheckoutApprovedDates,
+        );
         result = {
           calendar,
           daily,
@@ -8583,6 +8876,7 @@
           over12,
           boostReport,
           warnings,
+          late0015Alerts,
           holidayDates,
           month,
           year,
@@ -8642,11 +8936,24 @@
         const empSplitText = noPunchCount
           ? ` (${summary.length - noPunchCount} có quẹt, ${noPunchCount} chưa có giờ)`
           : "";
+        const reviewBtn = $("#reviewLate0015Btn");
+        if (reviewBtn) {
+          reviewBtn.style.display = late0015Alerts.length ? "" : "none";
+          reviewBtn.textContent = late0015Alerts.length
+            ? `Duyệt sau 00:15 (${late0015Alerts.length} ngày)`
+            : "Duyệt giờ sau 00:15";
+        }
         setStatus(
           `Đã đọc ${realPunchCount.toLocaleString("vi-VN")} lượt quẹt · ${summary.length} nhân viên${empSplitText}${profileText}${branchText}${missingText} · ${monthNote}`,
           missingProfileIds.length ? "warn" : "ok",
         );
         render();
+        const pendingLate0015 = late0015Alerts.filter(
+          (a) => !a.approved && !lateCheckoutDismissedDates.has(a.dateIso),
+        );
+        if (pendingLate0015.length && typeof showLateCheckout0015Modal === "function") {
+          showLateCheckout0015Modal(late0015Alerts);
+        }
       }
       function fillDailyDates(days, month, year) {
         const names = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -10087,9 +10394,24 @@
             const sendBtn = document.getElementById("gasSend");
             const status = document.getElementById("gasStatus");
             const sel = document.getElementById("payrollBranch");
-            if (sendBtn && !canImportAttendance) {
-              sendBtn.disabled = true;
-              if (status) status.textContent = "Chế độ kiểm tra & xuất Excel (" + (e.data.roleLabel || "Quản lý bếp") + ").";
+            if (sendBtn) {
+              sendBtn.disabled = !canImportAttendance;
+              sendBtn.title = canImportAttendance
+                ? ""
+                : "Vai trò của bạn chỉ xem & xuất Excel chấm công";
+            }
+            if (!canImportAttendance && status) {
+              const scopeTxt =
+                e.data.teamScope === "inside"
+                  ? " · Team trong"
+                  : e.data.teamScope === "outside"
+                    ? " · Team ngoài"
+                    : "";
+              status.textContent =
+                "Chế độ chỉ xem & xuất Excel (" +
+                (e.data.roleLabel || "Quản lý bộ phận") +
+                scopeTxt +
+                ").";
             }
             if (sel && Array.isArray(allowedBranches) && allowedBranches.length) {
               Array.from(sel.options).forEach((opt) => {
@@ -10198,6 +10520,97 @@
       );
       parent.postMessage({ type: "dq-attendance-ready" }, "*");
       reportHeight();
+
+      function showLateCheckout0015Modal(alerts) {
+        const list = Array.isArray(alerts) ? alerts : result.late0015Alerts || [];
+        let modal = document.getElementById("late0015Modal");
+        if (!modal) {
+          modal = document.createElement("div");
+          modal.id = "late0015Modal";
+          modal.style.cssText =
+            "position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;";
+          document.body.appendChild(modal);
+        }
+        const esc = (s) =>
+          String(s || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        const cardsHtml = list
+          .map(
+            (a) => `
+          <div style="border:1px solid var(--line,#e4e7ec);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--soft,#f8fafc)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <div>
+                <strong>Ngày ${esc(a.dateText)}</strong>
+                <span style="margin-left:8px;font-size:12px;color:var(--muted,#667085)">Trần mặc định: ${esc(a.capLabel)} · ${a.approved ? "Đã cho phép vượt trần" : "Đang giữ trần " + esc(a.capLabel)}</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn primary" data-late0015-approve="${esc(a.dateIso)}" style="padding:6px 10px;font-size:12px">
+                  ${a.approved ? "Đã duyệt vượt trần" : "Cho phép chấm hơn"}
+                </button>
+                <button type="button" class="btn secondary" data-late0015-cap="${esc(a.dateIso)}" style="padding:6px 10px;font-size:12px">
+                  Giữ trần ${esc(a.capLabel)}
+                </button>
+              </div>
+            </div>
+            <div style="display:grid;gap:4px;font-size:12px">
+              ${a.staff
+                .map(
+                  (s) =>
+                    `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 8px;background:var(--card,#fff);border-radius:6px;border:1px solid var(--line,#e4e7ec)">
+                      <span><b>${esc(s.id)}</b> · ${esc(s.name)} <span style="color:var(--muted,#667085)">(${esc(s.dept || s.position || "Chưa rõ vị trí")})</span></span>
+                      <span>${esc(s.inTime || "--")} → ${s.missingOut ? '<b style="color:var(--danger,#b42318)">Chưa chấm ra (sau 00:15)</b>' : esc(s.outTime)}</span>
+                    </div>`,
+                )
+                .join("")}
+            </div>
+          </div>`,
+          )
+          .join("");
+        modal.innerHTML = `
+          <div role="dialog" aria-modal="true" style="width:min(760px,100%);max-height:86vh;overflow:auto;background:var(--card,#fff);color:var(--text,#172033);border-radius:14px;border:1px solid var(--line,#e4e7ec);padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.25)">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px">
+              <div>
+                <h3 style="margin:0;font-size:17px">Cảnh báo 00:15 — Phục vụ &amp; Quản lý / Giám sát</h3>
+                <p style="margin:4px 0 0;font-size:12px;color:var(--muted,#667085)">Phát hiện ngày có nhiều vị trí (Phục vụ + Quản lý/Giám sát) tới 00:15 chưa chấm ra hoặc chấm sau 00:15. Chọn có cho phép tính giờ vượt trần 23:30 / 23:59 hay không.</p>
+              </div>
+              <button type="button" class="btn secondary" id="closeLate0015ModalBtn" style="padding:6px 10px">Đóng</button>
+            </div>
+            ${cardsHtml || '<div style="font-size:13px;color:var(--muted,#667085)">Không có ngày nào cần duyệt.</div>'}
+          </div>`;
+        modal.style.display = "flex";
+        modal.querySelector("#closeLate0015ModalBtn")?.addEventListener("click", () => {
+          for (const a of list) lateCheckoutDismissedDates.add(a.dateIso);
+          modal.style.display = "none";
+        });
+        modal.querySelectorAll("[data-late0015-approve]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const dIso = btn.getAttribute("data-late0015-approve");
+            if (!dIso) return;
+            lateCheckoutApprovedDates.add(dIso);
+            lateCheckoutDismissedDates.add(dIso);
+            saveLateCheckoutApprovedDates();
+            modal.style.display = "none";
+            calculate();
+          });
+        });
+        modal.querySelectorAll("[data-late0015-cap]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const dIso = btn.getAttribute("data-late0015-cap");
+            if (!dIso) return;
+            lateCheckoutApprovedDates.delete(dIso);
+            lateCheckoutDismissedDates.add(dIso);
+            saveLateCheckoutApprovedDates();
+            modal.style.display = "none";
+            calculate();
+          });
+        });
+      }
+      document.getElementById("reviewLate0015Btn")?.addEventListener("click", () => {
+        showLateCheckout0015Modal(result.late0015Alerts || []);
+      });
     </script>
   </body>
 </html>

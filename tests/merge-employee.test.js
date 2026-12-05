@@ -1106,6 +1106,592 @@ test("M14. Regression: dqMergeNameScore prevents wrong-person auto-prefill & dqF
   );
 });
 
+test("M15. Bulk merge (/api/admin/merge-employees-bulk): multi-pair atomic merge, chained path compression & partial failure handling", () => {
+  const { gasSandbox, ownerToken, loginAs, createUser } = createMaJsSandbox();
+  const DQWEB = gasSandbox.DQWEB;
+
+  const p59 = createUser({ branch: "NVK", employeeId: "599", name: "MINH TRUNG" }, "pass59");
+  createUser({ branch: "NVK", employeeId: "309", name: "KIM XUYẾN" }, "pass30");
+
+  DQWEB.call("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-11",
+    applyToTerms: true,
+    importAttendance: true,
+    rows: [
+      {
+        id: "DUONG_MINH_TRUNG",
+        name: "Dương Minh Trung",
+        team: "inside",
+        type: "monthly",
+        hoursPerDay: 9,
+        rate: 9000000,
+        dailyHours: [{ date: "2026-11-01", hours: 9 }],
+      },
+      {
+        id: "TRUNG_DUP2",
+        name: "Dương Minh Trung 2",
+        team: "inside",
+        type: "monthly",
+        hoursPerDay: 9,
+        rate: 9000000,
+        dailyHours: [{ date: "2026-11-02", hours: 9 }],
+      },
+      {
+        id: "CAO_THI_KIM_XUYEN",
+        name: "Cao Thị Kim Xuyến",
+        team: "outside",
+        type: "hourly",
+        rate: 25000,
+        dailyHours: [{ date: "2026-11-01", hours: 6 }],
+      },
+    ],
+  }, ownerToken);
+
+  // Bulk merge 3 valid pairs (including chained TRUNG_DUP2 -> DUONG_MINH_TRUNG -> 599) + 1 invalid cross-branch pair
+  const res = DQWEB.call("/api/admin/merge-employees-bulk", {
+    strategy: "prefer_target",
+    pairs: [
+      { sourceKey: "NVK|DUONG_MINH_TRUNG", targetKey: "NVK|599", displayName: "Dương Minh Trung" },
+      { sourceKey: "NVK|TRUNG_DUP2", targetKey: "NVK|DUONG_MINH_TRUNG", displayName: "Dương Minh Trung" },
+      { sourceKey: "NVK|CAO_THI_KIM_XUYEN", targetKey: "NVK|309", displayName: "Cao Thị Kim Xuyến" },
+      { sourceKey: "NVK|599", targetKey: "LVT|99", displayName: "Invalid Cross Branch" },
+    ],
+  }, ownerToken);
+
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.totalMerged, 3, "All 3 valid pairs must merge");
+  assert.strictEqual(res.totalFailed, 1, "Invalid cross-branch pair must be reported in failed");
+
+  const st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  assert.strictEqual(st.employeeAliases["NVK|DUONG_MINH_TRUNG"]?.targetKey, "NVK|599");
+  assert.strictEqual(st.employeeAliases["NVK|TRUNG_DUP2"]?.targetKey, "NVK|599", "Chained bulk merge must resolve through alias to NVK|599");
+  assert.strictEqual(st.employeeAliases["NVK|CAO_THI_KIM_XUYEN"]?.targetKey, "NVK|309");
+
+  const novBatch = st.batches.find((b) => b.branch === "NVK" && b.period === "2026-11");
+  const emp599 = novBatch.employees.find((e) => e.key === "NVK|599");
+  assert.ok(emp599 && emp599.rows.length === 2, "NVK|599 must have both Nov 1 and Nov 2 rows after chained bulk merge");
+
+  // Employee role must be blocked from bulk merge
+  const empTok = loginAs("NVK-599", p59);
+  assert.throws(
+    () =>
+      DQWEB.call("/api/admin/merge-employees-bulk", {
+        pairs: [{ sourceKey: "NVK|309", targetKey: "NVK|599" }],
+      }, empTok),
+    /quyền|quản trị/i,
+  );
+});
+
+test("M16. Auto-merge on future payroll & attendance imports even when new sheet uses a different slug ID matching sourceNameFold", () => {
+  const { gasSandbox, ownerToken, createUser } = createMaJsSandbox();
+  const DQWEB = gasSandbox.DQWEB;
+
+  createUser({ branch: "NVK", employeeId: "599", name: "MINH TRUNG" }, "pass59");
+  DQWEB.call("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-11",
+    applyToTerms: true,
+    importAttendance: true,
+    rows: [
+      {
+        id: "998",
+        name: "Dương Minh Trung",
+        team: "inside",
+        type: "monthly",
+        hoursPerDay: 9,
+        rate: 9000000,
+        dailyHours: [{ date: "2026-11-01", hours: 9 }],
+      },
+    ],
+  }, ownerToken);
+
+  // Merge numeric NVK|998 ("Dương Minh Trung") -> NVK|599 ("MINH TRUNG")
+  DQWEB.call("/api/admin/merge-employee", {
+    sourceKey: "NVK|998",
+    targetKey: "NVK|599",
+    displayName: "Dương Minh Trung",
+  }, ownerToken);
+
+  // Next month payroll arrives with a client-generated SLUG id "DUONG_MINH_TRUNG" (NOT "998"!)
+  DQWEB.call("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-12",
+    applyToTerms: true,
+    importAttendance: true,
+    rows: [
+      {
+        id: "DUONG_MINH_TRUNG",
+        name: "Dương Minh Trung",
+        type: "monthly",
+        hoursPerDay: 9,
+        rate: 9500000,
+        dailyHours: [{ date: "2026-12-01", hours: 9 }],
+      },
+    ],
+  }, ownerToken);
+
+  const st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  const decBatch = st.batches.find((b) => b.branch === "NVK" && b.period === "2026-12");
+  assert.ok(decBatch, "Dec batch must exist");
+  assert.ok(
+    decBatch.employees.some((e) => e.key === "NVK|599"),
+    "Future payroll with slug ID matching merged sourceNameFold must auto-merge into NVK|599",
+  );
+  assert.ok(
+    !decBatch.employees.some((e) => e.key === "NVK|DUONG_MINH_TRUNG"),
+    "Must NOT create duplicate NVK|DUONG_MINH_TRUNG",
+  );
+  assert.ok(
+    !st.employeeGroups.some((g) => g.key === "NVK|DUONG_MINH_TRUNG"),
+    "employeeGroups must NOT contain duplicate NVK|DUONG_MINH_TRUNG",
+  );
+
+  // Also test future attendance import with slug ID matching sourceNameFold
+  DQWEB.call("/api/admin/import", {
+    version: 1,
+    source: "dongque-chamcong",
+    branch: "NVK",
+    period: "2026-10",
+    replace: true,
+    detail: [
+      {
+        "ID Người": "DUONG_MINH_TRUNG",
+        Tên: "Dương Minh Trung",
+        Ngày: "05/10/2026",
+        "Chi nhánh hồ sơ": "NVK",
+        "Giờ thường": 9,
+        "Giờ OT": 0,
+        "Giờ tính công (đã gồm OT)": 9,
+        "Mã vị trí": "FT",
+      },
+    ],
+  }, ownerToken);
+  const st2 = DQWEB.call("/api/admin/state", {}, ownerToken);
+  const octBatch = st2.batches.find((b) => b.branch === "NVK" && b.period === "2026-10");
+  assert.ok(
+    octBatch.employees.some((e) => e.key === "NVK|599"),
+    "Future attendance import with slug ID matching merged sourceNameFold must auto-resolve to NVK|599",
+  );
+  assert.ok(
+    !octBatch.employees.some((e) => e.key === "NVK|DUONG_MINH_TRUNG"),
+    "Attendance import must NOT create duplicate slug key",
+  );
+});
+
+test("M17. Bulk team assignment (/api/admin/employee-groups-bulk) & RBAC guards", () => {
+  const { gasSandbox, ownerToken, loginAs, createUser } = createMaJsSandbox();
+  const DQWEB = gasSandbox.DQWEB;
+
+  DQWEB.call("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-11",
+    applyToTerms: true,
+    importAttendance: true,
+    rows: [
+      { id: "801", name: "Nguyễn Văn A", type: "monthly", hoursPerDay: 9, rate: 8000000, dailyHours: [{ date: "2026-11-01", hours: 9 }] },
+      { id: "802", name: "Trần Thị B", type: "hourly", rate: 25000, dailyHours: [{ date: "2026-11-01", hours: 6 }] },
+      { id: "803", name: "Lê Văn C", type: "monthly", hoursPerDay: 12, ftKind: "stay", positionCode: "OL", rate: 10000000, dailyHours: [{ date: "2026-11-01", hours: 12 }] },
+    ],
+  }, ownerToken);
+
+  // Bulk assign team="inside" to 801 & 803 while keeping their FT / OL employment untouched
+  const res1 = DQWEB.call("/api/admin/employee-groups-bulk", {
+    keys: ["NVK|801", "NVK|803"],
+    team: "inside",
+    updateTeam: true,
+    updateEmployment: false,
+  }, ownerToken);
+  assert.strictEqual(res1.ok, true);
+  assert.strictEqual(res1.updatedCount, 2);
+
+  let st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  const g801 = st.employeeGroups.find((g) => g.key === "NVK|801");
+  const g802 = st.employeeGroups.find((g) => g.key === "NVK|802");
+  const g803 = st.employeeGroups.find((g) => g.key === "NVK|803");
+  assert.strictEqual(g801.team, "inside");
+  assert.strictEqual(g801.employment, "FT", "Existing FT employment must be preserved when updateEmployment=false");
+  assert.strictEqual(g803.team, "inside");
+  assert.strictEqual(g803.employment, "OL", "Existing OL employment must be preserved when updateEmployment=false");
+  assert.strictEqual(g802.team, "", "Unselected 802 must remain unassigned");
+  assert.strictEqual(g802.employment, "PT");
+
+  // Bulk update team="outside" and employment="OL" on 802
+  const res2 = DQWEB.call("/api/admin/employee-groups-bulk", {
+    keys: ["NVK|802"],
+    team: "outside",
+    employment: "OL",
+  }, ownerToken);
+  assert.strictEqual(res2.updatedCount, 1);
+  st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  const g802After = st.employeeGroups.find((g) => g.key === "NVK|802");
+  assert.strictEqual(g802After.team, "outside");
+  assert.strictEqual(g802After.employment, "OL");
+
+  // Clearing team explicitly to "" must stick (not fall back to profile)
+  DQWEB.call("/api/admin/employee-groups-bulk", {
+    keys: ["NVK|801"],
+    team: "",
+    updateTeam: true,
+    updateEmployment: false,
+  }, ownerToken);
+  st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  assert.strictEqual(
+    st.employeeGroups.find((g) => g.key === "NVK|801").team,
+    "",
+    "Explicitly clearing team to '' must persist",
+  );
+
+  // Kitchen manager cannot bulk assign team="outside"
+  const bepProof = createUser({
+    id: "km_nvk_bulk",
+    name: "Bếp trưởng NVK",
+    roleKey: "quan_ly_bep_dong_que",
+    branches: ["NVK"],
+  }, "beppass");
+  const bepTok = loginAs("km_nvk_bulk", bepProof);
+  assert.throws(
+    () =>
+      DQWEB.call("/api/admin/employee-groups-bulk", {
+        keys: ["NVK|801"],
+        team: "outside",
+      }, bepTok),
+    /Team trong|quyền/i,
+  );
+});
+
+test("M18. Unified PT / FT / OL auto-detection from BOTH payroll import (without team) AND 2-sheet FT/PT timesheet import", () => {
+  const { gasSandbox, ownerToken } = createMaJsSandbox();
+  const DQWEB = gasSandbox.DQWEB;
+
+  // 1. Payroll import with FT, PT1, TC, OL and NO team column
+  DQWEB.call("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-11",
+    applyToTerms: true,
+    importAttendance: false,
+    rows: [
+      { id: "901", name: "NV FullTime", positionCode: "FT", type: "monthly", hoursPerDay: 9, rate: 8000000 },
+      { id: "902", name: "NV PartTime1", positionCode: "PT1", type: "hourly", rate: 25000 },
+      { id: "903", name: "NV TangCuong", positionCode: "TC", type: "hourly", rate: 30000 },
+      { id: "904", name: "NV OLai", positionCode: "OL", type: "monthly", hoursPerDay: 12, rate: 10000000 },
+    ],
+  }, ownerToken);
+
+  // 2. Timesheet / giờ công import (2 sheets FT & PT emitted with "Mã vị trí": FT / PT / OL)
+  DQWEB.call("/api/admin/import", {
+    version: 1,
+    source: "dongque-chamcong",
+    branch: "LVT",
+    period: "2026-11",
+    replace: true,
+    detail: [
+      {
+        "ID Người": "501",
+        Tên: "LVT FullTime Sheet",
+        Ngày: "01/11/2026",
+        "Chi nhánh hồ sơ": "LVT",
+        "Giờ thường": 9,
+        "Giờ OT": 0,
+        "Giờ tính công (đã gồm OT)": 9,
+        "Mã vị trí": "FT",
+      },
+      {
+        "ID Người": "502",
+        Tên: "LVT PartTime Sheet",
+        Ngày: "01/11/2026",
+        "Chi nhánh hồ sơ": "LVT",
+        "Giờ thường": 5,
+        "Giờ OT": 0,
+        "Giờ tính công (đã gồm OT)": 5,
+        "Mã vị trí": "PT",
+      },
+      {
+        "ID Người": "503",
+        Tên: "LVT OLai Sheet",
+        Ngày: "01/11/2026",
+        "Chi nhánh hồ sơ": "LVT",
+        "Giờ thường": 12,
+        "Giờ OT": 0,
+        "Giờ tính công (đã gồm OT)": 12,
+        "Mã vị trí": "OL",
+      },
+    ],
+  }, ownerToken);
+
+  const st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  const byKey = new Map(st.employeeGroups.map((g) => [g.key, g]));
+  assert.strictEqual(byKey.get("NVK|901")?.employment, "FT");
+  assert.strictEqual(byKey.get("NVK|902")?.employment, "PT", "PT1 must unify to PT");
+  assert.strictEqual(byKey.get("NVK|903")?.employment, "PT", "TC must unify to PT");
+  assert.strictEqual(byKey.get("NVK|904")?.employment, "OL", "OL / 12h must unify to OL");
+
+  assert.strictEqual(byKey.get("LVT|501")?.employment, "FT", "Timesheet FT sheet must auto-set employment=FT");
+  assert.strictEqual(byKey.get("LVT|502")?.employment, "PT", "Timesheet PT sheet must auto-set employment=PT");
+  assert.strictEqual(byKey.get("LVT|503")?.employment, "OL", "Timesheet OL must auto-set employment=OL");
+});
+
+test("M19. Index.html UI wiring (bulk merge, unmerged accounts, bulk team, FT/PT/OL), Attendance.html sheet parsing & server.js HTTP round-trip", async () => {
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  const attHtml = fs.readFileSync(path.join(ROOT_DIR, "Attendance.html"), "utf8");
+
+  // GAS HtmlService safety
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length > 0);
+  scripts.forEach((m, i) => {
+    assert.ok(!m[1].includes("<?"), `Index.html <script> #${i} must not contain <?`);
+    new vm.Script(m[1], { filename: `Index.html#script_${i}` });
+  });
+
+  // UI wiring checks
+  assert.ok(html.includes('id="staffBulkMergeBtn"'), "Toolbar bulk merge button must exist");
+  assert.ok(html.includes('id="staffUnmergedBtn"'), "Toolbar view-unmerged-accounts button must exist");
+  assert.ok(html.includes('id="staffBulkTeamBtn"'), "Toolbar bulk team assign button must exist");
+  assert.ok(html.includes('id="staffDupBulkMergeBtn"'), "Banner quick bulk merge button must exist");
+  assert.ok(html.includes('id="staffQuickAssignTeam"'), "Inline selection bar quick team assign button must exist");
+  assert.ok(html.includes("function openBulkMergeModal("), "openBulkMergeModal must exist");
+  assert.ok(html.includes("function openUnmergedAccountsModal("), "openUnmergedAccountsModal must exist");
+  assert.ok(html.includes("function openBulkTeamAssignModal("), "openBulkTeamAssignModal must exist");
+  assert.ok(html.includes("function dqFindUnmergedEntries("), "dqFindUnmergedEntries helper must exist");
+  assert.ok(html.includes("/api/admin/merge-employees-bulk"), "Must wire /api/admin/merge-employees-bulk");
+  assert.ok(html.includes("/api/admin/employee-groups-bulk"), "Must wire /api/admin/employee-groups-bulk");
+  assert.ok(html.includes('<option value="OL">OL · Ở lại</option>'), "OL option must exist in groupOptions");
+  assert.ok(attHtml.includes("PART\\s*TIME") && attHtml.includes("FULL\\s*TIME"), "Attendance.html must detect PART TIME / FULL TIME sheet names");
+
+  // Unit-test dqFindUnmergedEntries directly in vm
+  const fnStart = html.indexOf("function dqFindUnmergedEntries(");
+  const fnEnd = html.indexOf("function dqBuildStaffStatsMap(", fnStart);
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(html.slice(fnStart, fnEnd), sandbox);
+  const unm = sandbox.dqFindUnmergedEntries(
+    [
+      { key: "NVK|59", branch: "NVK", name: "Đã gộp" },
+      { key: "NVK|60", branch: "NVK", name: "Lương chưa TK" },
+      { key: "NVK|61", branch: "NVK", name: "TK chưa lương" },
+    ],
+    new Map([["NVK|59", ["NVK|DUONG_MINH_TRUNG"]]]),
+    new Map([["NVK|61", { id: "NVK-61", active: true }]]),
+    new Map([["NVK|60", { periods: 2, rows: 20, hasTerms: true }]]),
+    new Set(["NVK|60"]),
+  );
+  assert.strictEqual(unm.length, 2, "Merged NVK|59 must be excluded from unmerged list");
+  assert.strictEqual(unm[0].category, "payroll_no_acc");
+  assert.strictEqual(unm[0].isCandidate, true);
+  assert.strictEqual(unm[1].category, "acc_no_payroll");
+
+  // HTTP round-trip against tests/server.js
+  const { spawn } = require("child_process");
+  const http = require("http");
+  const port = 34900 + Math.floor(Math.random() * 500);
+  const proc = spawn(process.execPath, [path.join(ROOT_DIR, "tests", "server.js")], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const waitReady = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("server.js startup timeout")), 6000);
+    proc.stdout.on("data", (d) => {
+      if (String(d).includes("http://")) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    proc.on("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error("server.js exited early with code " + code));
+    });
+  });
+  const postJson = (p, body) =>
+    new Promise((resolve, reject) => {
+      const payload = JSON.stringify(body || {});
+      const req = http.request(
+        {
+          hostname: "127.0.0.1",
+          port,
+          path: p,
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload),
+          },
+        },
+        (res) => {
+          let buf = "";
+          res.on("data", (c) => (buf += c));
+          res.on("end", () => resolve({ status: res.statusCode, json: JSON.parse(buf) }));
+        },
+      );
+      req.on("error", reject);
+      req.write(payload);
+      req.end();
+    });
+
+  try {
+    await waitReady;
+    // Import 2 duplicates + 1 OL
+    await postJson("/api/admin/import-salary-sheet", {
+      branch: "NVK",
+      period: "2026-11",
+      applyToTerms: true,
+      importAttendance: true,
+      rows: [
+        { id: "DUONG_MINH_TRUNG", name: "Dương Minh Trung", type: "monthly", hoursPerDay: 9, rate: 9000000, dailyHours: [{ date: "2026-11-01", hours: 9 }] },
+        { id: "888", name: "Nhân Viên OL", type: "monthly", hoursPerDay: 12, positionCode: "OL", rate: 10000000, dailyHours: [{ date: "2026-11-01", hours: 12 }] },
+      ],
+    });
+    // Bulk merge via HTTP
+    const bm = await postJson("/api/admin/merge-employees-bulk", {
+      pairs: [{ sourceKey: "NVK|DUONG_MINH_TRUNG", targetKey: "NVK|59", displayName: "Dương Minh Trung" }],
+    });
+    assert.strictEqual(bm.status, 200);
+    assert.strictEqual(bm.json.totalMerged, 1);
+
+    // Subsequent payroll import auto-merges into NVK|59 on tests/server.js
+    const imp2 = await postJson("/api/admin/import-salary-sheet", {
+      branch: "NVK",
+      period: "2026-12",
+      applyToTerms: true,
+      importAttendance: true,
+      rows: [
+        { id: "DUONG_MINH_TRUNG", name: "Dương Minh Trung", type: "monthly", hoursPerDay: 9, rate: 9200000, dailyHours: [{ date: "2026-12-01", hours: 9 }] },
+      ],
+    });
+    assert.strictEqual(imp2.status, 200);
+
+    // Bulk team assign via HTTP
+    const bt = await postJson("/api/admin/employee-groups-bulk", {
+      keys: ["NVK|59", "NVK|888"],
+      team: "inside",
+      updateTeam: true,
+      updateEmployment: false,
+    });
+    assert.strictEqual(bt.status, 200);
+    assert.strictEqual(bt.json.updatedCount, 2);
+
+    const st = await postJson("/api/admin/state", {});
+    const decBatch = st.json.batches.find((b) => b.branch === "NVK" && b.period === "2026-12");
+    assert.ok(decBatch.employees.some((e) => e.key === "NVK|59"), "server.js post-merge payroll must auto-resolve to NVK|59");
+    assert.ok(!decBatch.employees.some((e) => e.key === "NVK|DUONG_MINH_TRUNG"));
+    const g888 = st.json.employeeGroups.find((g) => g.key === "NVK|888");
+    assert.strictEqual(g888.team, "inside");
+    assert.strictEqual(g888.employment, "OL");
+  } finally {
+    proc.kill();
+  }
+});
+
+test("M20. Regressions: manual OL/team survives future payroll import, Hình thức fallback, kitchen RBAC, bulk-dialog & salaryProfile unmerged detection", () => {
+  const { gasSandbox, ownerToken, loginAs, createUser } = createMaJsSandbox();
+  const DQWEB = gasSandbox.DQWEB;
+
+  // 1. Seed payroll employees
+  DQWEB.call("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-11",
+    applyToTerms: true,
+    importAttendance: false,
+    rows: [
+      { id: "951", name: "Trần Ở Lại", team: "inside", type: "monthly", employment: "FT", hoursPerDay: 9, rate: 8000000 },
+      { id: "952", name: "Lê Team Ngoài", team: "outside", type: "hourly", employment: "PT", rate: 30000 },
+    ],
+  }, ownerToken);
+
+  // Admin manually reclassifies NVK|951 to OL (and team=inside)
+  DQWEB.call("/api/admin/employee-groups-bulk", {
+    keys: ["NVK|951"],
+    team: "inside",
+    employment: "OL",
+  }, ownerToken);
+
+  // Next month payroll import lists NVK|951 as FT with team=outside — manual OL & manual inside MUST survive
+  DQWEB.call("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-12",
+    applyToTerms: true,
+    importAttendance: false,
+    rows: [
+      { id: "951", name: "Trần Ở Lại", team: "outside", type: "monthly", employment: "FT", hoursPerDay: 9, rate: 8500000 },
+    ],
+  }, ownerToken);
+  let st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  const g951 = st.employeeGroups.find((g) => g.key === "NVK|951");
+  assert.strictEqual(g951.employment, "OL", "Manual OL must NOT be overwritten back to FT by future payroll import");
+  assert.strictEqual(g951.team, "inside", "Manual team must NOT be overwritten by future payroll import");
+  assert.strictEqual(g951.manual, true, "manual flag must survive future payroll import");
+
+  // 2. Attendance import with only "Hình thức": "PT" (no "Mã vị trí") must still populate employment="PT"
+  DQWEB.call("/api/admin/import", {
+    version: 1,
+    source: "dongque-chamcong",
+    branch: "NVK",
+    period: "2026-12",
+    replace: true,
+    detail: [
+      {
+        "ID Người": "9977",
+        "Tên": "Phạm Thị Hình Thức",
+        "Ngày": "01/12/2026",
+        "Giờ thường": 5,
+        "Giờ OT": 0,
+        "Giờ tính công (đã gồm OT)": 5,
+        "Hình thức": "PT",
+      },
+    ],
+  }, ownerToken);
+  st = DQWEB.call("/api/admin/state", {}, ownerToken);
+  const g9977 = st.employeeGroups.find((g) => g.key === "NVK|9977");
+  assert.strictEqual(g9977.employment, "PT", "parseAttendance must fall back to row['Hình thức']");
+
+  // 3. Kitchen manager with canEditGroups MUST NOT hijack an outside-team employee into inside
+  const kmProof = createUser({
+    id: "km_nvk_edit",
+    name: "Bếp trưởng có quyền sửa",
+    roleKey: "quan_ly_bep_dong_que",
+    branches: ["NVK"],
+    permissions: { canEditGroups: true },
+  }, "kmedit");
+  const kmTok = loginAs("km_nvk_edit", kmProof);
+  assert.throws(
+    () =>
+      DQWEB.call("/api/admin/employee-groups-bulk", {
+        keys: ["NVK|952"],
+        team: "inside",
+        updateTeam: true,
+      }, kmTok),
+    /Team trong|quyền/i,
+    "Kitchen manager must not hijack an outside-team employee into inside",
+  );
+
+  // 4. Index.html: all 3 new modals use bulk-dialog, and dqFindUnmergedEntries classifies salaryProfile-only employee as payroll_no_acc
+  const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+  for (const fnName of ["openBulkMergeModal", "openUnmergedAccountsModal", "openBulkTeamAssignModal"]) {
+    const start = html.indexOf("function " + fnName + "(");
+    assert.ok(start >= 0, fnName + " must exist");
+    const snippet = html.slice(start, start + 5000);
+    assert.ok(snippet.includes('d.classList.add("bulk-dialog")'), fnName + " must add bulk-dialog class");
+  }
+  const fnMatch = html.match(/function dqFindUnmergedEntries\([\s\S]*?\n      \}/);
+  assert.ok(fnMatch, "dqFindUnmergedEntries must exist");
+  const uiCtx = {};
+  vm.createContext(uiCtx);
+  vm.runInContext(fnMatch[0], uiCtx);
+  const unm = uiCtx.dqFindUnmergedEntries(
+    [{ key: "NVK|951", name: "Trần Ở Lại", branch: "NVK" }],
+    new Map(),
+    new Map(),
+    new Map([["NVK|951", { periods: 0, rows: 0, hasTerms: true, hasProfile: true }]]),
+    new Set(),
+  );
+  assert.strictEqual(unm[0].category, "payroll_no_acc", "Profile-only employee without login must be categorized as payroll_no_acc");
+
+  // 5. Attendance.html payroll parser must emit OL employment (not hardcoded FT)
+  const attHtml = fs.readFileSync(path.join(ROOT_DIR, "Attendance.html"), "utf8");
+  assert.ok(
+    /positionCode === "OL" \|\| hrsNum >= 12\s*\?\s*"OL"/.test(attHtml),
+    "Attendance.html payroll parser must unify OL employment",
+  );
+});
+
 (async () => {
   console.log("=== ĐỒNG QUÊ Manual Account/Employee Merge Test Suite ===");
   let passed = 0;

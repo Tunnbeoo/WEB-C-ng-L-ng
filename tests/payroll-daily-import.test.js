@@ -1117,6 +1117,227 @@ async function runTests() {
     assert.strictEqual(resetRow.rawShifts, undefined, "rawShifts must be cleaned after reset");
   });
 
+  await test("B3. WB2 holiday x2 (>24h), DSNV 001/002 leading-zero + LĐ NGOÀI reset, totalCol=E guard, and Mã.js alias collision + rate>=500k guard", async () => {
+    const s20261124 = makeExcelSerial(2026, 11, 24);
+    const s20261101 = makeExcelSerial(2026, 11, 1);
+    const s20261102 = makeExcelSerial(2026, 11, 2);
+    const wbBuf = buildXlsx([
+      {
+        name: "BL KHU NGOÀI",
+        rows: [
+          { r: 2, cells: { A: "BẢNG LƯƠNG - CN: NGUYỄN VĂN KHỐI (Tháng 11 năm 2026 - Khu ngoài)" } },
+          { r: 5, cells: { A: "STT", B: "ID", C: "Họ và tên", D: "Chức vụ", E: "Lương cơ bản", F: "Công chuẩn", G: "Giờ chuẩn", H: "Tổng giờ", K: "Phụ cấp", L: "Chuyên cần", Q: "Tạm ứng" } },
+          { r: 6, cells: { B: "A1", C: "FULL TIME" } },
+          { r: 7, cells: { A: 1, B: "10", C: "NGUYỄN THỊ HOÀNG TRINH", D: "Phục vụ", E: 6500000, F: 28, G: 9, H: { v: 45, f: "'HOÀNG TRINH'!$C$38" }, K: 300000, L: 200000, Q: 3000000 } },
+          { r: 8, cells: { B: "A2", C: "PART TIME" } },
+          { r: 9, cells: { A: 1, B: "65", C: "TRẦN HOÀNG HIỆP", D: "Bếp", E: 24000, H: { v: 27, f: "'HIỆP BẾP LÀNH'!$C$38" }, Q: 1000000 } },
+          { r: 10, cells: { A: 2, B: "", C: "THUÝ THÀNH", D: "Bếp", E: 7500000, H: 0 } },
+          { r: 11, cells: { A: 3, B: "64", C: "HUỲNH BẢO CÔNG", D: "Bếp", E: 8200000, F: 28, G: 12, H: { v: 24, f: "'BAO CÔNG'!$C$69" } } },
+        ],
+      },
+      {
+        name: "HOÀNG TRINH",
+        rows: [
+          { r: 4, cells: { B: "NGUYỄN THỊ HOÀNG TRINH", D: "10" } },
+          { r: 5, cells: { A: "Ngày", E: "Số giờ công", F: "Số ngày công" } },
+          { r: 6, cells: { A: s20261101, B: "CN", E: 16 } },
+          { r: 7, cells: { A: s20261124, B: "T3", E: { v: 29.000000000000004, f: 'IF(OR(C7="",D7=""),"",(D7-C7)*24)*2' } } },
+          { r: 38, cells: { A: "Tổng cộng:", C: { v: 45, f: "SUBTOTAL(9,$E6:$E36)" } } },
+        ],
+      },
+      {
+        name: "HIỆP BẾP LÀNH",
+        rows: [
+          { r: 4, cells: { B: "HIỆP BẾP LÀNH", D: "65" } },
+          { r: 5, cells: { A: "Ngày", E: "Số giờ công" } },
+          { r: 6, cells: { A: s20261101, B: "CN", E: 9 } },
+          { r: 7, cells: { A: s20261124, B: "T3", E: { v: 18, f: 'IF(OR(C7="",D7=""),"",(D7-C7)*24)*2' } } },
+          { r: 38, cells: { A: "Tổng cộng:", C: { v: 27, f: "SUBTOTAL(9,$E6:$E36)" } } },
+        ],
+      },
+      {
+        name: "BAO CÔNG",
+        rows: [
+          { r: 4, cells: { B: "HUỲNH BẢO CÔNG", D: "64" } },
+          { r: 5, cells: { A: "Ngày", E: "Số giờ công", F: "Số ngày công" } },
+          { r: 6, cells: { A: s20261101, B: "CN", E: 12, F: 1 } },
+          // Stray F=1 with blank E must NOT add +12 phantom hours when C69=SUBTOTAL(9,$E6:$E67)
+          { r: 7, cells: { A: s20261102, B: "T2", F: 1 } },
+          { r: 8, cells: { A: s20261124, B: "T3", E: { v: 12, f: 'IF(OR(C8="",D8=""),"",(D8-C8)*24)*2' } } },
+          { r: 69, cells: { A: "Tổng cộng:", C: { v: 24, f: "SUBTOTAL(9,$E6:$E67)" }, E: { v: 2, f: "SUM(F6:F67)" } } },
+        ],
+      },
+      {
+        name: "DSNV",
+        rows: [
+          { r: 2, cells: { A: "STT", B: "ID", C: "Tên nhân viên", D: "Chức vụ", H: "Lương cơ bản", M: "Giờ công chuẩn" } },
+          { r: 3, cells: { A: "PART TIME" } },
+          { r: 4, cells: { A: 29, B: "65", C: "TRẦN HOÀNG HIỆP", D: "Bếp", H: 24000 } },
+          { r: 5, cells: { A: "LĐ NGOÀI" } },
+          { r: 6, cells: { A: 73, B: "001", C: "Anh Sơn SC", D: "Thợ", H: 12000000 } },
+          { r: 7, cells: { A: 74, B: "002", C: "Anh Ní", D: "Thợ", H: 500000 } },
+        ],
+      },
+    ]);
+
+    const parsed = await ENG.parsePayrollWorkbookBuffer(wbBuf.buffer.slice(wbBuf.byteOffset, wbBuf.byteOffset + wbBuf.byteLength), "BANG_LUONG_NVK_T11.2026.xlsx", "NVK", "2026-11", {});
+    const trinh = parsed.employees.find((e) => e.id === "10");
+    assert.ok(trinh, "HOÀNG TRINH must be parsed");
+    assert.strictEqual(trinh.regularHours, 30.5, "16h + (29h/2 = 14.5h) = 30.5h regular");
+    assert.deepStrictEqual(Array.from(trinh.holidayDates || []), ["2026-11-24"], "HOÀNG TRINH must have 2026-11-24 holidayDates");
+    assert.strictEqual(trinh.dailyHours.find((d) => d.date === "2026-11-24").hours, 14.5);
+
+    const hiep = parsed.employees.find((e) => e.id === "65");
+    assert.ok(hiep, "TRẦN HOÀNG HIỆP must be parsed");
+    assert.strictEqual(hiep.type, "hourly");
+    assert.strictEqual(hiep.rate, 24000);
+    assert.strictEqual(hiep.regularHours, 18, "9h + (18h/2 = 9h) = 18h regular");
+    assert.deepStrictEqual(Array.from(hiep.holidayDates || []), ["2026-11-24"]);
+
+    const thuyThanh = parsed.employees.find((e) => /THUÝ THÀNH/i.test(e.name));
+    assert.ok(thuyThanh, "THUÝ THÀNH must be parsed");
+    assert.strictEqual(thuyThanh.type, "monthly", "rate 7,500,000 under PT section must NOT be hourly");
+
+    const baoCong = parsed.employees.find((e) => e.id === "64");
+    assert.ok(baoCong, "HUỲNH BẢO CÔNG must be parsed");
+    assert.strictEqual(baoCong.regularHours, 18, "12h + (12h/2 = 6h) = 18h; stray F=1 with blank E and helper E69=SUM(F) must NOT inflate hours");
+
+    const anhSon = parsed.employees.find((e) => e.id === "001");
+    assert.ok(anhSon, "Anh Sơn SC must preserve leading-zero id '001'");
+    assert.strictEqual(anhSon.type, "monthly", "Anh Sơn SC (12,000,000) under LĐ NGOÀI after PART TIME must be monthly");
+    const anhNi = parsed.employees.find((e) => e.id === "002");
+    assert.ok(anhNi && anhNi.type === "monthly", "Anh Ní must preserve '002' and be monthly");
+
+    // Now verify Mã.js alias collision guard + rate >= 500k guard + holidayPay math
+    // Merge NVK|1 -> NVK|65 via real /api/admin/merge-employee (old ID of TRẦN HOÀNG HIỆP)
+    const mergeRes = maGas.dqWebCall(
+      "/api/admin/merge-employee",
+      {
+        sourceKey: "NVK|1",
+        targetKey: "NVK|65",
+        confirmed: true,
+        confirmSummary: "Gộp NVK|1 vào NVK|65",
+      },
+      ownerToken,
+    );
+    assert.strictEqual(mergeRes.ok, true, "Merge NVK|1 -> NVK|65 should succeed");
+
+    const impRes = maGas.dqWebCall(
+      "/api/admin/import-salary-sheet",
+      {
+        branch: "NVK",
+        period: "2026-12",
+        source: "Regression T12",
+        applyToTerms: true,
+        importDeductions: true,
+        importAttendance: true,
+        rows: [
+          {
+            branch: "NVK",
+            id: "65",
+            name: "TRẦN HOÀNG HIỆP",
+            team: "inside",
+            type: "hourly",
+            rate: 24000,
+            advance: 1000000,
+            holidayDates: ["2026-12-24"],
+            dailyHours: [
+              { date: "2026-12-01", hours: 9 },
+              { date: "2026-12-24", hours: 9 },
+            ],
+          },
+          // Simulate a rogue/legacy payload sending id="1" with Anh Sơn SC (12,000,000) & type="hourly"/PT
+          {
+            branch: "NVK",
+            id: "1",
+            name: "Anh Sơn SC",
+            team: "outside",
+            type: "hourly",
+            employment: "PT",
+            positionCode: "PT",
+            rate: 12000000,
+            dailyHours: [],
+            regularHours: 0,
+          },
+          {
+            branch: "NVK",
+            id: "10",
+            name: "NGUYỄN THỊ HOÀNG TRINH",
+            team: "outside",
+            type: "monthly",
+            hoursPerDay: 9,
+            standardDays: 28,
+            rate: 6500000,
+            allowance: 500000,
+            advance: 3000000,
+            holidayDates: ["2026-12-24"],
+            dailyHours: [
+              { date: "2026-12-01", hours: 16 },
+              { date: "2026-12-24", hours: 14.5 },
+            ],
+          },
+        ],
+      },
+      ownerToken,
+    );
+    assert.ok(impRes && impRes.count >= 3, "import-salary-sheet must return count >= 3");
+
+    const stAfter = maGas.dqWebCall("/api/admin/state", {}, ownerToken);
+    const bDec = stAfter.batches.find((b) => b.branch === "NVK" && b.period === "2026-12");
+    assert.ok(bDec, "2026-12 NVK batch must exist");
+
+    const hiepDec = bDec.employees.find((e) => e.key === "NVK|65");
+    assert.ok(hiepDec, "NVK|65 must exist");
+    assert.strictEqual(hiepDec.terms.rate, 24000, "NVK|65 rate must NOT be overwritten by Anh Sơn SC (12,000,000)");
+    assert.strictEqual(hiepDec.terms.type, "hourly");
+    assert.strictEqual(hiepDec.terms.advance, 1000000, "NVK|65 advance must NOT be overwritten");
+    // 18h regular * 24000 = 432000 + 9h holiday * 24000 = 216000 -> gross 648000 - 1000000 = -352000
+    assert.strictEqual(hiepDec.base, 432000);
+    assert.strictEqual(hiepDec.holidayPay, 216000);
+
+    const anhSonDec = stAfter.salaryProfiles.find((p) => p.key === "NVK|1");
+    assert.ok(anhSonDec, "Anh Sơn SC must remain on NVK|1 instead of hijacking NVK|65");
+    assert.strictEqual(anhSonDec.type, "monthly", "Server must auto-correct hourly rate >= 500,000 to monthly");
+    assert.strictEqual(anhSonDec.employment, "FT", "Auto-corrected monthly rate >= 500k must NOT stay employment=PT");
+    assert.strictEqual(anhSonDec.positionCode, "FT", "Auto-corrected monthly rate >= 500k must NOT stay positionCode=PT");
+
+    // Re-import ONLY id="1" (Anh Sơn SC) without NVK|65 in the same batch: must STILL not hijack NVK|65
+    const soloImp = maGas.dqWebCall(
+      "/api/admin/import-salary-sheet",
+      {
+        branch: "NVK",
+        period: "2026-12",
+        source: "Solo DSNV",
+        applyToTerms: true,
+        importDeductions: true,
+        importAttendance: false,
+        rows: [
+          {
+            branch: "NVK",
+            id: "1",
+            name: "Anh Sơn SC",
+            team: "outside",
+            type: "hourly",
+            employment: "PT",
+            positionCode: "PT",
+            rate: 12000000,
+          },
+        ],
+      },
+      ownerToken,
+    );
+    assert.ok(soloImp && soloImp.count >= 1);
+    const stSolo = maGas.dqWebCall("/api/admin/state", {}, ownerToken);
+    const hiepSolo = stSolo.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|65");
+    assert.strictEqual(hiepSolo.terms.rate, 24000, "Solo import of aliased ID with different name must NOT hijack NVK|65");
+
+    const trinhDec = bDec.employees.find((e) => e.key === "NVK|10");
+    assert.ok(trinhDec, "NVK|10 must exist");
+    const trinhUnit = 6500000 / 28 / 9;
+    assert.strictEqual(trinhDec.base, Math.round(30.5 * trinhUnit));
+    assert.strictEqual(trinhDec.holidayPay, Math.round(14.5 * trinhUnit));
+  });
+
   // =========================================================================
   // Group C: UI Daily Cell Rendering, Static/GAS Checks & server.js HTTP Round-Trip
   // =========================================================================

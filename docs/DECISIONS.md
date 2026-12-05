@@ -1,0 +1,13 @@
+# DECISIONS.md — Các quyết định kỹ thuật đã thống nhất
+
+1. **Giữ kiến trúc Single-File HTML + Google Apps Script V8**: Không đưa React/Vite/Tailwind build step vào dự án để duy trì `clasp push` trực tiếp và vận hành ổn định trên GAS `HtmlService`.
+2. **Xác thực không khóa (`Lock-Free Auth`) + Cache `dq_auth_meta_`**: Tách toàn bộ auth và read endpoints ra khỏi `LockService.getScriptLock()` để triệt tiêu lỗi `"Web đang bận"` khi nhiều quản lý dùng cùng lúc hoặc khi chạy đồng bộ nền.
+3. **Google Sheets ở chế độ `Safe Mode` mặc định**: Web chỉ đọc và kiểm tra sức khỏe dữ liệu nguồn (`/api/admin/sheets/health`), tuyệt đối không tự ghi đè dữ liệu vận hành trên Google Sheets thật.
+4. **Tạm ứng & Khấu trừ tách bạch quy trình duyệt**: Mọi khoản tạm ứng, đồng phục, tài sản/công cụ, tiền phạt phải được tạo → xác nhận hợp lệ mới tự động cộng vào bảng lương; khoản chờ duyệt/từ chối không ảnh hưởng tính lương.
+5. **Thống nhất 3 hình thức `FT / PT / OL` & bảo vệ phân loại thủ công**: Cho phép tự nhận diện từ bảng lương và bảng giờ công 2 sheet, nhưng tôn trọng tuyệt đối các chỉnh sửa `OL` hoặc `Team` thủ công (`manual: true`) ở các kỳ nhập sau.
+6. **Harness Engineering tối giản**: Tách biệt quy tắc code bất biến vào `.agents/rules/dongque-gas-guardrails.md`, quy trình & quyền hạn vào `AGENTS.md`, và tri thức dự án vào `docs/` (đọc theo nhu cầu, loại trừ khỏi `clasp push` qua `.claspignore`).
+7. **Quy tắc Lương năm v2, Đồng phục & OT (2026-12-14)**:
+   - Nhân sự có `0` giờ công và `0` lương cơ bản trong tháng bị loại phụ cấp ngay tháng đó, trừ khi phát sinh công tại chi nhánh khác; bất kỳ ID nào không có dữ liệu (hoặc `0h` & `0` đã trả) ở tháng kế tiếp của chi nhánh (không làm liên chi nhánh) hoặc có nhãn `"nghỉ ngang"` / `"nghỉ không lương"` đều được loại khỏi bảng tổng hợp lương năm mặc định và chuyển vào vùng lưu trữ `archivedEmployees` / `resignedArchive` theo tên để tự khôi phục khi đi làm lại.
+   - Đồng phục thống nhất đơn giá Áo `125.000đ`, Tạp dề `60.000đ`, Đổi áo `0đ`; file Excel ứng lương/đồng phục kèm sheet `DM_NHAN_VIEN` ẩn (`state="hidden"`).
+   - OT chỉ áp dụng cho `Phục vụ PT` và `Thu ngân` (cả FT & PT); PT giới hạn giờ về `23:30` (T2–T6) và `23:59` (T7–CN) trừ khi quản lý duyệt qua pop-up `00:15`.
+   - Khi tái sử dụng ID số trên máy chấm công hoặc phát hiện 2 nhân sự khác tên dùng chung cùng 1 mã ID (trong cùng file nạp hoặc khác tháng ở bảng lương năm), hệ thống tự động xem tên để tách riêng 2 bản ghi (`<ID>__<TEN_SLUG>` / `<baseKey>::<TEN_SLUG>`) và gắn nhãn `Tách trùng ID`, tuyệt đối không trộn giờ công/lương và không tự gộp nếu chưa có xác nhận thủ công.

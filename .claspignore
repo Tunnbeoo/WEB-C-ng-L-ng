@@ -3,3 +3,5 @@ _backup/**
 .git/**
 tests/**
 .agents/**
+docs/**
+AGENTS.md

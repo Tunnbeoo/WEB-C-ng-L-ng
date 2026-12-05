@@ -124,6 +124,15 @@ const DQ_ROLES = {
     teamScope: "all",
     legacyRole: "admin",
   },
+  ke_toan: {
+    key: "ke_toan",
+    group: "accountant",
+    label: "Kế toán",
+    brand: "MULTI",
+    brandBranches: ["NVK", "LVT", "CLT", "CTDM"],
+    teamScope: "all",
+    legacyRole: "admin",
+  },
   quan_ly_cui: {
     key: "quan_ly_cui",
     group: "manager",
@@ -157,6 +166,24 @@ const DQ_ROLES = {
     label: "Quản lý bếp Đồng Quê",
     brand: "DONG_QUE",
     brandBranches: ["NVK", "LVT"],
+    teamScope: "inside",
+    legacyRole: "admin",
+  },
+  quan_ly_chi_nhanh: {
+    key: "quan_ly_chi_nhanh",
+    group: "manager",
+    label: "Quản lý chi nhánh",
+    brand: "MULTI",
+    brandBranches: ["NVK", "LVT", "CLT", "CTDM"],
+    teamScope: "all",
+    legacyRole: "admin",
+  },
+  quan_ly_bo_phan: {
+    key: "quan_ly_bo_phan",
+    group: "manager",
+    label: "Quản lý bộ phận",
+    brand: "MULTI",
+    brandBranches: ["NVK", "LVT", "CLT", "CTDM"],
     teamScope: "inside",
     legacyRole: "admin",
   },
@@ -238,10 +265,18 @@ function dqResolveUserAccess_(u) {
       else branches = pool.slice(0, 1);
     }
   }
+  const effectiveTeamScope =
+    def.key === "quan_ly_bo_phan" &&
+    ["inside", "outside"].includes(u && u.teamScope)
+      ? u.teamScope
+      : def.teamScope;
   const isOwner = def.group === "owner",
     isAccountant = def.group === "accountant",
-    isManager = def.group === "manager" && def.teamScope !== "inside",
-    isKitchenManager = def.group === "manager" && def.teamScope === "inside",
+    isDeptManager =
+      def.group === "manager" &&
+      (effectiveTeamScope === "inside" || effectiveTeamScope === "outside"),
+    isManager = def.group === "manager" && !isDeptManager,
+    isKitchenManager = isDeptManager,
     isSupervisor = def.group === "supervisor",
     isEmployee = def.group === "employee",
     isPortalUser = !isEmployee;
@@ -249,8 +284,12 @@ function dqResolveUserAccess_(u) {
     ? [
         "hub",
         "overview",
+        "alerts",
         "payroll",
+        "annual_salary",
         "reconcile",
+        "deductions",
+        "hr",
         "payments",
         "requests",
         "attendance",
@@ -264,8 +303,12 @@ function dqResolveUserAccess_(u) {
       ? [
           "hub",
           "overview",
+          "alerts",
           "payroll",
+          "annual_salary",
           "reconcile",
+          "deductions",
+          "hr",
           "payments",
           "requests",
           "attendance",
@@ -277,21 +320,38 @@ function dqResolveUserAccess_(u) {
         ? [
             "hub",
             "overview",
+            "alerts",
             "payroll",
+            "annual_salary",
             "reconcile",
+            "deductions",
+            "hr",
             "requests",
             "attendance",
             "accounts",
             "notifications",
             "sheets",
             "zalo",
+            "audit",
           ]
-        : isKitchenManager
-          ? ["payroll", "requests", "attendance", "accounts", "notifications"]
+        : isDeptManager
+          ? [
+              "alerts",
+              "payroll",
+              "annual_salary",
+              "deductions",
+              "hr",
+              "requests",
+              "attendance",
+              "accounts",
+              "notifications",
+              "audit",
+            ]
           : isSupervisor
             ? [
                 "overview",
                 "payroll",
+                "annual_salary",
                 "reconcile",
                 "requests",
                 "attendance",
@@ -305,7 +365,7 @@ function dqResolveUserAccess_(u) {
     roleGroup: def.group,
     roleLabel: def.label,
     brand: def.brand,
-    teamScope: def.teamScope,
+    teamScope: effectiveTeamScope,
     isRootOwner,
     isGlobal: isOwner,
     isPortalUser,
@@ -320,19 +380,29 @@ function dqResolveUserAccess_(u) {
       canEditTerms: isOwner || isAccountant || isManager || isSupervisor,
       canImportSalary: isOwner || isAccountant || isManager || isSupervisor,
       canImportAttendance: isOwner || isAccountant || isManager || isSupervisor,
-      canEditAttendance: isOwner || isAccountant || isManager || isSupervisor,
+      canEditAttendance:
+        isOwner || isAccountant || isManager || isDeptManager || isSupervisor,
       canPublish: isOwner || isAccountant || isManager || isSupervisor,
       canLock: isOwner || isAccountant,
       canEditRetention: isOwner || isAccountant,
       canPay: isOwner || isAccountant,
       canRespondRequests: isPortalUser,
+      canViewDeductions:
+        isOwner || isAccountant || isManager || isDeptManager,
+      canCreateDeduction:
+        isOwner || isAccountant || isManager || isDeptManager,
+      canConfirmDeduction: isOwner || isAccountant,
+      canDeleteDeduction: isOwner || isAccountant,
+      canViewHr: isOwner || isAccountant || isManager || isDeptManager,
+      canEditHrFull: isOwner || isAccountant || isManager,
+      canViewAlerts: isOwner || isAccountant || isManager || isDeptManager,
+      canViewAudit: isOwner || isAccountant || isManager || isDeptManager,
       canViewAccounts: isOwner || isManager || isKitchenManager || isSupervisor,
       canManageAccounts: isOwner || isManager || isSupervisor,
       canAssignRoles: isOwner,
       canEditGroups: isOwner || isManager || isAccountant || isSupervisor,
       canViewSheets: isOwner || isAccountant || isManager,
       canManageZalo: isOwner || isManager,
-      canViewAudit: isOwner || isAccountant,
       canBackup: isOwner,
     },
   };
@@ -723,12 +793,498 @@ function DQ_BAT_CAP_NHAT_MOI_GIO() {
     "Đã bật cập nhật nguồn mỗi giờ. Không thay đổi bảng lương đã chốt.",
   );
 }
+function DQ_KIEM_TRA_DINH_KY_HANG_NGAY() {
+  try {
+    const health = dqSheetsHealthCheck_();
+    PropertiesService.getScriptProperties().setProperty(
+      "DQ_DAILY_HEALTH_STATUS",
+      JSON.stringify({
+        checkedAt: new Date().toISOString(),
+        okCount: (health?.sources || []).filter((s) => s.connected).length,
+        totalCount: (health?.sources || []).length,
+      }),
+    );
+  } catch (e) {
+    PropertiesService.getScriptProperties().setProperty(
+      "DQ_DAILY_HEALTH_STATUS",
+      JSON.stringify({
+        checkedAt: new Date().toISOString(),
+        error: String(e.message || e),
+      }),
+    );
+  }
+}
+function DQ_KHOI_TAO_TRIGGERS() {
+  const existing = ScriptApp.getProjectTriggers();
+  const created = [];
+  if (!existing.some((t) => t.getHandlerFunction() === "DQ_CAP_NHAT_MOI_GIO")) {
+    ScriptApp.newTrigger("DQ_CAP_NHAT_MOI_GIO")
+      .timeBased()
+      .everyHours(1)
+      .create();
+    created.push("DQ_CAP_NHAT_MOI_GIO");
+  }
+  if (!existing.some((t) => t.getHandlerFunction() === "DQ_KIEM_TRA_DINH_KY_HANG_NGAY")) {
+    ScriptApp.newTrigger("DQ_KIEM_TRA_DINH_KY_HANG_NGAY")
+      .timeBased()
+      .everyDays(1)
+      .atHour(6)
+      .create();
+    created.push("DQ_KIEM_TRA_DINH_KY_HANG_NGAY");
+  }
+  try {
+    DQ_CAP_NHAT_MOI_GIO();
+  } catch (e) {}
+  return {
+    ok: true,
+    created,
+    totalTriggers: ScriptApp.getProjectTriggers().map((t) => t.getHandlerFunction()),
+  };
+}
+function dqBranchMonthRevenue_(branch, month) {
+  const br = dqNormalizeBranch_(branch) || String(branch || "").trim().toUpperCase();
+  const per = String(month || "").trim();
+  const out = {
+    branch: br,
+    period: per,
+    revenue: 0,
+    source: "",
+    days: 0,
+    available: false,
+    warning: "",
+  };
+  if (!DQ_BRANCHES.includes(br) || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(per)) {
+    return out;
+  }
+  try {
+    if (br === "NVK" || br === "LVT") {
+      const rep = dqCurrentSourceReport_({ source: br, month: per }, [br]);
+      const dataRows = (rep?.rows || []).slice(1);
+      let revSum = 0;
+      let dayCount = 0;
+      for (const r of dataRows) {
+        const val = dqMoney_(r?.[2]);
+        if (val > 0) {
+          revSum += val;
+          dayCount++;
+        }
+      }
+      if (revSum > 0) {
+        out.revenue = revSum;
+        out.days = dayCount;
+        out.source = rep.sheet?.name || "COGS ngày";
+        out.available = true;
+        return out;
+      }
+    }
+  } catch (e) {
+    out.warning = String(e.message || e);
+  }
+  try {
+    const revCt = dqRevenueData_(false);
+    const matchingDays = (revCt?.daily || []).filter((d) => String(d.date || "").startsWith(per + "-"));
+    if (matchingDays.length && br === "NVK") {
+      out.revenue = matchingDays.reduce((s, d) => s + (Number(d.total) || 0), 0);
+      out.days = matchingDays.length;
+      out.source = "nguồn doanh thu CT";
+      out.available = out.revenue > 0;
+      return out;
+    }
+  } catch (e2) {
+    if (!out.warning) out.warning = String(e2.message || e2);
+  }
+  return out;
+}
+function dqIsSheetsSafeMode_() {
+  try {
+    return (
+      PropertiesService.getScriptProperties().getProperty(
+        "DQ_SHEETS_SAFE_MODE",
+      ) !== "false"
+    );
+  } catch (e) {
+    return true;
+  }
+}
+function dqSheetsHealthCheck_(allowedBranches = null) {
+  const hourly = dqHourlyStatus_();
+  const list = Array.isArray(allowedBranches)
+    ? DQ_SHEET_SOURCES.filter((s) =>
+        dqSheetSourceAllowed_(s.key, allowedBranches),
+      )
+    : DQ_SHEET_SOURCES;
+  const readDisplay = (sh, r, c, nr, nc) => {
+    if (!sh || nr <= 0 || nc <= 0) return [];
+    const rng = sh.getRange(r, c, nr, nc);
+    if (typeof rng.getDisplayValues === "function") return rng.getDisplayValues();
+    const vals = typeof rng.getValues === "function" ? rng.getValues() : [];
+    return vals.map((row) =>
+      row.map((v) => String(v == null ? "" : v)),
+    );
+  };
+  const isValidDateDMY = (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(String(v || "").trim());
+  const isValidNumOrPct = (v) => {
+    const s = String(v == null ? "" : v).trim();
+    if (!s) return true;
+    if (/^#(REF!|VALUE!|N\/A|ERROR!|DIV\/0!|NAME\?|NUM!)/i.test(s)) return false;
+    return /\d/.test(s) && /^-?[\d.,\s]+%?(?:\s*(?:đ|₫))?$/i.test(s);
+  };
+  const sources = list.map((source) => {
+    try {
+      const book = SpreadsheetApp.openById(source.id);
+      if (!book) {
+        return {
+          key: source.key,
+          label: source.label,
+          connected: false,
+          readOnly: true,
+          title: "",
+          sheetCount: 0,
+          error: "Không đọc được file Google Sheets (" + source.label + ").",
+          formatIssues: [],
+        };
+      }
+      const sheets = (book.getSheets ? book.getSheets() : []).filter(
+        dqVisibleSourceSheet_,
+      );
+      const formatIssues = [];
+      const findSheet = (nameLower) =>
+        sheets.find(
+          (s) => String(s.getName() || "").trim().toLowerCase() === nameLower,
+        );
+      if (source.key === "NVK") {
+        const revSh = findSheet("nguồn doanh thu ct");
+        if (!revSh) {
+          formatIssues.push({
+            sheet: "nguồn doanh thu CT",
+            row: 0,
+            col: 0,
+            code: "missing_sheet",
+            message: 'Thiếu bảng "nguồn doanh thu CT".',
+          });
+        } else if (revSh.getLastRow() > 1) {
+          const sampleRows = Math.min(revSh.getLastRow() - 1, 30);
+          const cols = Math.min(6, Math.max(1, revSh.getLastColumn()));
+          const vals = readDisplay(revSh, 2, 1, sampleRows, cols);
+          vals.forEach((r, idx) => {
+            const rowNum = idx + 2;
+            const colA = String(r[0] || "").trim();
+            if (colA && !isValidDateDMY(colA)) {
+              formatIssues.push({
+                sheet: revSh.getName(),
+                row: rowNum,
+                col: 1,
+                code: "invalid_date_format",
+                message:
+                  "Cột A phải có định dạng dd/MM/yyyy (nhận được: " +
+                  colA.slice(0, 30) +
+                  ").",
+              });
+            }
+            for (let c = 2; c < Math.min(6, cols); c++) {
+              const cell = String(r[c] || "").trim();
+              if (cell && !isValidNumOrPct(cell)) {
+                formatIssues.push({
+                  sheet: revSh.getName(),
+                  row: rowNum,
+                  col: c + 1,
+                  code: "invalid_number",
+                  message:
+                    "Cột " +
+                    String.fromCharCode(65 + c) +
+                    " không phải giá trị số hợp lệ.",
+                });
+              }
+            }
+          });
+        }
+      }
+      if (source.key === "CHUNG") {
+        const cogsSh = findSheet("cogs ngày");
+        if (!cogsSh) {
+          formatIssues.push({
+            sheet: "COGS ngày",
+            row: 0,
+            col: 0,
+            code: "missing_sheet",
+            message: 'Thiếu bảng "COGS ngày" trong file chung.',
+          });
+        } else if (cogsSh.getLastRow() > 4) {
+          const sampleRows = Math.min(cogsSh.getLastRow() - 4, 30);
+          const cols = Math.min(19, Math.max(1, cogsSh.getLastColumn()));
+          const vals = readDisplay(cogsSh, 5, 1, sampleRows, cols);
+          vals.forEach((r, idx) => {
+            const rowNum = idx + 5;
+            [0, 10].forEach((offset) => {
+              if (offset >= cols) return;
+              const dtVal = String(r[offset] || "").trim();
+              if (dtVal && !isValidDateDMY(dtVal)) {
+                formatIssues.push({
+                  sheet: cogsSh.getName(),
+                  row: rowNum,
+                  col: offset + 1,
+                  code: "invalid_date_format",
+                  message:
+                    "Cột " +
+                    String.fromCharCode(65 + offset) +
+                    " phải có định dạng dd/MM/yyyy (nhận được: " +
+                    dtVal.slice(0, 30) +
+                    ").",
+                });
+              }
+              if (dtVal && isValidDateDMY(dtVal)) {
+                for (let j = 1; j <= 7; j++) {
+                  const colIdx = offset + j;
+                  if (colIdx >= cols) break;
+                  const cell = String(r[colIdx] || "").trim();
+                  if (cell && !isValidNumOrPct(cell)) {
+                    formatIssues.push({
+                      sheet: cogsSh.getName(),
+                      row: rowNum,
+                      col: colIdx + 1,
+                      code: "invalid_number",
+                      message:
+                        "Cột " +
+                        String.fromCharCode(65 + colIdx) +
+                        " sai định dạng số/tỷ lệ.",
+                    });
+                  }
+                }
+              }
+            });
+          });
+        }
+      }
+      if (source.key === "NVK" || source.key === "LVT") {
+        const staffSh = findSheet("02_hosonhanvien");
+        if (staffSh) {
+          if (staffSh.getLastRow() < 1 || staffSh.getLastColumn() < 3) {
+            formatIssues.push({
+              sheet: staffSh.getName(),
+              row: 1,
+              col: 1,
+              code: "missing_required_header",
+              message: 'Bảng "02_HoSoNhanVien" thiếu cột tiêu đề bắt buộc.',
+            });
+          } else {
+            const hdr =
+              readDisplay(
+                staffSh,
+                1,
+                1,
+                1,
+                Math.min(5, staffSh.getLastColumn()),
+              )[0] || [];
+            if (!String(hdr[0] || "").trim() || !String(hdr[2] || "").trim()) {
+              formatIssues.push({
+                sheet: staffSh.getName(),
+                row: 1,
+                col: !String(hdr[0] || "").trim() ? 1 : 3,
+                code: "missing_required_header",
+                message:
+                  'Thiếu cột tiêu đề bắt buộc trong "02_HoSoNhanVien".',
+              });
+            }
+          }
+        }
+        const schedSh = findSheet("04_lichlam");
+        if (schedSh) {
+          if (schedSh.getLastRow() < 2 || schedSh.getLastColumn() < 10) {
+            formatIssues.push({
+              sheet: schedSh.getName(),
+              row: 2,
+              col: 4,
+              code: "missing_schedule_header",
+              message: 'Bảng "04_LichLam" thiếu cấu trúc tiêu đề tuần 7 ngày.',
+            });
+          } else {
+            const hdr = readDisplay(schedSh, 2, 4, 1, 7)[0] || [];
+            for (let i = 0; i < 7; i++) {
+              if (!String(hdr[i] || "").trim()) {
+                formatIssues.push({
+                  sheet: schedSh.getName(),
+                  row: 2,
+                  col: 4 + i,
+                  code: "missing_schedule_header",
+                  message:
+                    "Thiếu tiêu đề ngày ở cột " +
+                    String.fromCharCode(68 + i) +
+                    ' trong "04_LichLam".',
+                });
+              }
+            }
+          }
+        }
+      }
+      return {
+        key: source.key,
+        label: source.label,
+        connected: true,
+        readOnly: true,
+        title: book.getName ? book.getName() : source.label,
+        sheetCount: sheets.length,
+        error: "",
+        formatIssues: formatIssues.slice(0, 50),
+      };
+    } catch (e) {
+      return {
+        key: source.key,
+        label: source.label,
+        connected: false,
+        readOnly: true,
+        title: "",
+        sheetCount: 0,
+        error:
+          "Không đọc được file Google Sheets: " + String((e && e.message) || e),
+        formatIssues: [],
+      };
+    }
+  });
+  let overallStatus = "ok";
+  if (sources.some((s) => !s.connected)) overallStatus = "error";
+  else if (
+    sources.some((s) => s.formatIssues && s.formatIssues.length > 0) ||
+    hourly.state === "error"
+  ) {
+    overallStatus = "warn";
+  }
+  return {
+    safeMode: dqIsSheetsSafeMode_(),
+    checkedAt: new Date().toISOString(),
+    hourly,
+    overallStatus,
+    sources,
+  };
+}
+function dqIntegrationsStatus_() {
+  const p = PropertiesService.getScriptProperties();
+  const zaloPaired = !!p.getProperty("DQ_ZALO_KEY_HASH");
+  let snap = null;
+  try {
+    snap = JSON.parse(p.getProperty("DQ_ZALO_SNAPSHOT") || "null");
+  } catch (e) {}
+  const zaloOnline = !!(
+    snap &&
+    snap.at &&
+    Date.now() - Date.parse(snap.at) <= 90000
+  );
+  const zaloLaptopStatus = zaloPaired
+    ? zaloOnline
+      ? "connected"
+      : "paired_offline"
+    : "unconfigured";
+  const oaMissing = [
+    "DQ_ZALO_OA_APP_ID",
+    "DQ_ZALO_OA_SECRET",
+    "DQ_ZALO_OA_ACCESS_TOKEN",
+  ].filter((k) => !String(p.getProperty(k) || "").trim());
+  const payslipConfigured = !!(
+    String(p.getProperty("DQ_PAYSLIP_WEBHOOK_URL") || "").trim() ||
+    String(p.getProperty("DQ_ZALO_OA_ACCESS_TOKEN") || "").trim()
+  );
+  return {
+    ok: true,
+    checkedAt: new Date().toISOString(),
+    integrations: [
+      {
+        id: "zalo_laptop_agent",
+        label: "Zalo Auto gửi (Laptop Agent)",
+        status: zaloLaptopStatus,
+        readyToConfigure: true,
+        missingFields: zaloPaired ? [] : ["DQ_ZALO_KEY_HASH", "DQ_ZALO_SNAPSHOT"],
+        description:
+          "Gửi nhắc lịch làm việc định kỳ qua công cụ Auto gửi trên laptop.",
+      },
+      {
+        id: "zalo_oa_api",
+        label: "Zalo Official Account (OA API)",
+        status: oaMissing.length ? "unconfigured" : "configured",
+        readyToConfigure: true,
+        missingFields: oaMissing,
+        description:
+          "Kênh gửi thông báo & nhắc việc qua Zalo OA API khi có thông số kết nối thực tế.",
+      },
+      {
+        id: "payslip_delivery",
+        label: "Gửi phiếu lương tự động",
+        status: payslipConfigured ? "configured" : "unconfigured",
+        readyToConfigure: true,
+        missingFields: payslipConfigured ? [] : ["DQ_PAYSLIP_WEBHOOK_URL"],
+        description:
+          "Gửi phiếu lương hàng tháng cho nhân viên qua Zalo/Webhook sau khi công bố.",
+      },
+    ],
+  };
+}
+function dqIntegrationsCheck_(b) {
+  const id = String((b && (b.integrationId || b.id)) || "").trim();
+  const st = dqIntegrationsStatus_();
+  const item = st.integrations.find((x) => x.id === id);
+  if (!item) {
+    throw Object.assign(new Error("Mã tích hợp không hợp lệ."), { status: 400 });
+  }
+  if (item.status === "unconfigured") {
+    return {
+      ok: true,
+      id: item.id,
+      status: "unconfigured",
+      reachable: false,
+      readyToConfigure: true,
+      missingFields: item.missingFields,
+      message: "Chưa có thông số kết nối thực tế — bỏ qua an toàn, không lỗi.",
+    };
+  }
+  if (item.id === "zalo_laptop_agent") {
+    return {
+      ok: true,
+      id: item.id,
+      status: item.status,
+      reachable: item.status === "connected",
+      readyToConfigure: true,
+      missingFields: [],
+      message:
+        item.status === "connected"
+          ? "Laptop Agent đang trực tuyến và sẵn sàng nhận lệnh."
+          : "Đã ghép nối nhưng Laptop Agent chưa gửi tín hiệu trong 90 giây gần đây.",
+    };
+  }
+  return {
+    ok: true,
+    id: item.id,
+    status: item.status,
+    reachable: false,
+    readyToConfigure: true,
+    missingFields: [],
+    message:
+      "Đã có thông số cấu hình; chế độ kiểm tra an toàn không gửi tin nhắn thật.",
+  };
+}
 
 const DQWEB = (() => {
   const OWNER = "trungdf555@gmail.com",
     ITERATIONS = 600000;
   function ensure(ok, message) {
     if (!ok) throw Object.assign(new Error(message), { status: 400 });
+  }
+  function dqRequireConfirm_(b, mode, summaryText) {
+    if (mode === "strict") {
+      ensure(
+        b && b.confirmed === true,
+        "Thao tác nhạy cảm yêu cầu xác nhận trước khi thực thi.",
+      );
+      return null;
+    }
+    if (b && b.requireConfirm === true && b.confirmed !== true) {
+      ensure(false, "Thao tác nhạy cảm yêu cầu xác nhận.");
+    }
+    if (b && (b.confirmed === false || b.dryRun === true)) {
+      return {
+        ok: false,
+        confirmRequired: true,
+        summary: summaryText || "Thao tác nhạy cảm yêu cầu xác nhận.",
+      };
+    }
+    return null;
   }
   function period(value) {
     ensure(
@@ -941,7 +1497,7 @@ const DQWEB = (() => {
             ? warning
             : undefined;
       const posCode = dqNormalizePositionCode_(
-        row["Mã vị trí"] ?? row.positionCode ?? "",
+        row["Mã vị trí"] ?? row.positionCode ?? row["Hình thức"] ?? "",
       );
       return {
         key,
@@ -967,12 +1523,14 @@ const DQWEB = (() => {
       };
     });
     const holidayDates = dqNormalizeHolidayDates_(input.holidayDates, month);
+    const nowIso = new Date().toISOString();
     return {
       branch,
       period: month,
       rows,
       ...(holidayDates.length ? { holidayDates } : {}),
-      importedAt: new Date().toISOString(),
+      importedAt: nowIso,
+      contentUpdatedAt: nowIso,
       published: false,
     };
   }
@@ -1023,6 +1581,9 @@ const DQWEB = (() => {
       tetReserve: amount(v.tetReserve ?? 0, "Lương giữ Tết tháng này"),
       socialInsurance: amount(v.socialInsurance ?? 0, "BHXH tháng này"),
       aiaInsurance: amount(v.aiaInsurance ?? 0, "Bảo hiểm AIA tháng này"),
+      ...(v.incomeTaxOverride !== undefined && v.incomeTaxOverride !== null && v.incomeTaxOverride !== ""
+        ? { incomeTaxOverride: amount(v.incomeTaxOverride, "Thuế TNCN riêng") }
+        : {}),
       ...(otherBonusVal > 0 ? { otherBonus: otherBonusVal } : {}),
       ...(stdDaysVal !== null ? { standardDays: stdDaysVal } : {}),
       ...(positionCode ? { positionCode } : {}),
@@ -1059,7 +1620,233 @@ const DQWEB = (() => {
     }
     return map;
   }
-  function calculate(batch, key, terms, pregroupedRows) {
+  const DQ_DEDUCTION_CATEGORIES = [
+    "advance",
+    "uniform",
+    "asset_tool",
+    "fine",
+    "other_deduction",
+  ];
+  function dqSummarizeApprovedDeductions_(deductions, periodKey, empKey) {
+    const out = {
+      advance: 0,
+      uniform: 0,
+      asset_tool: 0,
+      fine: 0,
+      other_deduction: 0,
+      deductionsTotal: 0,
+      total: 0,
+      pendingCount: 0,
+      pendingTotal: 0,
+      items: [],
+    };
+    const list = Array.isArray(deductions) ? deductions : [];
+    for (let i = 0; i < list.length; i++) {
+      const rec = list[i];
+      if (!rec || rec.deleted === true) continue;
+      if (rec.period !== periodKey || rec.employeeKey !== empKey) continue;
+      const amt = Math.max(0, Number(rec.amount) || 0);
+      if (rec.status === "pending") {
+        out.pendingCount++;
+        out.pendingTotal += amt;
+        continue;
+      }
+      if (rec.status !== "approved") continue;
+      if (rec.category === "advance") {
+        out.advance += amt;
+      } else if (
+        rec.category === "uniform" ||
+        rec.category === "asset_tool" ||
+        rec.category === "fine" ||
+        rec.category === "other_deduction"
+      ) {
+        out[rec.category] += amt;
+        out.deductionsTotal += amt;
+      } else {
+        out.other_deduction += amt;
+        out.deductionsTotal += amt;
+      }
+      out.total = out.advance + out.deductionsTotal;
+      out.items.push({
+        id: rec.id,
+        category: rec.category,
+        title: rec.title,
+        quantity: rec.quantity || 1,
+        amount: amt,
+        date: rec.date || "",
+        note: rec.note || "",
+        confirmedAt: rec.confirmedAt || null,
+        confirmedByName: rec.confirmedByName || rec.confirmedBy || "",
+      });
+    }
+    return out;
+  }
+  function dqBuildDeductionIndex_(deductions) {
+    const index = new Map();
+    const list = Array.isArray(deductions) ? deductions : [];
+    const ensureSlot = (slot) => {
+      let obj = index.get(slot);
+      if (!obj) {
+        obj = {
+          advance: 0,
+          uniform: 0,
+          asset_tool: 0,
+          fine: 0,
+          other_deduction: 0,
+          deductionsTotal: 0,
+          total: 0,
+          pendingCount: 0,
+          pendingTotal: 0,
+          items: [],
+        };
+        index.set(slot, obj);
+      }
+      return obj;
+    };
+    for (let i = 0; i < list.length; i++) {
+      const rec = list[i];
+      if (!rec || rec.deleted === true || !rec.period || !rec.employeeKey)
+        continue;
+      if (rec.status !== "pending" && rec.status !== "approved") continue;
+      const out = ensureSlot(rec.period + "|" + rec.employeeKey);
+      const amt = Math.max(0, Number(rec.amount) || 0);
+      if (rec.status === "pending") {
+        out.pendingCount++;
+        out.pendingTotal += amt;
+        continue;
+      }
+      if (rec.category === "advance") {
+        out.advance += amt;
+      } else if (
+        rec.category === "uniform" ||
+        rec.category === "asset_tool" ||
+        rec.category === "fine" ||
+        rec.category === "other_deduction"
+      ) {
+        out[rec.category] += amt;
+        out.deductionsTotal += amt;
+      } else {
+        out.other_deduction += amt;
+        out.deductionsTotal += amt;
+      }
+      out.total = out.advance + out.deductionsTotal;
+      out.items.push({
+        id: rec.id,
+        category: rec.category,
+        title: rec.title,
+        quantity: rec.quantity || 1,
+        amount: amt,
+        date: rec.date || "",
+        note: rec.note || "",
+        confirmedAt: rec.confirmedAt || null,
+        confirmedByName: rec.confirmedByName || rec.confirmedBy || "",
+      });
+    }
+    return index;
+  }
+  function dqIsOtEligiblePosition_(terms, rows, empMeta) {
+    const rawParts = [
+      empMeta?.position,
+      terms?.position,
+      terms?.note,
+      ...(Array.isArray(rows) ? rows.map((r) => [r?.position, r?.shift].filter(Boolean).join(" ")) : []),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const txt = dqGroupFold_(rawParts);
+    if (/\bthu\s*ngan\b|\bcashier\b/.test(txt)) {
+      return { eligible: true, role: "thu_ngan" };
+    }
+    if (
+      /\btiep\s*thuc\b|\bgiam\s*sat\b|\bquan\s*l[yi]\b|\bqlnh\b|\btlql\b|\bsup\b|\bleader\b|\bphu\s*bep\b|\bbep\b|\btap\s*vu\b|\ble\s*tan\b|\bbao\s*ve\b|\bpha\s*che\b|\bbar\b|\bthot\b|\bchao\b/.test(
+        txt,
+      )
+    ) {
+      return { eligible: false, role: "non_ot_position" };
+    }
+    if (terms?.type === "monthly") {
+      return { eligible: false, role: "fulltime" };
+    }
+    return { eligible: true, role: "phuc_vu_pt" };
+  }
+  function dqBuildCrossBranchActivityMap_(db) {
+    const activeSet = new Set();
+    const branchesByKey = new Map();
+    for (const batch of Object.values(db?.batches || {})) {
+      if (!batch || !batch.period || !batch.branch || !Array.isArray(batch.rows)) continue;
+      const byKey = dqGroupRowsByKey_(batch.rows);
+      for (const [k, empRows] of byKey.entries()) {
+        const hrs = empRows.reduce(
+          (s, r) => s + (Number(r?.regular) || 0) + (Number(r?.ot) || 0),
+          0,
+        );
+        if (hrs <= 0) continue;
+        const nm =
+          empRows[0]?.name ||
+          db?.employeeGroups?.[k]?.name ||
+          db?.salaryProfiles?.[k]?.name ||
+          "";
+        const nf = dqGroupFold_(nm);
+        if (!nf) continue;
+        const slot = batch.period + "|" + nf;
+        activeSet.add(slot);
+        let brSet = branchesByKey.get(slot);
+        if (!brSet) {
+          brSet = new Set();
+          branchesByKey.set(slot, brSet);
+        }
+        brSet.add(batch.branch);
+      }
+    }
+    return { activeSet, branchesByKey };
+  }
+  const DQ_DEFAULT_CUI_FT_TAX = 557000;
+  let dqLastCuiFtTaxDefault_ = DQ_DEFAULT_CUI_FT_TAX;
+  function dqIsCuiBranch_(branch) {
+    const br = dqNormalizeBranch_(branch) || String(branch || "").trim().toUpperCase();
+    return br === "CLT" || br === "CTDM";
+  }
+  function dqGetCuiFtTaxDefault_(d) {
+    const raw = d && d.cuiFtTaxDefault !== undefined ? Number(d.cuiFtTaxDefault) : NaN;
+    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : DQ_DEFAULT_CUI_FT_TAX;
+  }
+  function dqCalcIncomeTax_(branch, terms, grossTotal, cuiFtTaxDefault) {
+    if (!dqIsCuiBranch_(branch) || !terms || !(Number(grossTotal) > 0)) return 0;
+    if (terms.type === "hourly") {
+      return Math.round(Number(grossTotal) * 0.10);
+    }
+    if (
+      terms.incomeTaxOverride !== undefined &&
+      terms.incomeTaxOverride !== null &&
+      terms.incomeTaxOverride !== "" &&
+      Number.isFinite(Number(terms.incomeTaxOverride))
+    ) {
+      return Math.max(0, Math.round(Number(terms.incomeTaxOverride)));
+    }
+    const defTax =
+      cuiFtTaxDefault !== undefined &&
+      cuiFtTaxDefault !== null &&
+      Number.isFinite(Number(cuiFtTaxDefault))
+        ? Number(cuiFtTaxDefault)
+        : dqLastCuiFtTaxDefault_;
+    return Math.max(0, Math.round(Number.isFinite(defTax) && defTax >= 0 ? defTax : DQ_DEFAULT_CUI_FT_TAX));
+  }
+  function calculate(batch, key, terms, pregroupedRows, approvedDedSummary, calcOpts) {
+    const dedSum =
+      approvedDedSummary && typeof approvedDedSummary === "object"
+        ? approvedDedSummary
+        : {
+            advance: 0,
+            uniform: 0,
+            asset_tool: 0,
+            fine: 0,
+            other_deduction: 0,
+            deductionsTotal: 0,
+            total: 0,
+            pendingCount: 0,
+            pendingTotal: 0,
+            items: [],
+          };
     const rows = Array.isArray(pregroupedRows)
         ? pregroupedRows
         : batch.rows.filter((r) => r.key === key),
@@ -1094,8 +1881,10 @@ const DQWEB = (() => {
     const isFT12 =
       terms?.type === "monthly" &&
       (terms.hoursPerDay >= 12 || terms.ftKind === "stay");
-    const ot = isFT12 ? adjustedOt : rawOt;
-    const effectiveOtRate = isFT12
+    const otEligibility = dqIsOtEligiblePosition_(terms, rows, calcOpts);
+    const allowUnadjustedOt = !isFT12 && otEligibility.eligible;
+    const ot = allowUnadjustedOt ? rawOt : adjustedOt;
+    const effectiveOtRate = !allowUnadjustedOt
       ? ot > 0
         ? otRateForTerms(batch.period, terms, true)
         : 0
@@ -1115,7 +1904,7 @@ const DQWEB = (() => {
         const r = rows[i];
         if (r && holidaySet.has(r.date)) {
           holidayBonusHours += Number(r.regular) || 0;
-          if (!isFT12 || r.adjusted) {
+          if (allowUnadjustedOt || r.adjusted) {
             holidayBonusOtHours += Number(r.ot) || 0;
           }
         }
@@ -1124,6 +1913,9 @@ const DQWEB = (() => {
     let base = null,
       overtime = null,
       holidayPay = 0,
+      allowanceExcluded = false,
+      effectiveAllowance = terms ? terms.allowance : 0,
+      incomeTax = 0,
       estimate = null;
     if (!problems.length) {
       const hourlyBaseRate =
@@ -1131,25 +1923,43 @@ const DQWEB = (() => {
           ? terms.rate
           : terms.rate / days / terms.hoursPerDay;
       base = Math.round(regular * hourlyBaseRate);
-      overtime = isFT12 && !(ot > 0) ? 0 : Math.round(ot * effectiveOtRate);
+      overtime = !allowUnadjustedOt && !(ot > 0) ? 0 : Math.round(ot * effectiveOtRate);
       holidayPay = holidaySet
         ? Math.round(
             holidayBonusHours * hourlyBaseRate +
               holidayBonusOtHours * effectiveOtRate,
           )
         : 0;
-      estimate =
+      const hasWorkInBranch = regular + ot > 0 || base > 0;
+      const hasCrossBranchWork = Boolean(calcOpts && calcOpts.hasCrossBranchWork);
+      if (!hasWorkInBranch && !hasCrossBranchWork) {
+        if (terms.allowance > 0) allowanceExcluded = true;
+        effectiveAllowance = 0;
+      } else {
+        effectiveAllowance = terms.allowance;
+      }
+      const grossTotal =
         base +
         overtime +
         holidayPay +
-        terms.allowance +
-        (terms.otherBonus ?? 0) -
+        effectiveAllowance +
+        (terms.otherBonus ?? 0);
+      incomeTax = dqCalcIncomeTax_(
+        batch.branch,
+        terms,
+        grossTotal,
+        calcOpts && calcOpts.cuiFtTaxDefault,
+      );
+      estimate =
+        grossTotal -
         terms.advance -
         terms.adjustment -
         (terms.heldSalary ?? 0) -
         (terms.tetReserve ?? 0) -
         (terms.socialInsurance ?? 0) -
-        (terms.aiaInsurance ?? 0);
+        (terms.aiaInsurance ?? 0) -
+        incomeTax -
+        ((Number(dedSum.advance) || 0) + (Number(dedSum.deductionsTotal) || 0));
     }
     if (
       !problems.length &&
@@ -1206,7 +2016,12 @@ const DQWEB = (() => {
       holidayPay,
       base,
       overtime,
+      incomeTax,
       estimate,
+      allowanceExcluded,
+      effectiveAllowance,
+      otEligible: otEligibility.eligible,
+      deductionSummary: dedSum,
       rows,
       editHistory,
       importedAt: batch.importedAt,
@@ -1386,6 +2201,7 @@ const DQWEB = (() => {
         batch.published = false;
         batch.publishedAt = null;
         batch.updatedAt = now;
+        batch.contentUpdatedAt = now;
       }
     return { key, before: old || null, after: value };
   }
@@ -1417,9 +2233,11 @@ const DQWEB = (() => {
     );
     db.retentionRefunds = db.retentionRefunds || {};
     db.retentionRefunds[slot] = value;
+    const nowRef = new Date().toISOString();
     batch.published = false;
     batch.publishedAt = null;
-    batch.updatedAt = new Date().toISOString();
+    batch.updatedAt = nowRef;
+    batch.contentUpdatedAt = nowRef;
     return { key: slot, before: old || null, after: value };
   }
   function setPayrollLock(db, b, actor) {
@@ -1436,7 +2254,13 @@ const DQWEB = (() => {
       ensure(
         [...new Set(batch.rows.map((r) => r.key))].every((k) =>
           Number.isFinite(
-            calculate(batch, k, db.terms[month + "|" + k]).estimate,
+            calculate(
+              batch,
+              k,
+              db.terms[month + "|" + k],
+              null,
+              dqSummarizeApprovedDeductions_(db.deductions, month, k),
+            ).estimate,
           ),
         ),
         "Còn thiếu cấu hình lương.",
@@ -1498,6 +2322,17 @@ const DQWEB = (() => {
     const p = db.salaryProfiles && db.salaryProfiles[key];
     return (p && p.team) || "";
   }
+  function dqCheckDeptScope_(d, uAccess, key, teamMap = null) {
+    if (!uAccess || uAccess.isGlobal) return true;
+    if (uAccess.teamScope === "inside" || uAccess.teamScope === "outside") {
+      const team =
+        teamMap && teamMap.has(key)
+          ? teamMap.get(key)
+          : employeeTeamOf(d, key);
+      return team === uAccess.teamScope;
+    }
+    return true;
+  }
   function userNotices(db, u) {
     const access = dqResolveUserAccess_(u);
     return (db.notifications || [])
@@ -1511,10 +2346,10 @@ const DQWEB = (() => {
             "";
           if (inferredBranch && !access.branches.includes(inferredBranch))
             return false;
-          if (access.teamScope === "inside") {
+          if (access.teamScope === "inside" || access.teamScope === "outside") {
             const keyMatch = (String(n.message || "").match(/\b(?:NVK|LVT|CLT|CTDM)\|[^\s·]+/) || [])[0] || "";
             const team = n.team || (keyMatch ? employeeTeamOf(db, keyMatch) : "");
-            if (team !== "inside" && (team || keyMatch)) return false;
+            if (team !== access.teamScope && (team || keyMatch)) return false;
           }
           return true;
         }
@@ -1570,10 +2405,17 @@ const DQWEB = (() => {
     };
     const ensureKeyInScope = (key) => {
       const br = ensureBranchInScope(String(key || "").split("|")[0]);
-      if (!access.isGlobal && access.teamScope === "inside") {
+      if (
+        !access.isGlobal &&
+        (access.teamScope === "inside" || access.teamScope === "outside")
+      ) {
         ensure(
-          employeeTeamOf(db, key) === "inside",
-          "Quyền quản lý bếp chỉ thao tác với nhân viên Team trong (Bếp).",
+          dqCheckDeptScope_(db, access, key),
+          "Quyền quản lý bộ phận chỉ thao tác với nhân viên " +
+            (access.teamScope === "inside"
+              ? "Team trong (Bếp)"
+              : "Team ngoài (PV/Quầy)") +
+            ".",
         );
       }
       return br;
@@ -1631,7 +2473,13 @@ const DQWEB = (() => {
         ),
         "Mục này đã có yêu cầu đang chờ xử lý.",
       );
-      const e = calculate(batch, u.key, db.terms[month + "|" + u.key]);
+      const e = calculate(
+        batch,
+        u.key,
+        db.terms[month + "|" + u.key],
+        null,
+        dqSummarizeApprovedDeductions_(db.deductions, month, u.key),
+      );
       const snapshot =
         kind === "attendance"
           ? e.rows.find((r) => r.date === target)
@@ -1658,6 +2506,20 @@ const DQWEB = (() => {
         r.id,
         { branch: reqBranch, team: employeeTeamOf(db, u.key) },
       );
+      dqRecordAudit_(db, u, {
+        action: "request-create",
+        targetType: "request",
+        targetId: r.id,
+        targetName: u.name || u.key,
+        branch: reqBranch,
+        team: employeeTeamOf(db, u.key),
+        employeeKey: u.key,
+        period: month,
+        beforeData: null,
+        afterData: { kind, target, status: "open", reason: r.reason },
+        summary: "Gửi yêu cầu kiểm tra " + kind + " (" + target + ") · " + month,
+        reason: r.reason,
+      });
       return { ok: true, id: r.id };
     }
     if (action === "/api/admin/request") {
@@ -1684,6 +2546,20 @@ const DQWEB = (() => {
         r.period + " · " + r.reply,
         r.id,
       );
+      dqRecordAudit_(db, u, {
+        action: "request-respond",
+        targetType: "request",
+        targetId: r.id,
+        targetName: r.name || r.key,
+        branch: String(r.key || "").split("|")[0],
+        team: employeeTeamOf(db, r.key),
+        employeeKey: r.key,
+        period: r.period,
+        beforeData: before,
+        afterData: { status: r.status, reply: r.reply },
+        summary: "Phản hồi yêu cầu " + r.id + " (" + before.status + " → " + r.status + ")",
+        reason: r.reply,
+      });
       return {
         ok: true,
         id: r.id,
@@ -1704,7 +2580,13 @@ const DQWEB = (() => {
         batch?.published && batch.rows.some((r) => r.key === key),
         "Công bố bảng lương đã kiểm tra trước khi ghi thanh toán.",
       );
-      const e = calculate(batch, key, db.terms[month + "|" + key]),
+      const e = calculate(
+          batch,
+          key,
+          db.terms[month + "|" + key],
+          null,
+          dqSummarizeApprovedDeductions_(db.deductions, month, key),
+        ),
         sum = paymentSummary(db, key, month, e.estimate),
         value = amount(b.amount, "Số đã trả");
       const date = text(b.date, 10),
@@ -1737,6 +2619,18 @@ const DQWEB = (() => {
         Number.isFinite(e.estimate) && value > 0 && value <= sum.remaining,
         "Số đã trả phải lớn hơn 0 và không vượt phần còn lại.",
       );
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Ghi nhận thanh toán " +
+          value.toLocaleString("vi-VN") +
+          " đ cho " +
+          key +
+          " kỳ " +
+          month +
+          ".",
+      );
+      if (confirmReq) return confirmReq;
       const p = {
         id: workflowId(db, "payment"),
         operationId: b.operationId,
@@ -1758,7 +2652,161 @@ const DQWEB = (() => {
         month + " · " + value.toLocaleString("vi-VN") + " đ · " + date,
         p.id,
       );
+      dqRecordAudit_(db, u, {
+        action: "payment",
+        targetType: "payment",
+        targetId: p.id,
+        targetName: e.name || key,
+        branch,
+        team: employeeTeamOf(db, key),
+        employeeKey: key,
+        period: month,
+        beforeData: { paid: sum.paid, remaining: sum.remaining },
+        afterData: {
+          paid: sum.paid + value,
+          remaining: Math.max(0, sum.remaining - value),
+          amount: value,
+          date,
+        },
+        summary:
+          "Thanh toán " +
+          value.toLocaleString("vi-VN") +
+          " đ cho " +
+          (e.name || key) +
+          " (" +
+          month +
+          ")",
+        reason: p.note,
+        confirmed: b.confirmed === true,
+      });
       return { ok: true, id: p.id };
+    }
+    if (action === "/api/admin/payments-bulk") {
+      ensure(
+        access.isPortalUser && access.permissions.canPay,
+        "Chỉ Chủ đầu tư, Tổng quản lý hoặc Kế toán mới được ghi nhận thanh toán.",
+      );
+      const items = Array.isArray(b.items) ? b.items : [];
+      ensure(items.length > 0 && items.length <= 200, "Chọn từ 1 đến 200 nhân sự để thanh toán hàng loạt.");
+      const date = text(b.date, 10),
+        dateValue = new Date(date + "T00:00:00Z");
+      ensure(
+        /^20\d{2}-\d{2}-\d{2}$/.test(date) &&
+          Number.isFinite(dateValue.getTime()) &&
+          dateValue.toISOString().slice(0, 10) === date,
+        "Ngày thanh toán không hợp lệ.",
+      );
+      const bulkNote = String(b.note || "").trim()
+        ? text(b.note, 1000)
+        : "Thanh toán hàng loạt";
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Thanh toán hàng loạt cho " + items.length + " nhân sự ngày " + date + ".",
+      );
+      if (confirmReq) return confirmReq;
+      db.payments = db.payments || [];
+      let count = 0,
+        skipped = 0,
+        totalPaid = 0;
+      const bulkKeys = [];
+      const bulkBranches = new Set();
+      const bulkPeriods = new Set();
+      const nowIso = new Date().toISOString();
+      const dedIdx = dqBuildDeductionIndex_(db.deductions);
+      items.forEach((it) => {
+        if (!it || typeof it !== "object") return;
+        const key = employeeKey(it.branch, it.employeeId),
+          branch = ensureBranchInScope(key.split("|")[0]),
+          month = period(it.period),
+          batch = db.batches[month + "|" + branch];
+        ensure(
+          batch?.published && batch.rows.some((r) => r.key === key),
+          "Công bố bảng lương " + branch + " · " + month + " trước khi ghi thanh toán.",
+        );
+        const opId = String(it.operationId || "");
+        ensure(/^[\w-]{8,100}$/.test(opId), "Thiếu mã lần ghi thanh toán.");
+        if (db.payments.some((p) => p.operationId === opId)) {
+          skipped++;
+          return;
+        }
+        const e = calculate(
+            batch,
+            key,
+            db.terms[month + "|" + key],
+            null,
+            dedIdx.get(month + "|" + key),
+          ),
+          sum = paymentSummary(db, key, month, e.estimate);
+        const rawAmt =
+          it.amount === undefined || it.amount === null || it.amount === ""
+            ? sum.remaining
+            : amount(it.amount, "Số đã trả");
+        if (!Number.isFinite(e.estimate) || rawAmt <= 0 || rawAmt > sum.remaining) {
+          skipped++;
+          return;
+        }
+        const p = {
+          id: workflowId(db, "payment"),
+          operationId: opId,
+          key,
+          period: month,
+          amount: rawAmt,
+          date,
+          note: String(it.note || "").trim() ? text(it.note, 1000) : bulkNote,
+          actor: u.id,
+          at: nowIso,
+          voided: false,
+        };
+        db.payments.push(p);
+        batch.updatedAt = nowIso;
+        count++;
+        totalPaid += rawAmt;
+        bulkKeys.push(key);
+        bulkBranches.add(branch);
+        bulkPeriods.add(month);
+        addWebNotice(
+          db,
+          key,
+          "Đã ghi nhận thanh toán",
+          month + " · " + rawAmt.toLocaleString("vi-VN") + " đ · " + date,
+          p.id,
+        );
+      });
+      ensure(count > 0 || skipped > 0, "Không có khoản thanh toán hợp lệ nào được ghi nhận.");
+      if (count > 0) {
+        const bList = [...bulkBranches];
+        const pList = [...bulkPeriods];
+        dqRecordAudit_(db, u, {
+          action: "payments-bulk",
+          targetType: "payment_batch",
+          targetId: date + "|" + (bList.length === 1 ? bList[0] : "ALL"),
+          targetName: count + " nhân sự",
+          branch: bList.length === 1 ? bList[0] : "ALL",
+          period: pList.length === 1 ? pList[0] : "",
+          beforeData: null,
+          afterData: {
+            count,
+            skipped,
+            totalPaid,
+            date,
+            branches: bList,
+            periods: pList,
+            sampleKeys: bulkKeys.slice(0, 15),
+          },
+          summary:
+            "Thanh toán hàng loạt " +
+            count +
+            " nhân sự, tổng " +
+            totalPaid.toLocaleString("vi-VN") +
+            " đ (" +
+            date +
+            ")",
+          reason: bulkNote,
+          confirmed: b.confirmed === true,
+        });
+      }
+      return { ok: true, count, skipped, totalPaid };
     }
     if (action === "/api/admin/payment-void") {
       ensure(
@@ -1768,6 +2816,12 @@ const DQWEB = (() => {
       const p = (db.payments || []).find((p) => p.id === b.id);
       ensure(p && !p.voided, "Không tìm thấy khoản thanh toán còn hiệu lực.");
       const pBranch = ensureBranchInScope(String(p.key || "").split("|")[0]);
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Hủy ghi nhận khoản thanh toán " + p.id + " (" + p.key + " · " + p.period + ").",
+      );
+      if (confirmReq) return confirmReq;
       p.voidReason = text(b.reason, 1000);
       p.voided = true;
       p.voidedBy = u.id;
@@ -1782,6 +2836,33 @@ const DQWEB = (() => {
         p.period + " · " + p.voidReason,
         p.id,
       );
+      dqRecordAudit_(db, u, {
+        action: "payment-void",
+        targetType: "payment",
+        targetId: p.id,
+        targetName: p.key,
+        branch: pBranch,
+        team: employeeTeamOf(db, p.key),
+        employeeKey: p.key,
+        period: p.period,
+        beforeData: { voided: false, amount: p.amount, date: p.date },
+        afterData: {
+          voided: true,
+          amount: p.amount,
+          date: p.date,
+          voidReason: p.voidReason,
+        },
+        summary:
+          "Hủy ghi nhận thanh toán " +
+          p.id +
+          " (" +
+          p.amount.toLocaleString("vi-VN") +
+          " đ · " +
+          p.key +
+          ")",
+        reason: p.voidReason,
+        confirmed: b.confirmed === true,
+      });
       return { ok: true, id: p.id, reason: p.voidReason };
     }
     return null;
@@ -1920,6 +3001,7 @@ const DQWEB = (() => {
   }
   function linkedDbId_(nextId) {
     try {
+      if (nextId && dqIsSheetsSafeMode_()) return "";
       const commonId = DQ_SHEET_SOURCES[2]?.id;
       if (!commonId) return "";
       const book = SpreadsheetApp.openById(commonId);
@@ -1978,6 +3060,21 @@ const DQWEB = (() => {
         ? db.employeeAliases
         : {};
     db.audit = Array.isArray(db.audit) ? db.audit : [];
+    db.deductions = Array.isArray(db.deductions) ? db.deductions : [];
+    db.hrProfiles =
+      db.hrProfiles &&
+      typeof db.hrProfiles === "object" &&
+      !Array.isArray(db.hrProfiles)
+        ? db.hrProfiles
+        : {};
+    db.hrHistory = Array.isArray(db.hrHistory) ? db.hrHistory : [];
+    db.resignedArchive =
+      db.resignedArchive &&
+      typeof db.resignedArchive === "object" &&
+      !Array.isArray(db.resignedArchive)
+        ? db.resignedArchive
+        : {};
+    db.uniformLedger = Array.isArray(db.uniformLedger) ? db.uniformLedger : [];
     for (const [k, b] of Object.entries(seed.batches || {})) {
       if (!db.batches[k]) db.batches[k] = b;
     }
@@ -2045,6 +3142,7 @@ const DQWEB = (() => {
   function dqBuildAuthMeta_(db, rev) {
     const users = Array.isArray(db?.users) ? db.users : [];
     const salts = {};
+    const loginUsers = {};
     let hasOwner = false;
     for (let i = 0; i < users.length; i++) {
       const u = users[i];
@@ -2052,9 +3150,30 @@ const DQWEB = (() => {
       if (dqResolveUserAccess_(u).roleGroup === "owner") hasOwner = true;
       if (u.id && u.active && !u.needsReset && u.salt) {
         salts[u.id] = u.salt;
+        if (u.hash) {
+          loginUsers[u.id] = {
+            id: u.id,
+            name: u.name || "",
+            key: u.key || null,
+            role: u.role || "employee",
+            roleKey: u.roleKey || "",
+            branches: Array.isArray(u.branches) ? u.branches : undefined,
+            ...(u.teamScope ? { teamScope: u.teamScope } : {}),
+            isRootOwner: !!u.isRootOwner,
+            active: true,
+            pending: !!u.pending,
+            needsReset: false,
+            hash: u.hash,
+            revision: u.revision || 0,
+          };
+        }
       }
     }
-    return { rev: rev || "", setupRequired: !hasOwner, salts };
+    const meta = { rev: rev || "", setupRequired: !hasOwner, salts, loginUsers };
+    if (JSON.stringify(meta).length >= 88000) {
+      delete meta.loginUsers;
+    }
+    return meta;
   }
   function dqSaveAuthMeta_(db, rev) {
     try {
@@ -2116,9 +3235,12 @@ const DQWEB = (() => {
     if (rev) {
       const cached = dqGetDbCache_(rev);
       if (cached) {
-        return cached._seedMergedV2 === 2
-          ? cached
-          : mergeMigrationSeed_(cached, true);
+        const resCached =
+          cached._seedMergedV2 === 2
+            ? cached
+            : mergeMigrationSeed_(cached, true);
+        dqLastCuiFtTaxDefault_ = dqGetCuiFtTaxDefault_(resCached);
+        return resCached;
       }
     }
     const book = storage();
@@ -2134,6 +3256,11 @@ const DQWEB = (() => {
           deletedEmployees: {},
           employeeAliases: {},
           audit: [],
+          deductions: [],
+          hrProfiles: {},
+          hrHistory: [],
+          resignedArchive: {},
+          uniformLedger: [],
         },
         false,
       );
@@ -2178,6 +3305,7 @@ const DQWEB = (() => {
       } catch (e) {}
     }
     dqSaveAuthMeta_(merged, initRev);
+    dqLastCuiFtTaxDefault_ = dqGetCuiFtTaxDefault_(merged);
     return merged;
   }
   function write(db) {
@@ -2209,14 +3337,1739 @@ const DQWEB = (() => {
       sh.insertRowsAfter(sh.getMaxRows(), rows.length - sh.getMaxRows());
     sh.getRange(1, 1, rows.length, 2).setValues(rows);
     SpreadsheetApp.flush();
-    linkedDbId_(book.getId());
+    if (!dqIsSheetsSafeMode_()) {
+      linkedDbId_(book.getId());
+    }
     const nextRev = random().slice(0, 16);
     props().setProperty("DQ_DB_CACHE_REV", nextRev);
     dqPutDbCache_(raw, nextRev);
     dqSaveAuthMeta_(db, nextRev);
   }
+  function dqRecordAudit_(d, u, entry) {
+    d.audit = Array.isArray(d.audit) ? d.audit : [];
+    const actorObj =
+      typeof u === "object" && u
+        ? u
+        : { id: String(u || "system"), name: String(u || "system") };
+    const uAccess = dqResolveUserAccess_(actorObj);
+    const e = entry || {};
+    const empKey = String(e.employeeKey || "").trim();
+    const rawBr = e.branch ? String(e.branch).trim() : "";
+    const inferredBranch =
+      rawBr && rawBr !== "ALL"
+        ? dqNormalizeBranch_(rawBr) || rawBr
+        : empKey && empKey.includes("|")
+          ? dqNormalizeBranch_(empKey.split("|")[0]) || empKey.split("|")[0]
+          : "ALL";
+    const inferredTeam =
+      e.team !== undefined
+        ? String(e.team || "")
+        : empKey
+          ? employeeTeamOf(d, empKey)
+          : "";
+    const sumStr = String(e.summary || "").slice(0, 500);
+    const rec = {
+      id: workflowId(d, "audit"),
+      at: new Date().toISOString(),
+      actor: String(actorObj.id || "system"),
+      actorName: String(actorObj.name || actorObj.id || "system"),
+      role: uAccess.roleKey,
+      roleLabel: uAccess.roleLabel,
+      branch: String(inferredBranch || "ALL"),
+      team: inferredTeam,
+      action: String(e.action || "unknown"),
+      targetType: String(e.targetType || ""),
+      targetId: String(e.targetId || ""),
+      targetName: String(e.targetName || ""),
+      employeeKey: empKey,
+      period: String(e.period || ""),
+      beforeData: e.beforeData !== undefined ? e.beforeData : null,
+      afterData: e.afterData !== undefined ? e.afterData : null,
+      summary: sumStr,
+      reason: String(e.reason || "").slice(0, 500),
+      confirmed: e.confirmed === true,
+      detail: String(e.detail || sumStr || "").slice(0, 1500),
+    };
+    d.audit.push(rec);
+    if (d.audit.length > 3000) {
+      d.audit = d.audit.slice(-3000);
+    }
+    if (d.audit.length > 1) {
+      let serializedLen = JSON.stringify(d.audit).length;
+      while (serializedLen > 350000 && d.audit.length > 1) {
+        const avgBytes = Math.max(
+          100,
+          Math.floor(serializedLen / d.audit.length),
+        );
+        const dropCount = Math.max(
+          1,
+          Math.min(
+            d.audit.length - 1,
+            Math.ceil((serializedLen - 350000) / avgBytes),
+          ),
+        );
+        d.audit = d.audit.slice(dropCount);
+        serializedLen = JSON.stringify(d.audit).length;
+      }
+    }
+    return rec;
+  }
   function record(d, actor, action, detail) {
-    d.audit.push({ at: new Date().toISOString(), actor, action, detail });
+    const actorUser =
+      typeof actor === "object" && actor
+        ? actor
+        : (d.users || []).find((x) => x && x.id === actor) || {
+            id: actor,
+            name: actor,
+          };
+    return dqRecordAudit_(d, actorUser, {
+      action,
+      targetType: "system",
+      targetId: String(actorUser.id || ""),
+      summary: String(detail || "").slice(0, 500),
+      detail: String(detail || "").slice(0, 1500),
+    });
+  }
+  function dqAuditEntryBranch_(entry) {
+    if (!entry) return "";
+    if (entry.branch && entry.branch !== "ALL") {
+      return dqNormalizeBranch_(entry.branch) || entry.branch;
+    }
+    if (entry.employeeKey && entry.employeeKey.includes("|")) {
+      return (
+        dqNormalizeBranch_(entry.employeeKey.split("|")[0]) ||
+        entry.employeeKey.split("|")[0]
+      );
+    }
+    const tidMatch = String(entry.targetId || "").match(
+      /\b(NVK|LVT|CLT|CTDM)\b/,
+    );
+    if (tidMatch) return tidMatch[1];
+    const detMatch = String(entry.detail || "").match(
+      /\b(NVK|LVT|CLT|CTDM)(?:\||-|\b)/,
+    );
+    return detMatch ? detMatch[1] : "";
+  }
+  function dqAuditEntryInScope_(d, u, uAccess, entry, teamByKey = null) {
+    if (!entry) return false;
+    if (uAccess.isGlobal) return true;
+    if (entry.actor === u.id) return true;
+    const br = dqAuditEntryBranch_(entry);
+    if (!br || !uAccess.branches.includes(br)) return false;
+    if (uAccess.teamScope === "inside" || uAccess.teamScope === "outside") {
+      const empKey =
+        entry.employeeKey ||
+        (String(entry.detail || "").match(
+          /\b(?:NVK|LVT|CLT|CTDM)\|[^"\s,}]+/,
+        ) || [])[0] ||
+        "";
+      const team =
+        entry.team ||
+        (empKey
+          ? teamByKey && teamByKey.has(empKey)
+            ? teamByKey.get(empKey)
+            : employeeTeamOf(d, empKey)
+          : "");
+      return team === uAccess.teamScope;
+    }
+    return true;
+  }
+  function dqQueryAudit_(d, u, uAccess, b) {
+    const allGroups = dqEmployeeGroups_(d);
+    const teamByKey = new Map(allGroups.map((g) => [g.key, g.team]));
+    const scoped = (Array.isArray(d.audit) ? d.audit : [])
+      .filter((entry) => dqAuditEntryInScope_(d, u, uAccess, entry, teamByKey));
+
+    // Composite key concurrent-edit detection across RBAC-scoped entries
+    const compositeActors = new Map();
+    const compositeMeta = new Map();
+    const compositeKeyOf = (entry) => {
+      const tType = String(entry.targetType || "").trim();
+      const tKey = String(entry.employeeKey || entry.targetId || "").trim();
+      if (!tType || !tKey || tKey === "-" || tType === "system") return "";
+      return tType + "|" + (entry.period || "-") + "|" + tKey;
+    };
+    for (let i = 0; i < scoped.length; i++) {
+      const entry = scoped[i];
+      const ck = compositeKeyOf(entry);
+      if (!ck) continue;
+      let actorSet = compositeActors.get(ck);
+      if (!actorSet) {
+        actorSet = new Set();
+        compositeActors.set(ck, actorSet);
+      }
+      if (entry.actor) actorSet.add(entry.actor);
+      const prevMeta = compositeMeta.get(ck);
+      const count = (prevMeta ? prevMeta.count : 0) + 1;
+      compositeMeta.set(ck, {
+        compositeKey: ck,
+        targetType: entry.targetType,
+        period: entry.period || "",
+        targetId: entry.targetId || "",
+        targetName: entry.targetName || entry.employeeKey || entry.targetId || "",
+        employeeKey: entry.employeeKey || "",
+        branch: dqAuditEntryBranch_(entry) || entry.branch || "ALL",
+        count,
+        lastAt:
+          prevMeta && prevMeta.lastAt > String(entry.at || "")
+            ? prevMeta.lastAt
+            : String(entry.at || ""),
+      });
+    }
+    const concurrentEdits = [];
+    for (const [ck, actorSet] of compositeActors.entries()) {
+      if (actorSet.size >= 2) {
+        const meta = compositeMeta.get(ck);
+        concurrentEdits.push({
+          ...meta,
+          actors: [...actorSet],
+        });
+      }
+    }
+    concurrentEdits.sort((a, z) => String(z.lastAt).localeCompare(String(a.lastAt)));
+
+    // Facets across RBAC-scoped entries
+    const actionsSet = new Set();
+    const actorsMap = new Map();
+    const branchesSet = new Set();
+    for (let i = 0; i < scoped.length; i++) {
+      const entry = scoped[i];
+      if (entry.action) actionsSet.add(entry.action);
+      if (entry.actor && !actorsMap.has(entry.actor)) {
+        actorsMap.set(entry.actor, {
+          id: entry.actor,
+          name: entry.actorName || entry.actor,
+        });
+      }
+      const br = dqAuditEntryBranch_(entry);
+      if (br) branchesSet.add(br);
+    }
+
+    const fromDate = String(b?.fromDate || "").trim();
+    const toDate = String(b?.toDate || "").trim();
+    const branchFilter = b?.branch
+      ? dqNormalizeBranch_(b.branch) || String(b.branch).trim().toUpperCase()
+      : "";
+    const actorFilter = String(b?.actor || "").trim();
+    const empFilter = String(b?.employee || "").trim();
+    const empFilterFold = dqGroupFold_(empFilter);
+    const actionFilter = String(b?.action || "").trim();
+    const targetTypeFilter = String(b?.targetType || "").trim();
+    const qFilter = dqGroupFold_(b?.q || "");
+
+    const vnDateOf = (iso) => {
+      const ms = Date.parse(String(iso || ""));
+      if (!Number.isFinite(ms)) return String(iso || "").slice(0, 10);
+      return new Date(ms + 7 * 3600000).toISOString().slice(0, 10);
+    };
+
+    const filtered = [];
+    for (let i = scoped.length - 1; i >= 0; i--) {
+      const entry = scoped[i];
+      if (fromDate && vnDateOf(entry.at) < fromDate) continue;
+      if (toDate && vnDateOf(entry.at) > toDate) continue;
+      if (branchFilter) {
+        const eb = dqAuditEntryBranch_(entry);
+        if (eb !== branchFilter && entry.branch !== branchFilter) continue;
+      }
+      if (actorFilter && entry.actor !== actorFilter) continue;
+      if (actionFilter && entry.action !== actionFilter) continue;
+      if (targetTypeFilter && entry.targetType !== targetTypeFilter) continue;
+      if (empFilter) {
+        const ek = String(entry.employeeKey || "");
+        const tnFold = dqGroupFold_(entry.targetName || "");
+        const tid = String(entry.targetId || "");
+        if (
+          ek !== empFilter &&
+          !ek.includes(empFilter) &&
+          !tid.includes(empFilter) &&
+          !tnFold.includes(empFilterFold)
+        ) {
+          continue;
+        }
+      }
+      if (qFilter) {
+        const hay = dqGroupFold_(
+          [
+            entry.actor,
+            entry.actorName,
+            entry.roleLabel,
+            entry.branch,
+            entry.action,
+            entry.targetType,
+            entry.targetId,
+            entry.targetName,
+            entry.employeeKey,
+            entry.period,
+            entry.summary,
+            entry.reason,
+            entry.detail,
+          ].join(" "),
+        );
+        if (!hay.includes(qFilter)) continue;
+      }
+      const ck = compositeKeyOf(entry);
+      const actors = ck ? compositeActors.get(ck) : null;
+      const isConcurrent = !!(actors && actors.size >= 2);
+      filtered.push({
+        ...entry,
+        concurrentEdit: isConcurrent,
+        concurrentActors: isConcurrent ? [...actors] : [],
+      });
+    }
+
+    const page = Math.max(1, parseInt(b?.page, 10) || 1);
+    const pageSize = Math.min(200, Math.max(1, parseInt(b?.pageSize, 10) || 50));
+    const items = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+    return {
+      ok: true,
+      total: filtered.length,
+      page,
+      pageSize,
+      items,
+      facets: {
+        actions: [...actionsSet].sort(),
+        actors: [...actorsMap.values()].sort((a, z) =>
+          String(a.id).localeCompare(String(z.id)),
+        ),
+        branches: [...branchesSet].sort(),
+      },
+      concurrentEdits,
+    };
+  }
+
+  function dqBuildAnnualSalaryReport_(d, uAccess, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const normBr = (v) => (v ? dqNormalizeBranch_(v) || String(v).trim() : "");
+    const allowedBranches = Array.isArray(uAccess.branches) && uAccess.branches.length
+      ? uAccess.branches.slice()
+      : uAccess.isGlobal
+        ? DQ_BRANCHES.slice()
+        : [];
+    const reqBranch = normBr(o.branch);
+    if (reqBranch) {
+      ensure(DQ_BRANCHES.includes(reqBranch), "Chi nhánh không hợp lệ: " + reqBranch + ".");
+      ensure(
+        uAccess.isGlobal || allowedBranches.includes(reqBranch),
+        "Bạn không có quyền xem dữ liệu chi nhánh " + reqBranch + ".",
+      );
+    }
+    const targetBranches = reqBranch ? [reqBranch] : allowedBranches;
+    const targetBranchSet = new Set(targetBranches);
+
+    const allGroups = dqEmployeeGroups_(d);
+    const groupByKey = new Map(allGroups.map((g) => [g.key, g]));
+    const teamByKey = new Map(allGroups.map((g) => [g.key, g.team]));
+    const inTeamScope = (k) => dqCheckDeptScope_(d, uAccess, k, teamByKey);
+
+    const yearSet = new Set([String(new Date().getFullYear())]);
+    const batchYearSet = new Set();
+    for (const batch of Object.values(d.batches || {})) {
+      if (!batch || !/^\d{4}-\d{2}$/.test(String(batch.period || ""))) continue;
+      if (!targetBranchSet.has(normBr(batch.branch))) continue;
+      const y = String(batch.period).slice(0, 4);
+      yearSet.add(y);
+      if (Array.isArray(batch.rows) && batch.rows.length > 0) batchYearSet.add(y);
+    }
+    for (const p of d.payments || []) {
+      if (!p || p.voided || !/^\d{4}-\d{2}$/.test(String(p.period || ""))) continue;
+      const br = normBr(String(p.key || "").split("|")[0]);
+      if (!targetBranchSet.has(br)) continue;
+      yearSet.add(String(p.period).slice(0, 4));
+    }
+    const availableYears = [...yearSet].sort((a, z) => z.localeCompare(a));
+    const latestBatchYear = [...batchYearSet].sort((a, z) => z.localeCompare(a))[0];
+    const reqYear = o.year != null ? String(o.year).trim() : "";
+    const year = /^\d{4}$/.test(reqYear) ? reqYear : latestBatchYear || availableYears[0];
+    if (!availableYears.includes(year)) {
+      availableYears.push(year);
+      availableYears.sort((a, z) => z.localeCompare(a));
+    }
+
+    const filterTeam = o.team != null ? String(o.team).trim() : "";
+    const filterEmp = o.employment != null ? String(o.employment).trim().toUpperCase() : "";
+    const filterQ = dqGroupFold_(o.q || "");
+
+    const usersByKey = new Map();
+    for (const usr of d.users || []) {
+      if (usr && usr.key && !usersByKey.has(usr.key)) usersByKey.set(usr.key, usr);
+    }
+    const profiles = d.salaryProfiles || {};
+    const dedIdx = dqBuildDeductionIndex_(d.deductions);
+    const crossBranchMap = dqBuildCrossBranchActivityMap_(d);
+    const excludeResignedOver1Month = o.excludeResignedOver1Month === true;
+
+    const months = [];
+    const monthByMm = new Map();
+    for (let m = 1; m <= 12; m++) {
+      const mm = String(m).padStart(2, "0");
+      const period = year + "-" + mm;
+      const meta = {
+        month: m,
+        mm,
+        period,
+        presentBranches: [],
+        missingBranches: [],
+        publishedBranches: [],
+        lockedBranches: [],
+        employeeCount: 0,
+        totalEstimate: 0,
+        totalPaid: 0,
+        totalRemaining: 0,
+        totalOverpaid: 0,
+        status: "missing",
+      };
+      months.push(meta);
+      monthByMm.set(mm, meta);
+    }
+
+    const empMap = new Map();
+    const empKeysByBaseKey = new Map();
+    const getOrCreateEmp = (baseKey, fallbackName, metaInfo) => {
+      const cleanFallback = String(fallbackName || "").trim();
+      const isRealName = Boolean(
+        cleanFallback &&
+          cleanFallback !== baseKey &&
+          cleanFallback !== String(baseKey || "").split("|").slice(1).join("|"),
+      );
+      const existingKeys = empKeysByBaseKey.get(baseKey) || [];
+      let matchedKey = "";
+      if (existingKeys.length) {
+        if (!isRealName) {
+          matchedKey = existingKeys[0];
+        } else {
+          for (const ek of existingKeys) {
+            const ex = empMap.get(ek);
+            if (ex && (!ex.name || ex.name === ek || ex.name === ex.employeeId || dqNamesLikelySame_(ex.name, cleanFallback))) {
+              matchedKey = ek;
+              break;
+            }
+          }
+        }
+      }
+      if (matchedKey && empMap.has(matchedKey)) {
+        const existing = empMap.get(matchedKey);
+        const isNewerWork = Boolean(
+          metaInfo &&
+            metaInfo.hasWork &&
+            metaInfo.period &&
+            (!existing.latestActivePeriod || metaInfo.period >= existing.latestActivePeriod),
+        );
+        if (
+          isRealName &&
+          (!existing.name ||
+            existing.name === matchedKey ||
+            existing.name === existing.employeeId ||
+            isNewerWork)
+        ) {
+          existing.name = cleanFallback;
+        }
+        if (isNewerWork) {
+          existing.latestActivePeriod = metaInfo.period;
+          if (metaInfo.team) existing.team = metaInfo.team;
+          if (metaInfo.employment) existing.employment = metaInfo.employment;
+        }
+        return existing;
+      }
+      let targetKey = baseKey;
+      let isSplit = false;
+      if (existingKeys.length > 0 && isRealName) {
+        isSplit = true;
+        const slug = dqGroupFold_(cleanFallback).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || String(existingKeys.length + 1);
+        targetKey = baseKey + "::" + slug;
+        if (empMap.has(targetKey)) {
+          targetKey = baseKey + "::" + slug + "_" + (existingKeys.length + 1);
+        }
+        for (const ek of existingKeys) {
+          const ex = empMap.get(ek);
+          if (ex) {
+            ex.idSplitConflict = true;
+            ex.baseKey = baseKey;
+          }
+        }
+      }
+      const parts = String(baseKey || "").split("|");
+      const br = normBr(parts[0]) || parts[0] || "";
+      const empId = parts.slice(1).join("|");
+      const grp = groupByKey.get(baseKey);
+      const prof = profiles[baseKey];
+      const usr = usersByKey.get(baseKey);
+      const displayName =
+        (isRealName ? cleanFallback : "") ||
+        String(prof?.name || "").trim() ||
+        String(grp?.name || "").trim() ||
+        String(usr?.name || "").trim() ||
+        cleanFallback ||
+        baseKey;
+      const rec = {
+        key: targetKey,
+        baseKey,
+        idSplitConflict: isSplit,
+        branch: br,
+        employeeId: empId,
+        name: displayName,
+        team: (metaInfo && metaInfo.team) || grp?.team || "",
+        employment: (metaInfo && metaInfo.employment) || grp?.employment || "",
+        latestActivePeriod: metaInfo && metaInfo.hasWork ? metaInfo.period || "" : "",
+        months: {},
+        monthsWithPayroll: 0,
+        monthsPaid: 0,
+        monthsPublished: 0,
+        totalEstimate: 0,
+        totalPaid: 0,
+        totalRemaining: 0,
+        totalOverpaid: 0,
+        totalRegular: 0,
+        totalOt: 0,
+        totalDays: 0,
+        totalHeldSalary: 0,
+        totalTetReserve: 0,
+        resignedMonths: [],
+        crossBranchMonths: [],
+        resignedOver1Month: false,
+        resignedSince: "",
+        rejoinedInMonth: "",
+        restoredFromArchive: false,
+      };
+      empMap.set(targetKey, rec);
+      existingKeys.push(targetKey);
+      empKeysByBaseKey.set(baseKey, existingKeys);
+      return rec;
+    };
+
+    const batchCountedEmpPeriod = new Set();
+    for (const meta of months) {
+      const period = meta.period;
+      const mm = meta.mm;
+      for (const br of targetBranches) {
+        const batch = (d.batches || {})[period + "|" + br];
+        const hasRows = !!(batch && Array.isArray(batch.rows) && batch.rows.length > 0);
+        if (!hasRows) {
+          meta.missingBranches.push(br);
+          continue;
+        }
+        meta.presentBranches.push(br);
+        if (batch.published) meta.publishedBranches.push(br);
+        if (batch.locked) meta.lockedBranches.push(br);
+        const rowsByKey = dqGroupRowsByKey_(batch.rows);
+        for (const [k, empRows] of rowsByKey.entries()) {
+          if (!inTeamScope(k)) continue;
+          const rawName =
+            empRows[0]?.name ||
+            groupByKey.get(k)?.name ||
+            profiles[k]?.name ||
+            "";
+          const empNameFold = dqGroupFold_(rawName);
+          const crossBrSet = empNameFold
+            ? crossBranchMap.branchesByKey.get(period + "|" + empNameFold)
+            : null;
+          const otherBranches = crossBrSet
+            ? [...crossBrSet].filter((ob) => ob !== br)
+            : [];
+          const hasCrossBranchWork = otherBranches.length > 0;
+          const c = calculate(
+            batch,
+            k,
+            (d.terms || {})[period + "|" + k],
+            empRows,
+            dedIdx.get(period + "|" + k),
+            {
+              hasCrossBranchWork,
+              position: d.hrProfiles?.[k]?.position || "",
+            },
+          );
+          const pay = paymentSummary(d, k, period, c.estimate);
+          const est = Number.isFinite(c.estimate) ? c.estimate : null;
+          const paid = Number(pay.paid) || 0;
+          const rem = Number.isFinite(pay.remaining) ? pay.remaining : null;
+          const over = Number.isFinite(pay.overpaid) ? pay.overpaid : null;
+          const reg = Number(c.regular) || 0;
+          const ot = Number(c.ot) || 0;
+          const basePay = Number(c.base) || 0;
+          const days = Number(c.days) || 0;
+          const held = Number(c.terms && c.terms.heldSalary) || 0;
+          const tet = Number(c.terms && c.terms.tetReserve) || 0;
+          const payCnt = (pay.records || []).filter((r) => !r.voided).length;
+          const noWorkInBranch = reg + ot <= 0 && basePay <= 0;
+          const workedElsewhere = noWorkInBranch && hasCrossBranchWork;
+          const resignedNoWork = noWorkInBranch && !hasCrossBranchWork;
+
+          const emp = getOrCreateEmp(k, c.name, {
+            period,
+            hasWork: reg + ot > 0 || basePay > 0 || hasCrossBranchWork,
+            team: c.terms?.team || groupByKey.get(k)?.team || "",
+            employment: c.terms?.employment || groupByKey.get(k)?.employment || "",
+          });
+          const monthNote = String((d.terms && d.terms[period + "|" + k]?.note) || empRows[0]?.warning || "").trim();
+          const markedResignedOrUnpaid = dqIsResignedOrUnpaidLeaveText_(rawName + " " + monthNote);
+          emp.months[mm] = {
+            period,
+            hasBatch: true,
+            published: !!batch.published,
+            locked: !!batch.locked,
+            estimate: est,
+            paid,
+            remaining: rem,
+            overpaid: over,
+            regular: reg,
+            ot,
+            days,
+            heldSalary: held,
+            tetReserve: tet,
+            paymentCount: payCnt,
+            allowanceExcluded: !!c.allowanceExcluded,
+            workedElsewhere,
+            otherBranches,
+            resignedNoWork,
+            note: monthNote,
+            markedResignedOrUnpaid,
+          };
+          if (workedElsewhere && !emp.crossBranchMonths.includes(mm)) {
+            emp.crossBranchMonths.push(mm);
+          }
+          if (resignedNoWork && !emp.resignedMonths.includes(mm)) {
+            emp.resignedMonths.push(mm);
+          }
+          emp.monthsWithPayroll += 1;
+          if (paid > 0) emp.monthsPaid += 1;
+          if (batch.published) emp.monthsPublished += 1;
+          if (est != null) emp.totalEstimate += est;
+          emp.totalPaid += paid;
+          if (rem != null) emp.totalRemaining += rem;
+          if (over != null) emp.totalOverpaid += over;
+          emp.totalRegular += reg;
+          emp.totalOt += ot;
+          emp.totalDays += days;
+          emp.totalHeldSalary += held;
+          emp.totalTetReserve += tet;
+
+          meta.employeeCount += 1;
+          if (est != null) meta.totalEstimate += est;
+          meta.totalPaid += paid;
+          if (rem != null) meta.totalRemaining += rem;
+          if (over != null) meta.totalOverpaid += over;
+          batchCountedEmpPeriod.add(period + "|" + k);
+        }
+      }
+      if (targetBranches.length > 0 && meta.presentBranches.length === targetBranches.length) {
+        meta.status = "complete";
+      } else if (meta.presentBranches.length > 0) {
+        meta.status = "partial";
+      } else {
+        meta.status = "missing";
+      }
+    }
+
+    // Include any non-voided payments in `year` even if the monthly payroll batch is missing/not yet imported
+    for (const p of d.payments || []) {
+      if (!p || p.voided) continue;
+      const period = String(p.period || "");
+      if (!period.startsWith(year + "-") || period.length !== 7) continue;
+      const mm = period.slice(5, 7);
+      const meta = monthByMm.get(mm);
+      if (!meta) continue;
+      const k = String(p.key || "");
+      const br = normBr(k.split("|")[0]);
+      if (!targetBranchSet.has(br) || !inTeamScope(k)) continue;
+      if (batchCountedEmpPeriod.has(period + "|" + k)) continue;
+      const amt = Number(p.amount) || 0;
+      if (amt <= 0) continue;
+      const emp = getOrCreateEmp(k, "");
+      if (!emp.months[mm]) {
+        emp.months[mm] = {
+          period,
+          hasBatch: false,
+          published: false,
+          locked: false,
+          estimate: null,
+          paid: 0,
+          remaining: null,
+          overpaid: null,
+          regular: 0,
+          ot: 0,
+          days: 0,
+          heldSalary: 0,
+          tetReserve: 0,
+          paymentCount: 0,
+          allowanceExcluded: false,
+          workedElsewhere: false,
+          otherBranches: [],
+          resignedNoWork: false,
+        };
+        emp.monthsPaid += 1;
+      }
+      emp.months[mm].paid += amt;
+      emp.months[mm].paymentCount += 1;
+      emp.totalPaid += amt;
+      meta.totalPaid += amt;
+    }
+
+    // Evaluate > 1 month resignation rule (3) & cross-branch active rule (1b) & separate archive storage
+    const archiveByName = d.resignedArchive && typeof d.resignedArchive === "object" ? d.resignedArchive : {};
+    const activeByNameFold = new Set();
+    const archivedList = [];
+    const archivedKeysToDrop = new Set();
+    const activeBranchMonths = new Map();
+    for (const br of DQ_BRANCHES) {
+      activeBranchMonths.set(
+        br,
+        months.filter((m) => {
+          const b = (d.batches || {})[year + "-" + m.mm + "|" + br];
+          return Boolean(b && Array.isArray(b.rows) && b.rows.length > 0);
+        }).map((m) => m.mm),
+      );
+    }
+
+    for (const emp of empMap.values()) {
+      const nf = dqGroupFold_(emp.name);
+      const brMonths = activeBranchMonths.get(emp.branch) || [];
+      let lastActiveMm = "";
+      let consecNoWork = 0;
+      let resignedOver1MonthSince = "";
+      let rejoinedInMonth = "";
+      let resignedReason = "";
+      for (const mm of brMonths) {
+        const cell = emp.months[mm];
+        const hasCross = Boolean(nf && crossBranchMap.activeSet.has(year + "-" + mm + "|" + nf));
+        const activeThisMonth = Boolean(
+          !(cell && cell.markedResignedOrUnpaid) &&
+            (hasCross ||
+              (cell &&
+                (cell.regular + cell.ot > 0 ||
+                  cell.workedElsewhere ||
+                  cell.paid > 0))),
+        );
+        if (activeThisMonth) {
+          if (consecNoWork >= 1 && resignedOver1MonthSince) {
+            rejoinedInMonth = mm;
+            resignedOver1MonthSince = "";
+            resignedReason = "";
+          }
+          lastActiveMm = mm;
+          consecNoWork = 0;
+        } else if (lastActiveMm || (cell && (cell.hasBatch || cell.markedResignedOrUnpaid))) {
+          consecNoWork += 1;
+          if (consecNoWork >= 1) {
+            if (!resignedOver1MonthSince) resignedOver1MonthSince = year + "-" + mm;
+            rejoinedInMonth = "";
+            resignedReason = cell && cell.markedResignedOrUnpaid
+              ? "Nghỉ ngang / Nghỉ không lương"
+              : "Không có dữ liệu tháng kế tiếp";
+          }
+        }
+      }
+      const nameOrHrUnpaid = dqIsResignedOrUnpaidLeaveText_(
+        emp.name +
+          " " +
+          String((d.hrProfiles && d.hrProfiles[emp.key]?.note) || "") +
+          " " +
+          String((profiles && profiles[emp.key]?.note) || ""),
+      );
+      if (nameOrHrUnpaid) {
+        if (!resignedOver1MonthSince) {
+          resignedOver1MonthSince = brMonths.length ? year + "-" + brMonths[brMonths.length - 1] : year;
+        }
+        rejoinedInMonth = "";
+        resignedReason = "Nghỉ ngang / Nghỉ không lương";
+      }
+      if (nf && archiveByName[nf] && (emp.totalRegular > 0 || emp.totalOt > 0 || emp.totalPaid > 0)) {
+        emp.restoredFromArchive = true;
+        emp.archivePreviousKey = archiveByName[nf].lastKey || "";
+      }
+      if (rejoinedInMonth) {
+        emp.rejoinedInMonth = year + "-" + rejoinedInMonth;
+      }
+      if (resignedOver1MonthSince) {
+        emp.resignedOver1Month = true;
+        emp.resignedSince = resignedOver1MonthSince;
+        emp.resignedReason = resignedReason || "Không có dữ liệu tháng kế tiếp";
+        const archRec = {
+          key: emp.key,
+          branch: emp.branch,
+          employeeId: emp.employeeId,
+          name: emp.name,
+          nameFold: nf,
+          team: emp.team,
+          employment: emp.employment,
+          lastActivePeriod: lastActiveMm ? year + "-" + lastActiveMm : "",
+          resignedSince: resignedOver1MonthSince,
+          resignedReason: emp.resignedReason,
+          totalPaid: emp.totalPaid,
+          totalEstimate: emp.totalEstimate,
+          totalRegular: Math.round(emp.totalRegular * 100) / 100,
+          totalOt: Math.round(emp.totalOt * 100) / 100,
+          monthsWithPayroll: emp.monthsWithPayroll,
+        };
+        archivedList.push(archRec);
+        const zeroFinancialYear =
+          emp.totalRegular === 0 &&
+          emp.totalOt === 0 &&
+          emp.totalPaid === 0 &&
+          emp.totalEstimate === 0;
+        if (zeroFinancialYear || excludeResignedOver1Month) {
+          archivedKeysToDrop.add(emp.key);
+        }
+      } else if (nf && (emp.totalRegular > 0 || emp.totalOt > 0)) {
+        activeByNameFold.add(nf);
+      }
+    }
+
+    for (const [nf, arch] of Object.entries(archiveByName)) {
+      if (!arch || typeof arch !== "object") continue;
+      if (activeByNameFold.has(nf)) continue;
+      if (archivedList.some((a) => a.nameFold === nf)) continue;
+      const archBr = normBr(arch.lastBranch || String(arch.lastKey || "").split("|")[0]);
+      if (archBr && !targetBranchSet.has(archBr)) continue;
+      if (arch.lastKey && !inTeamScope(arch.lastKey)) continue;
+      archivedList.push({
+        key: arch.lastKey || (archBr + "|" + (arch.lastId || "")),
+        branch: archBr,
+        employeeId: arch.lastId || String(arch.lastKey || "").split("|").slice(1).join("|"),
+        name: arch.name || "",
+        nameFold: nf,
+        team: arch.team || "",
+        employment: arch.employment || "",
+        lastActivePeriod: arch.lastActivePeriod || "",
+        resignedSince: arch.resignedSince || "",
+        totalPaid: Number(arch.totalPaid || 0),
+        totalEstimate: Number(arch.totalEstimate || 0),
+        totalRegular: Number(arch.totalRegular || 0),
+        totalOt: Number(arch.totalOt || 0),
+        monthsWithPayroll: Number(arch.monthsWithPayroll || 0),
+        fromStoredArchive: true,
+      });
+    }
+
+    const matchFilters = (e) => {
+      if (filterTeam === "__none__" && e.team) return false;
+      if (filterTeam && filterTeam !== "__none__" && e.team !== filterTeam) return false;
+      if (filterEmp && e.employment !== filterEmp) return false;
+      if (filterQ && !dqGroupFold_(e.name + " " + e.key).includes(filterQ)) return false;
+      return true;
+    };
+
+    const employees = [...empMap.values()]
+      .filter((e) => !archivedKeysToDrop.has(e.key) && matchFilters(e))
+      .map((e) => ({
+        ...e,
+        totalRegular: Math.round(e.totalRegular * 100) / 100,
+        totalOt: Math.round(e.totalOt * 100) / 100,
+        totalDays: Math.round(e.totalDays * 100) / 100,
+      }))
+      .sort(
+        (a, z) =>
+          z.totalPaid - a.totalPaid ||
+          z.totalEstimate - a.totalEstimate ||
+          String(a.name).localeCompare(String(z.name), "vi"),
+      );
+
+    const archivedEmployees = archivedList
+      .filter(matchFilters)
+      .sort((a, z) => String(a.branch).localeCompare(String(z.branch)) || String(a.name).localeCompare(String(z.name), "vi"));
+
+    const missingMonths = months.filter((m) => m.status === "missing").map((m) => m.mm);
+    const partialMonths = months.filter((m) => m.status === "partial").map((m) => m.mm);
+    const completeMonths = months.filter((m) => m.status === "complete").map((m) => m.mm);
+
+    const totals = {
+      employeeCount: employees.length,
+      archivedCount: archivedEmployees.length,
+      totalPaid: employees.reduce((s, e) => s + e.totalPaid, 0),
+      totalEstimate: employees.reduce((s, e) => s + e.totalEstimate, 0),
+      totalRemaining: employees.reduce((s, e) => s + e.totalRemaining, 0),
+      totalOverpaid: employees.reduce((s, e) => s + e.totalOverpaid, 0),
+      totalRegular: Math.round(employees.reduce((s, e) => s + e.totalRegular, 0) * 100) / 100,
+      totalOt: Math.round(employees.reduce((s, e) => s + e.totalOt, 0) * 100) / 100,
+      totalHeldSalary: employees.reduce((s, e) => s + e.totalHeldSalary, 0),
+      totalTetReserve: employees.reduce((s, e) => s + e.totalTetReserve, 0),
+      monthsWithAnyData: completeMonths.length + partialMonths.length,
+      missingMonthCount: missingMonths.length,
+      partialMonthCount: partialMonths.length,
+      completeMonthCount: completeMonths.length,
+    };
+
+    return {
+      year,
+      availableYears,
+      branch: reqBranch || "",
+      targetBranches,
+      months,
+      missingMonths,
+      partialMonths,
+      completeMonths,
+      employees,
+      archivedEmployees,
+      totals,
+    };
+  }
+
+  function dqScanMergeCandidates_(d, uAccess, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const normBr = (v) => (v ? dqNormalizeBranch_(v) || String(v).trim() : "");
+    const reqBr = normBr(o.branch);
+    const allowedBranches = Array.isArray(uAccess?.branches) && uAccess.branches.length
+      ? uAccess.branches
+      : uAccess?.isGlobal
+        ? DQ_BRANCHES
+        : [];
+    const targetBranches = reqBr ? [reqBr] : allowedBranches;
+    const targetSet = new Set(targetBranches);
+    const allGroups = dqEmployeeGroups_(d).filter(
+      (g) => g && g.key && targetSet.has(normBr(g.branch)) && dqCheckDeptScope_(d, uAccess, g.key),
+    );
+    const byBranchName = new Map();
+    for (const g of allGroups) {
+      const nf = dqGroupFold_(g.name);
+      if (!nf) continue;
+      const dk = g.branch + "|" + nf;
+      const arr = byBranchName.get(dk) || [];
+      arr.push(g);
+      byBranchName.set(dk, arr);
+    }
+    const splitMap = d.splitIdPairs && typeof d.splitIdPairs === "object" ? d.splitIdPairs : {};
+    const candidates = [];
+    for (const [dk, list] of byBranchName.entries()) {
+      if (list.length < 2) continue;
+      const numericFirst = list.slice().sort((a, z) => {
+        const aId = a.key.split("|").slice(1).join("|");
+        const zId = z.key.split("|").slice(1).join("|");
+        const aNum = /^\d+$/.test(aId) ? 1 : 0;
+        const zNum = /^\d+$/.test(zId) ? 1 : 0;
+        if (zNum !== aNum) return zNum - aNum;
+        return String(z.sourcePeriod || "").localeCompare(String(a.sourcePeriod || ""));
+      });
+      const target = numericFirst[0];
+      for (let i = 1; i < numericFirst.length; i++) {
+        const src = numericFirst[i];
+        if (dqResolveEmployeeAlias_(d, src.key) === dqResolveEmployeeAlias_(d, target.key)) continue;
+        const pairKey = [src.key, target.key].sort().join("||");
+        if (splitMap[pairKey]) continue;
+        candidates.push({
+          type: "duplicate_name_different_id",
+          branch: target.branch,
+          name: target.name,
+          sourceKey: src.key,
+          sourceId: src.key.split("|").slice(1).join("|"),
+          sourcePeriod: src.sourcePeriod || "",
+          targetKey: target.key,
+          targetId: target.key.split("|").slice(1).join("|"),
+          targetPeriod: target.sourcePeriod || "",
+        });
+      }
+    }
+    const archiveMatches = [];
+    const archMap = d.resignedArchive && typeof d.resignedArchive === "object" ? d.resignedArchive : {};
+    for (const g of allGroups) {
+      const nf = dqGroupFold_(g.name);
+      const arch = nf ? archMap[nf] : null;
+      if (arch && arch.lastKey && arch.lastKey !== g.key) {
+        archiveMatches.push({
+          type: "resigned_archive_rejoin",
+          branch: g.branch,
+          name: g.name,
+          archivedKey: arch.lastKey,
+          currentKey: g.key,
+          resignedSince: arch.resignedSince || "",
+        });
+      }
+    }
+    return { ok: true, candidates, archiveMatches };
+  }
+
+  function dqComputeAlerts_(d, uAccess, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const normBr = (v) => (v ? dqNormalizeBranch_(v) || String(v).trim() : "");
+    const filterBranch = normBr(o.branch);
+    const filterPeriod = o.period ? String(o.period).trim() : "";
+    const filterCategory = o.category ? String(o.category).trim() : "";
+    const filterSeverity = o.severity ? String(o.severity).trim() : "";
+    const includeSheetsCheck = o.includeSheetsCheck === true;
+
+    const isBranchAllowed = (br) => {
+      if (!br) return !!uAccess.isGlobal;
+      return !!(
+        uAccess.isGlobal ||
+        (Array.isArray(uAccess.branches) && uAccess.branches.includes(br))
+      );
+    };
+    const isEmpInScope = (key) => {
+      const br = String(key || "").split("|")[0];
+      if (!isBranchAllowed(br)) return false;
+      if (filterBranch && br !== filterBranch) return false;
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        return dqCheckDeptScope_(d, uAccess, key);
+      }
+      return true;
+    };
+
+    const alertMap = new Map();
+    const isValidIsoPeriod = (p) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(p || ""));
+    const isValidIsoDate = (s) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+      !Number.isNaN(Date.parse(s + "T00:00:00Z")) &&
+      new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
+    const addAlert = (a) => {
+      if (!a || !a.id || alertMap.has(a.id)) return;
+      if (filterCategory && a.category !== filterCategory) return;
+      if (filterSeverity && a.severity !== filterSeverity) return;
+      alertMap.set(a.id, a);
+    };
+
+    const deleted = d.deletedEmployees || {};
+    const allGroups = dqEmployeeGroups_(d).filter(
+      (g) => g && g.key && !deleted[g.key] && isEmpInScope(g.key),
+    );
+    const allBatches = Object.entries(d.batches || {});
+    const periodsWithBatches = new Set();
+    allBatches.forEach(([bKey, batch]) => {
+      const p = String((batch && batch.period) || String(bKey).split("|")[0] || "").trim();
+      if (isValidIsoPeriod(p)) periodsWithBatches.add(p);
+    });
+
+    // 1a. missing_branch_batch (high)
+    const targetPeriods = filterPeriod
+      ? [filterPeriod]
+      : [...periodsWithBatches].sort();
+    const scopedBranchList = filterBranch
+      ? isBranchAllowed(filterBranch)
+        ? [filterBranch]
+        : []
+      : uAccess.isGlobal
+        ? ["NVK", "LVT", "CLT", "CTDM"]
+        : (uAccess.branches || []).slice();
+    for (const per of targetPeriods) {
+      if (!periodsWithBatches.has(per)) continue;
+      for (const br of scopedBranchList) {
+        if (d.batches?.[per + "|" + br]) continue;
+        const activeInBr = allGroups.filter(
+          (g) =>
+            g.branch === br &&
+            (!g.sourcePeriod || String(g.sourcePeriod) <= per),
+        );
+        if (activeInBr.length > 0) {
+          addAlert({
+            id: "missing_branch_batch|" + per + "|" + br,
+            category: "missing_attendance",
+            rule: "missing_branch_batch",
+            severity: "high",
+            title: "Chi nhánh " + br + " chưa có bảng công kỳ " + per,
+            detail:
+              activeInBr.length +
+              " nhân viên đang hoạt động tại " +
+              br +
+              " nhưng kỳ " +
+              per +
+              " chưa nhập chấm công.",
+            branch: br,
+            employeeKey: "",
+            period: per,
+            targetTab: "payroll",
+            targetId: per + "|" + br,
+          });
+        }
+      }
+    }
+
+    // Iterate scoped batches for attendance, payroll mismatch, unpaid, salary config & malformed checks
+    for (const [bKey, batch] of allBatches) {
+      if (!batch || typeof batch !== "object") continue;
+      const bPeriod = String(batch.period || String(bKey).split("|")[0] || "").trim();
+      const bBranch = normBr(batch.branch || String(bKey).split("|")[1] || "");
+      if (filterBranch && bBranch !== filterBranch) continue;
+      if (filterPeriod && bPeriod !== filterPeriod) continue;
+      if (bBranch && !isBranchAllowed(bBranch)) continue;
+
+      // 5d. malformed_db_record on batch period key
+      if (!isValidIsoPeriod(bPeriod)) {
+        addAlert({
+          id: "malformed_db_record|batch|" + bKey,
+          category: "sync_or_format_error",
+          rule: "malformed_db_record",
+          severity: "high",
+          title: "Kỳ bảng công không hợp lệ: " + bKey,
+          detail: "Định dạng kỳ lương phải là YYYY-MM.",
+          branch: bBranch,
+          employeeKey: "",
+          period: bPeriod,
+          targetTab: "payroll",
+          targetId: bKey,
+        });
+        continue;
+      }
+
+      const rows = Array.isArray(batch.rows) ? batch.rows : [];
+      const rowsByKey = new Map();
+      let hasScopedRows = false;
+
+      for (let idx = 0; idx < rows.length; idx++) {
+        const r = rows[idx];
+        if (!r || !r.key || deleted[r.key]) {
+          if (!r || !r.key) {
+            addAlert({
+              id: "malformed_db_record|row_nokey|" + bKey + "|" + idx,
+              category: "sync_or_format_error",
+              rule: "malformed_db_record",
+              severity: "high",
+              title: "Dòng chấm công thiếu mã nhân viên (" + bBranch + " · " + bPeriod + ")",
+              detail: "Dòng thứ " + (idx + 1) + " bị thiếu employee key.",
+              branch: bBranch,
+              employeeKey: "",
+              period: bPeriod,
+              targetTab: "payroll",
+              targetId: bKey,
+            });
+          }
+          continue;
+        }
+        if (!isEmpInScope(r.key)) continue;
+        hasScopedRows = true;
+        if (!rowsByKey.has(r.key)) rowsByKey.set(r.key, []);
+        rowsByKey.get(r.key).push(r);
+
+        // 5d. malformed date / hours
+        const dateStr = String(r.date || "").trim();
+        const regNum = Number(r.regular);
+        const otNum = Number(r.ot);
+        if (
+          !isValidIsoDate(dateStr) ||
+          r.regular === null ||
+          r.ot === null ||
+          !Number.isFinite(regNum) ||
+          !Number.isFinite(otNum)
+        ) {
+          addAlert({
+            id: "malformed_db_record|row|" + bPeriod + "|" + r.key + "|" + (dateStr || idx),
+            category: "sync_or_format_error",
+            rule: "malformed_db_record",
+            severity: "high",
+            title: "Dữ liệu chấm công sai định dạng: " + (r.name || r.key),
+            detail:
+              "Ngày (" + (dateStr || "trống") + ") hoặc giờ công (" + r.regular + "/" + r.ot + ") không hợp lệ.",
+            branch: bBranch,
+            employeeKey: r.key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: r.key,
+          });
+        }
+
+        // 1c. incomplete_checkin_out (high)
+        const hasIn = !!String(r.in || "").trim();
+        const hasOut = !!String(r.out || "").trim();
+        if ((hasIn && !hasOut) || (!hasIn && hasOut)) {
+          addAlert({
+            id: "incomplete_checkin_out|" + r.key + "|" + (dateStr || idx),
+            category: "missing_attendance",
+            rule: "incomplete_checkin_out",
+            severity: "high",
+            title: "Thiếu giờ vào/ra: " + (r.name || r.key) + " (" + (dateStr || bPeriod) + ")",
+            detail: hasIn
+              ? "Có giờ vào (" + r.in + ") nhưng thiếu giờ ra."
+              : "Có giờ ra (" + r.out + ") nhưng thiếu giờ vào.",
+            branch: bBranch,
+            employeeKey: r.key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: r.key,
+          });
+        }
+
+        // 1d. attendance_warning (medium/high)
+        const warnText = String(r.warning || "").trim();
+        if (warnText) {
+          addAlert({
+            id: "attendance_warning|" + r.key + "|" + (dateStr || idx),
+            category: "missing_attendance",
+            rule: "attendance_warning",
+            severity: /lỗi|thiếu|sai|không hợp lệ|bất thường/i.test(warnText)
+              ? "high"
+              : "medium",
+            title: "Cảnh báo chấm công: " + (r.name || r.key) + " (" + (dateStr || bPeriod) + ")",
+            detail: warnText,
+            branch: bBranch,
+            employeeKey: r.key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: r.key,
+          });
+        }
+
+        // 2b. row_hours_mismatch (high)
+        if (
+          r.total !== undefined &&
+          r.total !== null &&
+          r.total !== "" &&
+          Number.isFinite(regNum) &&
+          Number.isFinite(otNum) &&
+          Number.isFinite(Number(r.total)) &&
+          Math.abs(regNum + otNum - Number(r.total)) > 0.04
+        ) {
+          addAlert({
+            id: "row_hours_mismatch|" + r.key + "|" + (dateStr || idx),
+            category: "payroll_mismatch",
+            rule: "row_hours_mismatch",
+            severity: "high",
+            title: "Sai lệch tổng giờ dòng công: " + (r.name || r.key),
+            detail:
+              "Ngày " +
+              (dateStr || bPeriod) +
+              ": công thường (" +
+              regNum +
+              ") + OT (" +
+              otNum +
+              ") ≠ tổng (" +
+              r.total +
+              ").",
+            branch: bBranch,
+            employeeKey: r.key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: r.key,
+          });
+        }
+      }
+
+      // 1b. employee_no_attendance (medium)
+      for (const g of allGroups) {
+        if (g.branch !== bBranch) continue;
+        if (g.sourcePeriod && String(g.sourcePeriod) > bPeriod) continue;
+        if (!rowsByKey.has(g.key)) {
+          addAlert({
+            id: "employee_no_attendance|" + bPeriod + "|" + g.key,
+            category: "missing_attendance",
+            rule: "employee_no_attendance",
+            severity: "medium",
+            title: "Chưa có dòng chấm công: " + (g.name || g.key) + " (" + bPeriod + ")",
+            detail:
+              "Nhân viên " +
+              (g.name || g.key) +
+              " (" +
+              bBranch +
+              ") chưa có bản ghi chấm công nào trong kỳ " +
+              bPeriod +
+              ".",
+            branch: bBranch,
+            employeeKey: g.key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: g.key,
+          });
+        }
+      }
+
+      // 2e. stale_published (high) — ONLY contentUpdatedAt > publishedAt
+      if (
+        batch.published === true &&
+        batch.contentUpdatedAt &&
+        batch.publishedAt &&
+        String(batch.contentUpdatedAt) > String(batch.publishedAt) &&
+        (uAccess.isGlobal ||
+          (uAccess.teamScope !== "inside" && uAccess.teamScope !== "outside") ||
+          hasScopedRows)
+      ) {
+        addAlert({
+          id: "stale_published|" + bPeriod + "|" + bBranch,
+          category: "payroll_mismatch",
+          rule: "stale_published",
+          severity: "high",
+          title: "Bảng lương đã công bố có thay đổi nội dung mới (" + bBranch + " · " + bPeriod + ")",
+          detail:
+            "Công/lương hoặc khấu trừ đã thay đổi sau lần công bố cuối (" +
+            batch.publishedAt +
+            "). Cần kiểm tra và công bố lại.",
+          branch: bBranch,
+          employeeKey: "",
+          period: bPeriod,
+          targetTab: "payroll",
+          targetId: bPeriod + "|" + bBranch,
+        });
+      }
+
+      // Per-employee payroll & payment checks
+      for (const [key, empRows] of rowsByKey.entries()) {
+        const terms = d.terms?.[bPeriod + "|" + key] || null;
+        const empName = empRows[0]?.name || key;
+
+        // 5d. malformed_db_record on terms rate
+        if (
+          terms &&
+          terms.rate !== undefined &&
+          terms.rate !== null &&
+          (!Number.isFinite(Number(terms.rate)) || Number(terms.rate) < 0)
+        ) {
+          addAlert({
+            id: "malformed_db_record|terms|" + bPeriod + "|" + key,
+            category: "sync_or_format_error",
+            rule: "malformed_db_record",
+            severity: "high",
+            title: "Mức lương lưu không hợp lệ: " + empName,
+            detail: "Giá trị rate = " + String(terms.rate) + " cho kỳ " + bPeriod + ".",
+            branch: bBranch,
+            employeeKey: key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: key,
+          });
+        }
+
+        // 4a. missing_salary_config (high)
+        if (!terms || !(Number(terms.rate) > 0)) {
+          addAlert({
+            id: "missing_salary_config|" + bPeriod + "|" + key,
+            category: "incomplete_profile",
+            rule: "missing_salary_config",
+            severity: "high",
+            title: "Chưa cấu hình mức lương: " + empName + " (" + bPeriod + ")",
+            detail:
+              "Nhân viên " +
+              empName +
+              " (" +
+              key +
+              ") có giờ công kỳ " +
+              bPeriod +
+              " nhưng chưa có mức lương (> 0).",
+            branch: bBranch,
+            employeeKey: key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: key,
+          });
+        }
+
+        const emp = calculate(
+          batch,
+          key,
+          terms,
+          empRows,
+          dqSummarizeApprovedDeductions_(d.deductions, bPeriod, key),
+        );
+        const calcErrs = (emp.problems || []).filter((p) =>
+          /Giờ công chưa hợp lệ|Thiếu giờ chuẩn\/ngày|Chưa tính được lương từ dữ liệu hiện tại|Cấu hình lương chưa hợp lệ/i.test(
+            String(p || ""),
+          ),
+        );
+        // 2a. calc_problem (critical)
+        if (calcErrs.length > 0) {
+          addAlert({
+            id: "calc_problem|" + bPeriod + "|" + key,
+            category: "payroll_mismatch",
+            rule: "calc_problem",
+            severity: "critical",
+            title: "Lỗi tính lương: " + empName + " (" + bPeriod + ")",
+            detail: calcErrs.join("; "),
+            branch: bBranch,
+            employeeKey: key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: key,
+          });
+        }
+
+        // 2c. negative_net_pay (critical)
+        if (Number.isFinite(emp.estimate) && emp.estimate < 0) {
+          addAlert({
+            id: "negative_net_pay|" + bPeriod + "|" + key,
+            category: "payroll_mismatch",
+            rule: "negative_net_pay",
+            severity: "critical",
+            title: "Thực nhận âm: " + empName + " (" + bPeriod + ")",
+            detail:
+              "Lương thực nhận ước tính là " +
+              Math.round(emp.estimate).toLocaleString("vi-VN") +
+              "đ.",
+            branch: bBranch,
+            employeeKey: key,
+            period: bPeriod,
+            targetTab: "payroll",
+            targetId: key,
+          });
+        }
+
+        const pay = paymentSummary(d, key, bPeriod, emp.estimate);
+        // 2d. overpaid_salary (high)
+        if (Number(pay?.overpaid || 0) > 0) {
+          addAlert({
+            id: "overpaid_salary|" + bPeriod + "|" + key,
+            category: "payroll_mismatch",
+            rule: "overpaid_salary",
+            severity: "high",
+            title: "Chi trả vượt lương: " + empName + " (" + bPeriod + ")",
+            detail:
+              "Đã chi vượt " +
+              Math.round(pay.overpaid).toLocaleString("vi-VN") +
+              "đ so với thực nhận.",
+            branch: bBranch,
+            employeeKey: key,
+            period: bPeriod,
+            targetTab: "payments",
+            targetId: key,
+          });
+        }
+
+        // 3a. locked_unpaid (critical) & 3b. published_unpaid (medium)
+        if (Number(emp.estimate) > 0 && Number(pay?.remaining || 0) > 0) {
+          if (batch.locked) {
+            addAlert({
+              id: "locked_unpaid|" + bPeriod + "|" + key,
+              category: "unpaid_payroll",
+              rule: "locked_unpaid",
+              severity: "critical",
+              title: "Kỳ đã khóa sổ nhưng chưa thanh toán hết: " + empName,
+              detail:
+                "Còn lại " +
+                Math.round(pay.remaining).toLocaleString("vi-VN") +
+                "đ kỳ " +
+                bPeriod +
+                " (" +
+                bBranch +
+                ").",
+              branch: bBranch,
+              employeeKey: key,
+              period: bPeriod,
+              targetTab: "payments",
+              targetId: key,
+            });
+          } else if (batch.published) {
+            addAlert({
+              id: "published_unpaid|" + bPeriod + "|" + key,
+              category: "unpaid_payroll",
+              rule: "published_unpaid",
+              severity: "medium",
+              title: "Kỳ đã công bố còn lương chưa thanh toán: " + empName,
+              detail:
+                "Còn lại " +
+                Math.round(pay.remaining).toLocaleString("vi-VN") +
+                "đ kỳ " +
+                bPeriod +
+                " (" +
+                bBranch +
+                ").",
+              branch: bBranch,
+              employeeKey: key,
+              period: bPeriod,
+              targetTab: "payments",
+              targetId: key,
+            });
+          }
+        }
+      }
+    }
+
+    // 5d-extra. malformed_db_record across standalone d.terms slots
+    for (const [slot, t] of Object.entries(d.terms || {})) {
+      const parts = String(slot || "").split("|");
+      if (parts.length < 3) continue;
+      const tPeriod = parts[0];
+      const tKey = parts.slice(1).join("|");
+      if (deleted[tKey] || !isEmpInScope(tKey)) continue;
+      if (filterPeriod && tPeriod !== filterPeriod) continue;
+      const tBr = normBr(tKey.split("|")[0]);
+      if (!isValidIsoPeriod(tPeriod)) {
+        addAlert({
+          id: "malformed_db_record|terms_period|" + slot,
+          category: "sync_or_format_error",
+          rule: "malformed_db_record",
+          severity: "high",
+          title: "Kỳ mức lương không hợp lệ: " + slot,
+          detail: "Kỳ lương phải có định dạng YYYY-MM hợp lệ.",
+          branch: tBr,
+          employeeKey: tKey,
+          period: tPeriod,
+          targetTab: "payroll",
+          targetId: tKey,
+        });
+      }
+      if (
+        t &&
+        t.rate !== undefined &&
+        t.rate !== null &&
+        (!Number.isFinite(Number(t.rate)) || Number(t.rate) < 0)
+      ) {
+        addAlert({
+          id: "malformed_db_record|terms|" + tPeriod + "|" + tKey,
+          category: "sync_or_format_error",
+          rule: "malformed_db_record",
+          severity: "high",
+          title: "Mức lương lưu không hợp lệ: " + tKey,
+          detail: "Giá trị rate = " + String(t.rate) + " cho kỳ " + tPeriod + ".",
+          branch: tBr,
+          employeeKey: tKey,
+          period: tPeriod,
+          targetTab: "payroll",
+          targetId: tKey,
+        });
+      }
+    }
+
+    // 4b. missing_group_or_employment (medium) & 4c. pending_or_missing_account (low)
+    const userKeySet = new Set(
+      (d.users || []).map((x) => x && x.key).filter(Boolean),
+    );
+    for (const g of allGroups) {
+      if (!g.team || !g.employment) {
+        addAlert({
+          id: "missing_group_or_employment|" + g.key,
+          category: "incomplete_profile",
+          rule: "missing_group_or_employment",
+          severity: "medium",
+          title: "Chưa phân nhóm/loại hình: " + (g.name || g.key),
+          detail:
+            "Nhân viên " +
+            (g.name || g.key) +
+            " (" +
+            g.branch +
+            ") đang thiếu " +
+            (!g.team && !g.employment
+              ? "team bộ phận và hình thức làm việc"
+              : !g.team
+                ? "team bộ phận (Bếp / PV-Quầy)"
+                : "hình thức làm việc (FT/PT)") +
+            ".",
+          branch: g.branch,
+          employeeKey: g.key,
+          period: filterPeriod || "",
+          targetTab: "accounts",
+          targetId: g.key,
+        });
+      }
+      if (!userKeySet.has(g.key)) {
+        addAlert({
+          id: "pending_or_missing_account|missing|" + g.key,
+          category: "incomplete_profile",
+          rule: "pending_or_missing_account",
+          severity: "low",
+          title: "Nhân viên chưa có tài khoản đăng nhập: " + (g.name || g.key),
+          detail:
+            (g.name || g.key) +
+            " (" +
+            g.branch +
+            ") chưa được tạo hoặc kích hoạt tài khoản.",
+          branch: g.branch,
+          employeeKey: g.key,
+          period: filterPeriod || "",
+          targetTab: "accounts",
+          targetId: g.key,
+        });
+      }
+    }
+    for (const uRec of d.users || []) {
+      if (!uRec || uRec.pending !== true) continue;
+      const uBr = normBr(uRec.branch || String(uRec.key || "").split("|")[0] || "");
+      if (uBr && !isBranchAllowed(uBr)) continue;
+      if (filterBranch && uBr !== filterBranch) continue;
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside") &&
+        uRec.key &&
+        !dqCheckDeptScope_(d, uAccess, uRec.key)
+      ) {
+        continue;
+      }
+      addAlert({
+        id: "pending_or_missing_account|pending|" + uRec.id,
+        category: "incomplete_profile",
+        rule: "pending_or_missing_account",
+        severity: "low",
+        title: "Tài khoản đang chờ duyệt: " + (uRec.name || uRec.id),
+        detail:
+          "Đăng ký " +
+          uRec.id +
+          (uBr ? " (" + uBr + ")" : "") +
+          " đang chờ quản lý xác minh.",
+        branch: uBr,
+        employeeKey: uRec.key || "",
+        period: filterPeriod || "",
+        targetTab: "accounts",
+        targetId: uRec.id,
+      });
+    }
+
+    // 5a. hourly_sync_error (critical/high)
+    try {
+      const hourly = dqHourlyStatus_();
+      if (hourly && (hourly.state === "error" || hourly.state === "stale")) {
+        addAlert({
+          id: "hourly_sync_error|" + hourly.state,
+          category: "sync_or_format_error",
+          rule: "hourly_sync_error",
+          severity: hourly.state === "error" ? "critical" : "high",
+          title:
+            hourly.state === "error"
+              ? "Đồng bộ nguồn tự động mỗi giờ đang lỗi"
+              : "Đồng bộ nguồn tự động mỗi giờ bị trễ (stale)",
+          detail: hourly.message || "Kiểm tra lại trigger đồng bộ Google Sheets.",
+          branch: filterBranch || "",
+          employeeKey: "",
+          period: filterPeriod || "",
+          targetTab: "sheets",
+          targetId: "hourly_sync",
+        });
+      }
+    } catch (e) {}
+
+    // 5b. branch_sync_error (high)
+    try {
+      const rawSync = PropertiesService.getScriptProperties().getProperty(
+        "DQ_BRANCH_SYNC_STATUS",
+      );
+      if (rawSync) {
+        const parsedSync = JSON.parse(rawSync);
+        if (
+          Array.isArray(parsedSync?.canKiemTra) &&
+          parsedSync.canKiemTra.length > 0
+        ) {
+          addAlert({
+            id: "branch_sync_error|global",
+            category: "sync_or_format_error",
+            rule: "branch_sync_error",
+            severity: "high",
+            title: "Đồng bộ chi nhánh có mục cần kiểm tra (" + parsedSync.canKiemTra.length + ")",
+            detail: parsedSync.canKiemTra.slice(0, 3).map((x) => String(x?.name || x?.message || x)).join("; "),
+            branch: filterBranch || "",
+            employeeKey: "",
+            period: filterPeriod || "",
+            targetTab: "sheets",
+            targetId: "branch_sync",
+          });
+        }
+        if (Array.isArray(parsedSync?.results)) {
+          for (const resItem of parsedSync.results) {
+            if (!resItem) continue;
+            const rBr = normBr(resItem.branch || resItem.key || "");
+            if (rBr && !isBranchAllowed(rBr)) continue;
+            if (filterBranch && rBr && rBr !== filterBranch) continue;
+            const hasCkt =
+              Array.isArray(resItem.canKiemTra) && resItem.canKiemTra.length > 0;
+            if (resItem.error || resItem.ok === false || hasCkt) {
+              addAlert({
+                id: "branch_sync_error|" + (rBr || resItem.key || "item"),
+                category: "sync_or_format_error",
+                rule: "branch_sync_error",
+                severity: "high",
+                title: "Lỗi đồng bộ lịch/dữ liệu chi nhánh " + (rBr || resItem.key || ""),
+                detail:
+                  resItem.error ||
+                  (hasCkt
+                    ? resItem.canKiemTra.length + " mục cần kiểm tra"
+                    : "Đồng bộ trả về lỗi."),
+                branch: rBr,
+                employeeKey: "",
+                period: filterPeriod || "",
+                targetTab: "sheets",
+                targetId: rBr || "branch_sync",
+              });
+            }
+          }
+        }
+      }
+    } catch (e) {}
+
+    // 5c. sheets_health_error (critical/high) when includeSheetsCheck: true
+    if (includeSheetsCheck) {
+      try {
+        const healthAllowed = filterBranch
+          ? [filterBranch]
+          : uAccess.isGlobal
+            ? null
+            : (uAccess.branches || []).slice();
+        const health = dqSheetsHealthCheck_(healthAllowed);
+        for (const src of health?.sources || []) {
+          if (!src) continue;
+          const srcBr = src.key === "CHUNG" ? "" : normBr(src.key);
+          if (!src.connected) {
+            addAlert({
+              id: "sheets_health_error|disconnected|" + src.key,
+              category: "sync_or_format_error",
+              rule: "sheets_health_error",
+              severity: "critical",
+              title: "Không kết nối được nguồn Google Sheets: " + (src.label || src.key),
+              detail: src.error || "Kiểm tra quyền truy cập file Google Sheets.",
+              branch: srcBr,
+              employeeKey: "",
+              period: filterPeriod || "",
+              targetTab: "sheets",
+              targetId: src.key,
+            });
+          } else if (Array.isArray(src.formatIssues) && src.formatIssues.length > 0) {
+            addAlert({
+              id: "sheets_health_error|format|" + src.key,
+              category: "sync_or_format_error",
+              rule: "sheets_health_error",
+              severity: "high",
+              title: "Cảnh báo định dạng Google Sheets: " + (src.label || src.key),
+              detail: src.formatIssues.slice(0, 3).join("; "),
+              branch: srcBr,
+              employeeKey: "",
+              period: filterPeriod || "",
+              targetTab: "sheets",
+              targetId: src.key,
+            });
+          }
+        }
+      } catch (e) {
+        addAlert({
+          id: "sheets_health_error|exception",
+          category: "sync_or_format_error",
+          rule: "sheets_health_error",
+          severity: "critical",
+          title: "Lỗi kiểm tra sức khỏe Google Sheets",
+          detail: String(e?.message || e || "Lỗi không xác định"),
+          branch: filterBranch || "",
+          employeeKey: "",
+          period: filterPeriod || "",
+          targetTab: "sheets",
+          targetId: "sheets_health",
+        });
+      }
+    }
+
+    const sevRank = { critical: 0, high: 1, medium: 2, low: 3 };
+    const alerts = [...alertMap.values()].sort((a, b) => {
+      const dr = (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9);
+      if (dr !== 0) return dr;
+      const dp = String(b.period || "").localeCompare(String(a.period || ""));
+      if (dp !== 0) return dp;
+      return String(a.id).localeCompare(String(b.id));
+    });
+
+    const byCategory = {
+      missing_attendance: 0,
+      payroll_mismatch: 0,
+      unpaid_payroll: 0,
+      incomplete_profile: 0,
+      sync_or_format_error: 0,
+    };
+    let critical = 0,
+      high = 0,
+      medium = 0,
+      low = 0;
+    for (const a of alerts) {
+      if (a.severity === "critical") critical++;
+      else if (a.severity === "high") high++;
+      else if (a.severity === "medium") medium++;
+      else if (a.severity === "low") low++;
+      if (Object.prototype.hasOwnProperty.call(byCategory, a.category)) {
+        byCategory[a.category]++;
+      }
+    }
+
+    return {
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      counts: {
+        total: alerts.length,
+        critical,
+        high,
+        medium,
+        low,
+        byCategory,
+      },
+      alerts,
+    };
   }
   function safe(u) {
     const access = dqResolveUserAccess_(u);
@@ -2268,15 +5121,34 @@ const DQWEB = (() => {
     return u;
   }
   function call(action, payload, token) {
+    const isHrProfileRead =
+      action === "/api/admin/hr/profile" &&
+      !(payload && payload.profile && typeof payload.profile === "object");
     if (
+      isHrProfileRead ||
       [
         "/api/status",
         "/api/challenge",
+        "/api/login",
+        "/api/logout",
+        "/api/me",
+        "/api/notifications",
         "/api/mobile/schema",
         "/api/mobile/sync",
         "/api/admin/state",
         "/api/admin/sheets/catalog",
         "/api/admin/sheets/table",
+        "/api/admin/sheets/health",
+        "/api/admin/integrations/status",
+        "/api/admin/integrations/check",
+        "/api/admin/audit",
+        "/api/admin/alerts",
+        "/api/admin/annual-salary",
+        "/api/admin/scan-merge-candidates",
+        "/api/admin/branch-revenue",
+        "/api/admin/uniform-ledger",
+        "/api/admin/deductions",
+        "/api/admin/hr/profiles",
         "/api/admin/revenue",
         "/api/admin/zalo/state",
         "/api/admin/mobile/state",
@@ -2285,7 +5157,7 @@ const DQWEB = (() => {
     )
       return dispatch(action, payload || {}, token);
     const lock = LockService.getScriptLock();
-    if (!lock.tryLock(5000)) throw Error("Web đang bận. Thử lại sau.");
+    if (!lock.tryLock(15000)) throw Error("Web đang bận. Thử lại sau.");
     let held = true;
     const release = () => {
       if (held) {
@@ -2340,12 +5212,17 @@ const DQWEB = (() => {
       "Yêu cầu không hợp lệ.",
     );
     const cache = CacheService.getScriptCache();
+    if (action === "/api/logout") {
+      cache.remove("session_" + digest(String(token || "")));
+      return { ok: true };
+    }
     if ((action === "/api/status" && !token) || action === "/api/challenge") {
       try {
+        const curRev = props().getProperty("DQ_DB_CACHE_REV") || "";
         const authMetaRaw = dqCacheGet_(cache, "dq_auth_meta_" + DQ_CACHE_SCHEMA);
         if (authMetaRaw) {
           const authMeta = JSON.parse(authMetaRaw);
-          if (authMeta && authMeta.setupRequired === false) {
+          if (authMeta && authMeta.rev === curRev && authMeta.setupRequired === false) {
             if (action === "/api/status") {
               return {
                 setupRequired: false,
@@ -2363,6 +5240,42 @@ const DQWEB = (() => {
           }
         }
       } catch (e) {}
+    }
+    if (action === "/api/login") {
+      try {
+        const curRev = props().getProperty("DQ_DB_CACHE_REV") || "";
+        const authMetaRaw = dqCacheGet_(cache, "dq_auth_meta_" + DQ_CACHE_SCHEMA);
+        if (authMetaRaw) {
+          const authMeta = JSON.parse(authMetaRaw);
+          if (
+            authMeta &&
+            authMeta.rev === curRev &&
+            authMeta.loginUsers &&
+            typeof authMeta.loginUsers === "object"
+          ) {
+            const login = authenticate(
+              { users: Object.values(authMeta.loginUsers) },
+              b.id,
+              b.proof,
+            );
+            const sid = random();
+            cache.put(
+              "session_" + digest(sid),
+              JSON.stringify({
+                id: login.id,
+                revision: login.revision || 0,
+                until: Date.now() + 6 * 3600000,
+              }),
+              21600,
+            );
+            return { token: sid, user: safe(login) };
+          }
+        }
+      } catch (e) {
+        if (/Tài khoản hoặc mật khẩu không đúng|Thử quá nhiều lần/i.test(String(e && e.message))) {
+          throw e;
+        }
+      }
     }
     const d = load();
     let ses = null;
@@ -2460,19 +5373,32 @@ const DQWEB = (() => {
           "/api/admin/approve-user",
           "/api/admin/delete-user",
           "/api/admin/employee-group",
+          "/api/admin/employee-groups-bulk",
           "/api/admin/delete-employee",
+          "/api/admin/payroll/remove-employee",
+          "/api/admin/payroll/split-summary-rows",
+          "/api/admin/payroll/round-hours",
           "/api/admin/merge-employee",
+          "/api/admin/merge-employees-bulk",
+          "/api/admin/split-employee-id",
           "/api/admin/import",
           "/api/admin/attendance-edit",
           "/api/admin/terms",
           "/api/admin/publish",
           "/api/admin/lock",
           "/api/admin/payment",
+          "/api/admin/payments-bulk",
           "/api/admin/payment-void",
           "/api/admin/request",
           "/api/admin/retention-opening",
           "/api/admin/retention-refund",
           "/api/admin/import-salary-sheet",
+          "/api/admin/annual-salary",
+          "/api/admin/scan-merge-candidates",
+          "/api/admin/branch-revenue",
+          "/api/admin/deductions/import-batch",
+          "/api/admin/uniform-ledger",
+          "/api/admin/cui-tax-config",
         ],
       };
     }
@@ -2568,18 +5494,28 @@ const DQWEB = (() => {
     }
     const workflow = workflowAction(d, u, action, b);
     if (workflow) {
-      if (action !== "/api/notifications") {
-        record(d, u.id, action, JSON.stringify(workflow));
+      if (
+        action !== "/api/notifications" &&
+        !workflow.confirmRequired &&
+        !workflow.duplicate
+      ) {
         write(d);
       }
       return workflow;
     }
-    if (action === "/api/me")
+    if (action === "/api/me") {
+      const dedIdx = dqBuildDeductionIndex_(d.deductions);
       return {
         entries: Object.values(d.batches)
           .filter((x) => x.published && x.rows.some((r) => r.key === u.key))
           .map((x) => {
-            const c = calculate(x, u.key, d.terms[x.period + "|" + u.key]);
+            const c = calculate(
+              x,
+              u.key,
+              d.terms[x.period + "|" + u.key],
+              null,
+              dedIdx.get(x.period + "|" + u.key),
+            );
             return {
               ...c,
               retention: retentionAt(d, u.key, x.period, true),
@@ -2589,6 +5525,7 @@ const DQWEB = (() => {
         requests: ownRequests(d, u),
         notifications: userNotices(d, u),
       };
+    }
     if (action === "/api/mobile/sync") {
       release();
       const syncedAt = new Date().toISOString();
@@ -2614,12 +5551,19 @@ const DQWEB = (() => {
         return bestTs;
       };
       if (!uAccess.isPortalUser) {
+        const dedIdx = dqBuildDeductionIndex_(d.deductions);
         const entries = Object.values(d.batches || {})
           .filter((x) => x.published && x.rows.some((r) => r.key === u.key))
           .filter((x) => !b.period || x.period === b.period)
           .filter((x) => afterSince(batchChangedAt(x)))
           .map((x) => {
-            const c = calculate(x, u.key, d.terms[x.period + "|" + u.key]);
+            const c = calculate(
+              x,
+              u.key,
+              d.terms[x.period + "|" + u.key],
+              null,
+              dedIdx.get(x.period + "|" + u.key),
+            );
             return {
               ...c,
               retention: retentionAt(d, u.key, x.period, true),
@@ -2650,11 +5594,12 @@ const DQWEB = (() => {
       const includeAttendanceRows = b.includeAttendanceRows === true;
       const allGroups = dqEmployeeGroups_(d);
       const teamByKey = new Map(allGroups.map((g) => [g.key, g.team]));
-      const isInsideOnly = !uAccess.isGlobal && uAccess.teamScope === "inside";
-      const inTeamScope = (k) =>
-        !isInsideOnly || (teamByKey.get(k) || employeeTeamOf(d, k)) === "inside";
+      const isDeptScoped =
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside");
+      const inTeamScope = (k) => dqCheckDeptScope_(d, uAccess, k, teamByKey);
       const scopedGroups = allGroups
-        .filter((g) => allowedSet.has(g.branch) && (!isInsideOnly || g.team === "inside"))
+        .filter((g) => allowedSet.has(g.branch) && (!isDeptScoped || g.team === uAccess.teamScope))
         .filter((g) => afterSince(g.updatedAt));
       const scopedProfiles = Object.values(d.salaryProfiles || {})
         .filter((p) => {
@@ -2669,12 +5614,13 @@ const DQWEB = (() => {
               if (uAccess.isGlobal) return true;
               if (xa.isRootOwner || xa.isGlobal) return false;
               if (!xa.branches.some((br) => allowedSet.has(br))) return false;
-              if (isInsideOnly) return x.key ? inTeamScope(x.key) : false;
+              if (isDeptScoped) return x.key ? inTeamScope(x.key) : false;
               return true;
             })
             .filter((x) => afterSince(x.updatedAt))
             .map(safe)
         : [];
+      const dedIdxPortal = dqBuildDeductionIndex_(d.deductions);
       const scopedBatches = Object.values(d.batches || {})
         .filter((x) => allowedSet.has(x.branch) && (!reqPeriod || x.period === reqPeriod))
         .filter((x) => afterSince(batchChangedAt(x)))
@@ -2697,6 +5643,7 @@ const DQWEB = (() => {
                 k,
                 d.terms[x.period + "|" + k],
                 rowsByKey.get(k) || [],
+                dedIdxPortal.get(x.period + "|" + k),
               );
               return {
                 ...c,
@@ -2760,6 +5707,7 @@ const DQWEB = (() => {
         payments: scopedPayments,
         requests: scopedRequests,
         notifications: userNotices(d, u).filter((n) => afterSince(n.at)),
+        cuiFtTaxDefault: dqGetCuiFtTaxDefault_(d),
       };
     }
     portal();
@@ -2767,10 +5715,23 @@ const DQWEB = (() => {
       [
         "/api/admin/sheets/catalog",
         "/api/admin/sheets/table",
+        "/api/admin/sheets/health",
+        "/api/admin/integrations/status",
+        "/api/admin/integrations/check",
+        "/api/admin/audit",
+        "/api/admin/alerts",
+        "/api/admin/annual-salary",
+        "/api/admin/scan-merge-candidates",
+        "/api/admin/branch-revenue",
+        "/api/admin/uniform-ledger",
+        "/api/admin/deductions",
+        "/api/admin/hr/profiles",
         "/api/admin/revenue",
         "/api/admin/state",
         "/api/admin/zalo/state",
-      ].includes(action)
+      ].includes(action) ||
+      (action === "/api/admin/hr/profile" &&
+        !(b && b.profile && typeof b.profile === "object"))
     )
       release();
     if (action.startsWith("/api/admin/zalo/")) {
@@ -2796,16 +5757,1063 @@ const DQWEB = (() => {
         hourly: dqHourlyStatus_(),
       };
     }
+    if (action === "/api/admin/sheets/health") {
+      requirePerm("canViewSheets", "Bạn không có quyền kiểm tra kết nối Google Sheets.");
+      return dqSheetsHealthCheck_(uAccess.isGlobal ? null : uAccess.branches);
+    }
+    if (action === "/api/admin/integrations/status") {
+      ensure(
+        uAccess.permissions.canManageZalo || uAccess.isGlobal,
+        "Bạn không có quyền xem trạng thái tích hợp.",
+      );
+      return dqIntegrationsStatus_();
+    }
+    if (action === "/api/admin/integrations/check") {
+      ensure(
+        uAccess.permissions.canManageZalo || uAccess.isGlobal,
+        "Bạn không có quyền kiểm tra kết nối tích hợp.",
+      );
+      return dqIntegrationsCheck_(b);
+    }
+    if (action === "/api/admin/audit") {
+      requirePerm("canViewAudit", "Bạn không có quyền xem nhật ký hoạt động.");
+      return dqQueryAudit_(d, u, uAccess, b);
+    }
+    if (action === "/api/admin/alerts") {
+      requirePerm("canViewAlerts", "Bạn không có quyền xem trung tâm cảnh báo.");
+      return dqComputeAlerts_(d, uAccess, b);
+    }
+    if (action === "/api/admin/annual-salary") {
+      requirePerm("canViewPayroll", "Bạn không có quyền xem tổng hợp lương năm.");
+      return dqBuildAnnualSalaryReport_(d, uAccess, b);
+    }
+    if (action === "/api/admin/scan-merge-candidates") {
+      requirePerm("canViewPayroll", "Bạn không có quyền rà trùng tên nhân sự.");
+      return dqScanMergeCandidates_(d, uAccess, b);
+    }
+    if (action === "/api/admin/branch-revenue") {
+      requirePerm("canViewPayroll", "Bạn không có quyền xem doanh thu bảng lương.");
+      const rBr = ensureBranchAllowed(
+        dqNormalizeBranch_(b?.branch) || String(b?.branch || "").trim().toUpperCase() || "NVK",
+      );
+      const rPer = period(b?.period);
+      return { ok: true, ...dqBranchMonthRevenue_(rBr, rPer) };
+    }
+    if (action === "/api/admin/uniform-ledger") {
+      requirePerm("canViewDeductions", "Bạn không có quyền xem sổ đồng phục.");
+      const fBr = b?.branch ? dqNormalizeBranch_(b.branch) || String(b.branch).trim().toUpperCase() : "";
+      const fPer = b?.period ? String(b.period).trim() : "";
+      const entries = (Array.isArray(d.uniformLedger) ? d.uniformLedger : []).filter((it) => {
+        if (!it) return false;
+        if (it.branch && !uAccess.isGlobal && !uAccess.branches.includes(it.branch)) return false;
+        if (fBr && it.branch !== fBr) return false;
+        if (fPer && it.period !== fPer) return false;
+        return true;
+      });
+      let importedShirts = 0,
+        importedAprons = 0,
+        issuedShirts = 0,
+        issuedAprons = 0,
+        exchangedShirts = 0;
+      for (const it of entries) {
+        if (it.type === "import") {
+          importedShirts += Number(it.shirts || 0);
+          importedAprons += Number(it.aprons || 0);
+        } else if (it.type === "exchange") {
+          exchangedShirts += Number(it.shirts || 0);
+        } else {
+          issuedShirts += Number(it.shirts || 0);
+          issuedAprons += Number(it.aprons || 0);
+        }
+      }
+      return {
+        ok: true,
+        items: entries.slice().reverse(),
+        summary: {
+          shirtUnitPrice: 125000,
+          apronUnitPrice: 60000,
+          importedShirts,
+          importedAprons,
+          issuedShirts,
+          issuedAprons,
+          exchangedShirts,
+          remainingShirts: importedShirts - issuedShirts,
+          remainingAprons: importedAprons - issuedAprons,
+        },
+      };
+    }
+    if (action === "/api/admin/deductions/import-batch") {
+      requirePerm("canCreateDeduction", "Bạn không có quyền nạp đăng kí ứng lương & đồng phục.");
+      const defaultBr = ensureBranchAllowed(
+        dqNormalizeBranch_(b?.branch) || String(b?.branch || "").trim().toUpperCase() || "NVK",
+      );
+      const month = period(b?.period);
+      assertPeriodEditable(d, defaultBr, month);
+      const advances = Array.isArray(b?.advances) ? b.advances : [];
+      const uniforms = Array.isArray(b?.uniforms) ? b.uniforms : [];
+      const stockImports = Array.isArray(b?.stockImports) ? b.stockImports : [];
+      ensure(
+        advances.length + uniforms.length + stockImports.length > 0,
+        "File nạp chưa có dòng dữ liệu ứng lương hoặc đồng phục nào.",
+      );
+      d.deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      d.uniformLedger = Array.isArray(d.uniformLedger) ? d.uniformLedger : [];
+      const allGroups = dqEmployeeGroups_(d);
+      const keyByBranchFold = new Map();
+      for (const g of allGroups) {
+        const nf = dqGroupFold_(g.name);
+        if (nf && !keyByBranchFold.has(g.branch + "|" + nf)) {
+          keyByBranchFold.set(g.branch + "|" + nf, g);
+        }
+      }
+      const keyByFoldGlobal = new Map();
+      for (const g of allGroups) {
+        const nf = dqGroupFold_(g.name);
+        if (nf && !keyByFoldGlobal.has(nf)) keyByFoldGlobal.set(nf, g);
+      }
+      const resolveEmp = (row) => {
+        const br = dqNormalizeBranch_(row?.branch || defaultBr) || defaultBr;
+        ensureBranchAllowed(br);
+        const rawId = String(row?.employeeId || row?.id || "").trim();
+        const rawName = String(row?.employeeName || row?.name || "").trim();
+        const nf = dqGroupFold_(rawName);
+        if (rawId) {
+          const k = employeeKey(br, rawId);
+          return { key: k, branch: br, name: rawName || allGroups.find((g) => g.key === k)?.name || k };
+        }
+        const byBr = nf ? keyByBranchFold.get(br + "|" + nf) : null;
+        if (byBr) return { key: byBr.key, branch: byBr.branch, name: byBr.name };
+        const byGlob = nf ? keyByFoldGlobal.get(nf) : null;
+        if (byGlob) {
+          ensureBranchAllowed(byGlob.branch);
+          return { key: byGlob.key, branch: byGlob.branch, name: byGlob.name };
+        }
+        throw Error("Không tìm thấy ID nhân viên cho \"" + (rawName || "(trống)") + "\".");
+      };
+      const autoApprove = !!uAccess.permissions.canConfirmDeduction;
+      const now = new Date().toISOString();
+      const created = [];
+      const touchedBatches = new Set();
+      for (const adv of advances) {
+        const amt = Math.round(Number(adv?.amount || 0));
+        if (!(amt > 0)) continue;
+        const emp = resolveEmp(adv);
+        assertPeriodEditable(d, emp.branch, month);
+        const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(adv?.date || ""))
+          ? String(adv.date)
+          : month + "-15";
+        const note = String(adv?.note || "Đăng kí ứng lương").trim().slice(0, 500);
+        const rec = {
+          id: workflowId(d, "ded"),
+          employeeKey: emp.key,
+          employeeName: emp.name,
+          branch: emp.branch,
+          period: month,
+          category: "advance",
+          title: text(adv?.title || "Đăng kí ứng lương", 200),
+          quantity: 1,
+          amount: amt,
+          date: dateStr,
+          note,
+          status: autoApprove ? "approved" : "pending",
+          createdBy: u.id,
+          createdByName: u.name || u.id,
+          createdAt: now,
+          confirmedBy: autoApprove ? u.id : null,
+          confirmedByName: autoApprove ? (u.name || u.id) : null,
+          confirmedAt: autoApprove ? now : null,
+          rejectedBy: null,
+          rejectedByName: null,
+          rejectedAt: null,
+          rejectReason: "",
+          deleted: false,
+          deletedAt: null,
+          deletedBy: null,
+        };
+        d.deductions.push(rec);
+        created.push(rec);
+        touchedBatches.add(month + "|" + emp.branch);
+      }
+      for (const uni of uniforms) {
+        const shirts = Math.max(0, Math.round(Number(uni?.shirts || 0)));
+        const aprons = Math.max(0, Math.round(Number(uni?.aprons || 0)));
+        const actionType = String(uni?.actionType || "").trim().toLowerCase() === "exchange" || /doi/i.test(dqGroupFold_(uni?.title || uni?.note || ""))
+          ? "exchange"
+          : "issue";
+        if (shirts <= 0 && aprons <= 0) continue;
+        const emp = resolveEmp(uni);
+        assertPeriodEditable(d, emp.branch, month);
+        const amt = actionType === "exchange" ? 0 : shirts * 125000 + aprons * 60000;
+        const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(uni?.date || ""))
+          ? String(uni.date)
+          : month + "-15";
+        const parts = [];
+        if (shirts > 0) parts.push(shirts + " áo");
+        if (aprons > 0) parts.push(aprons + " tạp dề");
+        const title =
+          (actionType === "exchange" ? "Đổi đồng phục (miễn phí): " : "Phát đồng phục: ") +
+          parts.join(" + ");
+        const rec = {
+          id: workflowId(d, "ded"),
+          employeeKey: emp.key,
+          employeeName: emp.name,
+          branch: emp.branch,
+          period: month,
+          category: "uniform",
+          title: text(title, 200),
+          quantity: Math.max(1, shirts + aprons),
+          amount: amt,
+          date: dateStr,
+          note: String(uni?.note || "").trim().slice(0, 500),
+          status: autoApprove ? "approved" : "pending",
+          createdBy: u.id,
+          createdByName: u.name || u.id,
+          createdAt: now,
+          confirmedBy: autoApprove ? u.id : null,
+          confirmedByName: autoApprove ? (u.name || u.id) : null,
+          confirmedAt: autoApprove ? now : null,
+          rejectedBy: null,
+          rejectedByName: null,
+          rejectedAt: null,
+          rejectReason: "",
+          deleted: false,
+          deletedAt: null,
+          deletedBy: null,
+        };
+        d.deductions.push(rec);
+        created.push(rec);
+        d.uniformLedger.push({
+          id: workflowId(d, "uni"),
+          period: month,
+          branch: emp.branch,
+          type: actionType,
+          employeeKey: emp.key,
+          employeeName: emp.name,
+          shirts,
+          aprons,
+          amount: amt,
+          date: dateStr,
+          note: rec.note,
+          by: u.id,
+          at: now,
+        });
+        touchedBatches.add(month + "|" + emp.branch);
+      }
+      for (const stk of stockImports) {
+        const shirts = Math.max(0, Math.round(Number(stk?.shirts || 0)));
+        const aprons = Math.max(0, Math.round(Number(stk?.aprons || 0)));
+        if (shirts <= 0 && aprons <= 0) continue;
+        const stkBr = dqNormalizeBranch_(stk?.branch || defaultBr) || defaultBr;
+        ensureBranchAllowed(stkBr);
+        d.uniformLedger.push({
+          id: workflowId(d, "uni"),
+          period: month,
+          branch: stkBr,
+          type: "import",
+          employeeKey: "",
+          employeeName: "Nhập kho đồng phục",
+          shirts,
+          aprons,
+          amount: shirts * 125000 + aprons * 60000,
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(stk?.date || "")) ? String(stk.date) : month + "-01",
+          note: String(stk?.note || "Nhập kho áo 125k / tạp dề 60k").trim().slice(0, 500),
+          by: u.id,
+          at: now,
+        });
+      }
+      for (const bSlot of touchedBatches) {
+        const bt = d.batches?.[bSlot];
+        if (bt && !bt.locked) {
+          bt.published = false;
+          bt.publishedAt = null;
+          bt.updatedAt = now;
+          bt.contentUpdatedAt = now;
+        }
+      }
+      dqRecordAudit_(d, u, {
+        action: "deduction-import-batch",
+        targetType: "deduction_batch",
+        targetId: month + "|" + defaultBr,
+        targetName: "Đăng kí ứng lương & Đồng phục · " + month,
+        branch: defaultBr,
+        period: month,
+        afterData: {
+          createdCount: created.length,
+          advancesCount: advances.length,
+          uniformsCount: uniforms.length,
+          stockImportsCount: stockImports.length,
+          autoApprove,
+        },
+        summary: "Nạp " + created.length + " khoản Đăng kí ứng lương / Đồng phục (" + month + ")",
+      });
+      write(d);
+      return { ok: true, count: created.length, autoApprove, items: created };
+    }
+    if (action === "/api/admin/deductions") {
+      requirePerm("canViewDeductions", "Bạn không có quyền xem tạm ứng & khấu trừ.");
+      const fBranch = b?.branch ? dqNormalizeBranch_(b.branch) || String(b.branch).trim() : "";
+      const fPeriod = b?.period ? String(b.period).trim() : "";
+      const fCat = b?.category ? String(b.category).trim() : "";
+      const fStatus = b?.status ? String(b.status).trim() : "";
+      const fEmp = b?.employeeKey
+        ? String(b.employeeKey).trim()
+        : b?.employee
+          ? String(b.employee).trim()
+          : "";
+      const fQ = dqGroupFold_(b?.q || "");
+      const isDeptScoped =
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside");
+      const teamByKey = isDeptScoped
+        ? new Map(dqEmployeeGroups_(d).map((g) => [g.key, g.team]))
+        : null;
+      const items = (Array.isArray(d.deductions) ? d.deductions : [])
+        .filter((rec) => {
+          if (!rec || rec.deleted === true) return false;
+          const br =
+            dqNormalizeBranch_(rec.branch) ||
+            String(rec.employeeKey || "").split("|")[0];
+          if (!uAccess.isGlobal && !uAccess.branches.includes(br)) return false;
+          if (isDeptScoped && !dqCheckDeptScope_(d, uAccess, rec.employeeKey, teamByKey))
+            return false;
+          if (fBranch && br !== fBranch) return false;
+          if (fPeriod && rec.period !== fPeriod) return false;
+          if (fCat && rec.category !== fCat) return false;
+          if (fStatus && fStatus !== "all" && rec.status !== fStatus) return false;
+          if (fEmp && rec.employeeKey !== fEmp && !dqGroupFold_(rec.employeeName).includes(dqGroupFold_(fEmp)))
+            return false;
+          if (fQ) {
+            const hay = dqGroupFold_(
+              [rec.employeeKey, rec.employeeName, rec.title, rec.note, rec.category, rec.period, rec.branch].join(" "),
+            );
+            if (!hay.includes(fQ)) return false;
+          }
+          return true;
+        })
+        .slice()
+        .sort((a, z) => String(z.createdAt || "").localeCompare(String(a.createdAt || "")));
+      const summary = {
+        totalCount: items.length,
+        pendingCount: 0,
+        pendingTotal: 0,
+        approvedCount: 0,
+        approvedTotal: 0,
+        approvedAdvance: 0,
+        approvedDeductions: 0,
+        rejectedCount: 0,
+        byCategory: {
+          advance: 0,
+          uniform: 0,
+          asset_tool: 0,
+          fine: 0,
+          other_deduction: 0,
+        },
+      };
+      for (const rec of items) {
+        const amt = Math.max(0, Number(rec.amount) || 0);
+        if (rec.status === "pending") {
+          summary.pendingCount++;
+          summary.pendingTotal += amt;
+        } else if (rec.status === "approved") {
+          summary.approvedCount++;
+          summary.approvedTotal += amt;
+          if (rec.category === "advance") summary.approvedAdvance += amt;
+          else summary.approvedDeductions += amt;
+        } else if (rec.status === "rejected") {
+          summary.rejectedCount++;
+        }
+        if (Object.prototype.hasOwnProperty.call(summary.byCategory, rec.category)) {
+          summary.byCategory[rec.category] += amt;
+        }
+      }
+      return { ok: true, items, summary };
+    }
+    if (action === "/api/admin/deductions/create") {
+      requirePerm("canCreateDeduction", "Bạn không có quyền tạo khoản tạm ứng/khấu trừ.");
+      const rawKey = String(b?.employeeKey || "").trim();
+      const key =
+        rawKey && rawKey.includes("|")
+          ? employeeKey(rawKey.split("|")[0], rawKey.split("|").slice(1).join("|"))
+          : employeeKey(b?.branch, b?.employeeId);
+      const branch = ensureBranchAllowed(key.split("|")[0]);
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        ensure(
+          dqCheckDeptScope_(d, uAccess, key),
+          "Quản lý bộ phận chỉ được ghi nhận khoản cho nhân sự thuộc bộ phận của mình.",
+        );
+      }
+      const month = period(b?.period);
+      assertPeriodEditable(d, branch, month);
+      const cat = String(b?.category || "").trim();
+      ensure(
+        DQ_DEDUCTION_CATEGORIES.includes(cat),
+        "Loại tạm ứng / khấu trừ không hợp lệ.",
+      );
+      const title = text(b?.title, 200);
+      const qty =
+        b?.quantity === undefined || b?.quantity === null || b?.quantity === ""
+          ? 1
+          : Number(b.quantity);
+      ensure(Number.isFinite(qty) && qty >= 1 && qty <= 1000, "Số lượng phải >= 1.");
+      const rawAmt = Number(b?.amount);
+      if (cat === "uniform" || cat === "asset_tool") {
+        ensure(
+          Number.isFinite(rawAmt) && rawAmt >= 0 && rawAmt <= 1000000000,
+          "Số tiền không hợp lệ (>= 0).",
+        );
+      } else {
+        ensure(
+          Number.isFinite(rawAmt) && rawAmt > 0 && rawAmt <= 1000000000,
+          "Số tiền phải lớn hơn 0.",
+        );
+      }
+      const amt = Math.round(rawAmt);
+      const dateStr = String(b?.date || new Date().toISOString().slice(0, 10)).trim();
+      const dObj = new Date(dateStr + "T00:00:00Z");
+      ensure(
+        /^\d{4}-\d{2}-\d{2}$/.test(dateStr) &&
+          Number.isFinite(dObj.getTime()) &&
+          dObj.toISOString().slice(0, 10) === dateStr,
+        "Ngày phát sinh không hợp lệ (YYYY-MM-DD).",
+      );
+      const note = String(b?.note || "").trim().slice(0, 500);
+      const empName =
+        d.batches?.[month + "|" + branch]?.rows?.find((r) => r.key === key)?.name ||
+        d.employeeGroups?.[key]?.name ||
+        d.salaryProfiles?.[key]?.name ||
+        String(b?.employeeName || "").trim() ||
+        key;
+      const now = new Date().toISOString();
+      d.deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      const item = {
+        id: workflowId(d, "ded"),
+        employeeKey: key,
+        employeeName: empName,
+        branch,
+        period: month,
+        category: cat,
+        title,
+        quantity: Math.round(qty),
+        amount: amt,
+        date: dateStr,
+        note,
+        status: "pending",
+        createdBy: u.id,
+        createdByName: u.name || u.id,
+        createdAt: now,
+        confirmedBy: null,
+        confirmedByName: null,
+        confirmedAt: null,
+        rejectedBy: null,
+        rejectedByName: null,
+        rejectedAt: null,
+        rejectReason: "",
+        deleted: false,
+        deletedAt: null,
+        deletedBy: null,
+      };
+      d.deductions.push(item);
+      dqRecordAudit_(d, u, {
+        action: "deduction-create",
+        targetType: "deduction",
+        targetId: item.id,
+        targetName: item.title,
+        branch,
+        team: employeeTeamOf(d, key),
+        employeeKey: key,
+        period: month,
+        beforeData: null,
+        afterData: {
+          id: item.id,
+          category: item.category,
+          title: item.title,
+          quantity: item.quantity,
+          amount: item.amount,
+          status: item.status,
+        },
+        summary:
+          "Tạo khoản " +
+          item.title +
+          " (" +
+          item.amount.toLocaleString("vi-VN") +
+          "đ) cho " +
+          empName,
+        reason: note,
+      });
+      write(d);
+      return { ok: true, item };
+    }
+    if (action === "/api/admin/deductions/confirm") {
+      requirePerm(
+        "canConfirmDeduction",
+        "Chỉ Chủ đầu tư, Tổng quản lý hoặc Kế toán mới được xác nhận tạm ứng/khấu trừ.",
+      );
+      d.deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      const rec = d.deductions.find(
+        (x) => x && x.id === String(b?.id || "").trim() && x.deleted !== true,
+      );
+      ensure(rec, "Không tìm thấy khoản tạm ứng/khấu trừ.");
+      const branch = ensureBranchAllowed(rec.branch || rec.employeeKey.split("|")[0]);
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        ensure(
+          dqCheckDeptScope_(d, uAccess, rec.employeeKey),
+          "Không thuộc phạm vi bộ phận quản lý.",
+        );
+      }
+      ensure(rec.status === "pending", "Khoản này đã được xử lý trước đó.");
+      assertPeriodEditable(d, branch, rec.period);
+      dqRequireConfirm_(
+        b,
+        "strict",
+        "Xác nhận " +
+          rec.title +
+          " (" +
+          Number(rec.amount || 0).toLocaleString("vi-VN") +
+          "đ) cho " +
+          (rec.employeeName || rec.employeeKey) +
+          " kỳ " +
+          rec.period +
+          ".",
+      );
+      const now = new Date().toISOString();
+      const beforeSnap = { status: rec.status, amount: rec.amount };
+      rec.status = "approved";
+      rec.confirmedBy = u.id;
+      rec.confirmedByName = u.name || u.id;
+      rec.confirmedAt = now;
+      const batch = d.batches?.[rec.period + "|" + branch];
+      if (batch) {
+        batch.published = false;
+        batch.publishedAt = null;
+        batch.updatedAt = now;
+        batch.contentUpdatedAt = now;
+      }
+      addWebNotice(
+        d,
+        rec.employeeKey,
+        "Đã xác nhận tạm ứng / khấu trừ",
+        rec.period +
+          " · " +
+          rec.title +
+          " · " +
+          Number(rec.amount || 0).toLocaleString("vi-VN") +
+          " đ",
+        rec.id,
+        { branch, team: employeeTeamOf(d, rec.employeeKey) },
+      );
+      dqRecordAudit_(d, u, {
+        action: "deduction-approve",
+        targetType: "deduction",
+        targetId: rec.id,
+        targetName: rec.title,
+        branch,
+        team: employeeTeamOf(d, rec.employeeKey),
+        employeeKey: rec.employeeKey,
+        period: rec.period,
+        beforeData: beforeSnap,
+        afterData: {
+          status: rec.status,
+          amount: rec.amount,
+          confirmedAt: rec.confirmedAt,
+        },
+        summary:
+          "Duyệt " +
+          rec.title +
+          " (" +
+          Number(rec.amount || 0).toLocaleString("vi-VN") +
+          "đ) cho " +
+          (rec.employeeName || rec.employeeKey),
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, item: rec };
+    }
+    if (action === "/api/admin/deductions/reject") {
+      requirePerm(
+        "canConfirmDeduction",
+        "Chỉ Chủ đầu tư, Tổng quản lý hoặc Kế toán mới được từ chối khoản tạm ứng/khấu trừ.",
+      );
+      d.deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      const rec = d.deductions.find(
+        (x) => x && x.id === String(b?.id || "").trim() && x.deleted !== true,
+      );
+      ensure(rec, "Không tìm thấy khoản tạm ứng/khấu trừ.");
+      const branch = ensureBranchAllowed(rec.branch || rec.employeeKey.split("|")[0]);
+      ensure(rec.status === "pending", "Chỉ từ chối được khoản đang chờ xác nhận.");
+      assertPeriodEditable(d, branch, rec.period);
+      const reason = text(b?.reason, 500);
+      dqRequireConfirm_(
+        b,
+        "strict",
+        "Từ chối khoản " + rec.title + " cho " + (rec.employeeName || rec.employeeKey) + ".",
+      );
+      const now = new Date().toISOString();
+      const beforeSnap = { status: rec.status, amount: rec.amount };
+      rec.status = "rejected";
+      rec.rejectedBy = u.id;
+      rec.rejectedByName = u.name || u.id;
+      rec.rejectedAt = now;
+      rec.rejectReason = reason;
+      dqRecordAudit_(d, u, {
+        action: "deduction-reject",
+        targetType: "deduction",
+        targetId: rec.id,
+        targetName: rec.title,
+        branch,
+        team: employeeTeamOf(d, rec.employeeKey),
+        employeeKey: rec.employeeKey,
+        period: rec.period,
+        beforeData: beforeSnap,
+        afterData: {
+          status: rec.status,
+          rejectReason: reason,
+          rejectedAt: rec.rejectedAt,
+        },
+        summary: "Từ chối " + rec.title + " của " + (rec.employeeName || rec.employeeKey),
+        reason,
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, item: rec };
+    }
+    if (action === "/api/admin/deductions/delete") {
+      requirePerm(
+        "canDeleteDeduction",
+        "Chỉ Chủ đầu tư, Tổng quản lý hoặc Kế toán mới được xóa khoản tạm ứng/khấu trừ.",
+      );
+      d.deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      const rec = d.deductions.find(
+        (x) => x && x.id === String(b?.id || "").trim() && x.deleted !== true,
+      );
+      ensure(rec, "Không tìm thấy khoản tạm ứng/khấu trừ.");
+      const branch = ensureBranchAllowed(rec.branch || rec.employeeKey.split("|")[0]);
+      assertPeriodEditable(d, branch, rec.period);
+      dqRequireConfirm_(
+        b,
+        "strict",
+        "Xóa khoản " + rec.title + " (" + (rec.employeeName || rec.employeeKey) + ").",
+      );
+      const now = new Date().toISOString();
+      const wasApproved = rec.status === "approved";
+      const beforeSnap = { status: rec.status, amount: rec.amount, deleted: false };
+      rec.deleted = true;
+      rec.deletedAt = now;
+      rec.deletedBy = u.id;
+      if (wasApproved) {
+        const batch = d.batches?.[rec.period + "|" + branch];
+        if (batch) {
+          batch.published = false;
+          batch.publishedAt = null;
+          batch.updatedAt = now;
+          batch.contentUpdatedAt = now;
+        }
+      }
+      dqRecordAudit_(d, u, {
+        action: "deduction-delete",
+        targetType: "deduction",
+        targetId: rec.id,
+        targetName: rec.title,
+        branch,
+        team: employeeTeamOf(d, rec.employeeKey),
+        employeeKey: rec.employeeKey,
+        period: rec.period,
+        beforeData: beforeSnap,
+        afterData: { deleted: true, deletedAt: now, wasApproved },
+        summary: "Xóa khoản " + rec.title + " của " + (rec.employeeName || rec.employeeKey),
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, id: rec.id };
+    }
+    if (action === "/api/admin/hr/profiles") {
+      requirePerm("canViewHr", "Bạn không có quyền xem hồ sơ nhân sự.");
+      const branchFilter = String((b && b.branch) || "").trim().toUpperCase();
+      const statusFilter = String((b && b.status) || "").trim();
+      const q = String((b && b.q) || "").trim().toLowerCase();
+      const profilesMap = d.hrProfiles && typeof d.hrProfiles === "object" ? d.hrProfiles : {};
+      const salMap = d.salaryProfiles && typeof d.salaryProfiles === "object" ? d.salaryProfiles : {};
+      const deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      const assetCountByKey = {};
+      deductions.forEach((rec) => {
+        if (!rec || rec.deleted === true || rec.status === "rejected") return;
+        if (rec.category !== "uniform" && rec.category !== "asset_tool") return;
+        assetCountByKey[rec.employeeKey] = (assetCountByKey[rec.employeeKey] || 0) + 1;
+      });
+      const allEmps = dqEmployeeGroups_(d);
+      const items = [];
+      allEmps.forEach((emp) => {
+        if (!emp || !emp.key) return;
+        if (!uAccess.isGlobal && !uAccess.branches.includes(emp.branch)) return;
+        if (
+          !uAccess.isGlobal &&
+          (uAccess.teamScope === "inside" || uAccess.teamScope === "outside") &&
+          emp.team !== uAccess.teamScope
+        ) {
+          return;
+        }
+        if (branchFilter && branchFilter !== "ALL" && emp.branch !== branchFilter) return;
+        const p = profilesMap[emp.key] || {};
+        const sal = salMap[emp.key] || {};
+        const empStatus = p.status || "active";
+        if (statusFilter && empStatus !== statusFilter) return;
+        const name = emp.name || p.name || "";
+        const id = emp.id || p.empId || "";
+        if (q && !name.toLowerCase().includes(q) && !String(id).toLowerCase().includes(q) && !String(p.phone || "").toLowerCase().includes(q)) return;
+        const missingFields = [];
+        if (!String(p.phone || "").trim()) missingFields.push("SĐT");
+        if (!String(p.idCard || "").trim()) missingFields.push("CCCD");
+        if (!String(p.joinDate || "").trim()) missingFields.push("Ngày vào làm");
+        if (!String(p.position || emp.positionCode || "").trim()) missingFields.push("Chức vụ");
+        items.push({
+          key: emp.key,
+          branch: emp.branch,
+          id,
+          name,
+          team: emp.team || p.team || "",
+          employment: emp.employment || p.employment || "",
+          position: p.position || emp.positionCode || "",
+          phone: p.phone || "",
+          email: p.email || "",
+          idCard: p.idCard || "",
+          joinDate: p.joinDate || "",
+          leaveDate: p.leaveDate || "",
+          status: empStatus,
+          baseRate: p.baseRate !== undefined ? Number(p.baseRate || 0) : Number(sal.rate || 0),
+          assetCount: assetCountByKey[emp.key] || 0,
+          missingFields,
+          updatedAt: p.updatedAt || "",
+        });
+      });
+      return { ok: true, items, total: items.length };
+    }
+    if (action === "/api/admin/hr/profile") {
+      requirePerm("canViewHr", "Bạn không có quyền xem hồ sơ nhân sự.");
+      const empKey = String((b && b.empKey) || "").trim();
+      if (!empKey) throw new Error("Thiếu mã nhân viên (empKey)");
+      const empInfo = dqEmployeeGroups_(d).find((x) => x.key === empKey);
+      const branch =
+        dqNormalizeBranch_((empInfo && empInfo.branch) || empKey.split("|")[0] || "") ||
+        String(empKey.split("|")[0] || "").trim().toUpperCase();
+      if (!uAccess.isGlobal && branch && !uAccess.branches.includes(branch)) {
+        throw new Error("Không có quyền truy cập chi nhánh khác");
+      }
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        ensure(
+          dqCheckDeptScope_(d, uAccess, empKey),
+          "Không có quyền truy cập hồ sơ ngoài bộ phận được phân.",
+        );
+      }
+      if (!d.hrProfiles || typeof d.hrProfiles !== "object") d.hrProfiles = {};
+      if (!Array.isArray(d.hrHistory)) d.hrHistory = [];
+      const sal = (d.salaryProfiles && d.salaryProfiles[empKey]) || {};
+      const baseline = {
+        empKey,
+        branch,
+        empId: String((empInfo && empInfo.id) || empKey.split("|")[1] || "").trim(),
+        name: String((empInfo && empInfo.name) || (sal && sal.name) || "").trim(),
+        team: String((empInfo && empInfo.team) || (sal && sal.team) || "").trim(),
+        employment: String((empInfo && empInfo.employment) || (sal && sal.employment) || "").trim(),
+        position: String((empInfo && empInfo.positionCode) || (sal && sal.positionCode) || "").trim(),
+        baseRate: Number(sal.rate || 0),
+        status: "active",
+      };
+      const deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      const assets = deductions.filter(
+        (rec) =>
+          rec &&
+          rec.deleted !== true &&
+          rec.employeeKey === empKey &&
+          rec.status !== "rejected" &&
+          (rec.category === "uniform" || rec.category === "asset_tool"),
+      );
+      if (b && b.profile && typeof b.profile === "object") {
+        const inp = b.profile;
+        const prev = Object.assign({}, baseline, d.hrProfiles[empKey] || {});
+        if (!uAccess.permissions.canEditHrFull) {
+          const inpBranch =
+            inp.branch !== undefined
+              ? dqNormalizeBranch_(inp.branch) || String(inp.branch || "").trim().toUpperCase()
+              : prev.branch;
+          const inpRate =
+            inp.baseRate !== undefined ? Number(inp.baseRate) : Number(prev.baseRate || 0);
+          const changedRestricted =
+            (inp.branch !== undefined && inpBranch !== String(prev.branch || "").trim().toUpperCase()) ||
+            (inp.team !== undefined && String(inp.team || "").trim() !== String(prev.team || "").trim()) ||
+            (inp.baseRate !== undefined && (!Number.isFinite(inpRate) || inpRate !== Number(prev.baseRate || 0))) ||
+            (inp.employment !== undefined && String(inp.employment || "").trim() !== String(prev.employment || "").trim()) ||
+            (inp.position !== undefined && String(inp.position || "").trim() !== String(prev.position || "").trim()) ||
+            (inp.status !== undefined && String(inp.status || "").trim() !== String(prev.status || "active").trim()) ||
+            (inp.joinDate !== undefined && String(inp.joinDate || "").trim() !== String(prev.joinDate || "").trim()) ||
+            (inp.leaveDate !== undefined && String(inp.leaveDate || "").trim() !== String(prev.leaveDate || "").trim());
+          if (changedRestricted) {
+            throw new Error(
+              "Quản lý bộ phận chỉ được cập nhật thông tin liên hệ nhân sự, không được chỉnh sửa mức lương, chi nhánh, bộ phận hoặc trạng thái.",
+            );
+          }
+        }
+        let nextBaseRate = Number(prev.baseRate || 0);
+        if (inp.baseRate !== undefined) {
+          const r = Number(inp.baseRate);
+          if (!Number.isFinite(r) || r < 0) {
+            throw new Error("Mức lương không hợp lệ.");
+          }
+          nextBaseRate = r;
+        }
+        const nextStatus = String(
+          inp.status !== undefined ? inp.status : (prev.status || "active"),
+        ).trim();
+        if (!["active", "on_leave", "resigned"].includes(nextStatus)) {
+          throw new Error("Trạng thái nhân sự không hợp lệ.");
+        }
+        const rawNextBranch = String(inp.branch || prev.branch || branch).trim().toUpperCase();
+        const nextBranch = dqNormalizeBranch_(rawNextBranch) || rawNextBranch;
+        ensureBranchAllowed(nextBranch);
+        const confirmReq = dqRequireConfirm_(
+          b,
+          "compat",
+          "Cập nhật hồ sơ nhân sự " + empKey,
+        );
+        if (confirmReq) return confirmReq;
+        const canFull = !!uAccess.permissions.canEditHrFull;
+        const now = new Date().toISOString();
+        const next = {
+          empKey,
+          branch: canFull ? nextBranch : prev.branch,
+          empId: String(inp.empId || prev.empId || empKey.split("|")[1] || "").trim(),
+          name: String(inp.name || prev.name || "").trim(),
+          phone: String(inp.phone !== undefined ? inp.phone : (prev.phone || "")).trim(),
+          email: String(inp.email !== undefined ? inp.email : (prev.email || "")).trim(),
+          idCard: String(inp.idCard !== undefined ? inp.idCard : (prev.idCard || "")).trim(),
+          address: String(inp.address !== undefined ? inp.address : (prev.address || "")).trim(),
+          dob: String(inp.dob !== undefined ? inp.dob : (prev.dob || "")).trim(),
+          gender: String(inp.gender !== undefined ? inp.gender : (prev.gender || "")).trim(),
+          emergencyContact: String(inp.emergencyContact !== undefined ? inp.emergencyContact : (prev.emergencyContact || "")).trim(),
+          position: canFull
+            ? String(inp.position !== undefined ? inp.position : (prev.position || "")).trim()
+            : String(prev.position || "").trim(),
+          team: canFull
+            ? String(inp.team !== undefined ? inp.team : (prev.team || "")).trim()
+            : String(prev.team || "").trim(),
+          employment: canFull
+            ? String(inp.employment !== undefined ? inp.employment : (prev.employment || "")).trim()
+            : String(prev.employment || "").trim(),
+          joinDate: canFull
+            ? String(inp.joinDate !== undefined ? inp.joinDate : (prev.joinDate || "")).trim()
+            : String(prev.joinDate || "").trim(),
+          leaveDate: canFull
+            ? String(inp.leaveDate !== undefined ? inp.leaveDate : (prev.leaveDate || "")).trim()
+            : String(prev.leaveDate || "").trim(),
+          status: canFull ? nextStatus : String(prev.status || "active").trim(),
+          baseRate: canFull ? nextBaseRate : Number(prev.baseRate || 0),
+          note: String(inp.note !== undefined ? inp.note : (prev.note || "")).trim(),
+          updatedAt: now,
+          updatedBy: u.name || u.username || u.key || u.id,
+        };
+        const trackedFields = [
+          ["branch", "Chi nhánh"],
+          ["position", "Chức vụ"],
+          ["team", "Bộ phận"],
+          ["employment", "Loại nhân viên"],
+          ["baseRate", "Mức lương"],
+          ["status", "Trạng thái"],
+        ];
+        const reason = String(b.reason || "Cập nhật hồ sơ nhân sự").trim();
+        trackedFields.forEach(([fKey, fLabel]) => {
+          const oldVal = prev[fKey] !== undefined ? String(prev[fKey]) : "";
+          const newVal = next[fKey] !== undefined ? String(next[fKey]) : "";
+          if (oldVal !== newVal && (oldVal !== "" || newVal !== "0")) {
+            d.hrHistory.unshift({
+              id: "HRH-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+              empKey,
+              branch: next.branch,
+              empId: next.empId,
+              empName: next.name,
+              field: fKey,
+              fieldLabel: fLabel,
+              oldValue: oldVal,
+              newValue: newVal,
+              reason,
+              changedBy: u.name || u.username || u.key || u.id,
+              changedByRole: uAccess.roleKey,
+              changedAt: now,
+            });
+          }
+        });
+        dqCapHrHistory_(d);
+        d.hrProfiles[empKey] = next;
+        dqRecordAudit_(d, u, {
+          action: "hr-profile-update",
+          targetType: "hr_profile",
+          targetId: empKey,
+          targetName: next.name || empKey,
+          branch: next.branch,
+          team: next.team,
+          employeeKey: empKey,
+          beforeData: prev,
+          afterData: next,
+          reason,
+          summary: "Cập nhật hồ sơ nhân sự: " + (next.name || empKey),
+          confirmed: b.confirmed === true,
+        });
+        write(d);
+      }
+      const history = d.hrHistory.filter((h) => h && h.empKey === empKey);
+      return {
+        ok: true,
+        profile: Object.assign({}, baseline, d.hrProfiles[empKey] || {}),
+        history,
+        assets,
+      };
+    }
     if (action === "/api/admin/employee-group") {
       requirePerm("canEditGroups", "Bạn không có quyền chỉnh phân loại nhân sự.");
-      ensureBranchAllowed(String(b.key || "").split("|")[0]);
-      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
-        ensure(b.team === "inside", "Quản lý bếp chỉ phân loại Team trong.");
+      const empBr = ensureBranchAllowed(String(b.key || "").split("|")[0]);
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        ensure(
+          b.team === uAccess.teamScope,
+          "Quản lý bộ phận chỉ phân loại theo phạm vi được phân.",
+        );
       }
       const change = dqSaveEmployeeGroup_(d, b, u.id);
-      record(d, u.id, "employee-group", JSON.stringify(change));
+      dqRecordAudit_(d, u, {
+        action: "employee-group",
+        targetType: "employee",
+        targetId: change.key,
+        targetName: change.key,
+        branch: empBr,
+        team: change.after?.team || "",
+        employeeKey: change.key,
+        beforeData: change.before,
+        afterData: change.after,
+        summary: "Phân loại nhân sự " + change.key + ": " + (change.after?.team || "—") + " · " + (change.after?.employment || "—"),
+        detail: JSON.stringify(change),
+      });
       write(d);
       return { ok: true };
+    }
+    if (action === "/api/admin/employee-groups-bulk") {
+      requirePerm("canEditGroups", "Bạn không có quyền chỉnh phân loại nhân sự.");
+      const rawKeys = Array.isArray(b.keys) ? b.keys : [];
+      const keys = [];
+      const seenKeySet = new Set();
+      for (const rk of rawKeys) {
+        const k = String(rk || "").trim();
+        if (k && k.includes("|") && !seenKeySet.has(k)) {
+          seenKeySet.add(k);
+          keys.push(k);
+        }
+      }
+      ensure(
+        keys.length >= 1 && keys.length <= 500,
+        "Chọn từ 1 đến 500 nhân sự để phân team hàng loạt.",
+      );
+      const updateTeam = b.updateTeam !== false && b.team !== undefined;
+      const updateEmployment =
+        b.updateEmployment !== false && b.employment !== undefined;
+      ensure(
+        updateTeam || updateEmployment,
+        "Chọn ít nhất Team hoặc hình thức FT/PT/OL để cập nhật.",
+      );
+      const nextTeam = updateTeam ? String(b.team || "").trim() : "";
+      const nextEmployment = updateEmployment
+        ? String(b.employment || "").trim().toUpperCase()
+        : "";
+      if (updateTeam) {
+        ensure(
+          ["", "inside", "outside"].includes(nextTeam),
+          "Team không hợp lệ.",
+        );
+      }
+      if (updateEmployment) {
+        ensure(
+          ["", "FT", "PT", "OL"].includes(nextEmployment),
+          "Hình thức FT/PT/OL không hợp lệ.",
+        );
+      }
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        ensure(
+          !updateTeam || nextTeam === uAccess.teamScope,
+          "Quản lý bộ phận chỉ phân loại theo phạm vi được phân.",
+        );
+      }
+      const groupByKey = new Map(dqEmployeeGroups_(d).map((p) => [p.key, p]));
+      const updatedKeys = [];
+      const skippedKeys = [];
+      for (const k of keys) {
+        const br = ensureBranchAllowed(k.split("|")[0]);
+        const normalizedKey = br + "|" + k.split("|").slice(1).join("|").trim();
+        const known = groupByKey.get(normalizedKey);
+        if (!known) {
+          skippedKeys.push(normalizedKey);
+          continue;
+        }
+        if (
+          !uAccess.isGlobal &&
+          (uAccess.teamScope === "inside" || uAccess.teamScope === "outside") &&
+          ((known.team && known.team !== uAccess.teamScope) ||
+            (!updateTeam && known.team !== uAccess.teamScope))
+        ) {
+          ensure(false, "Quản lý bộ phận chỉ thao tác với nhân viên thuộc bộ phận được phân.");
+        }
+        dqSaveEmployeeGroup_(
+          d,
+          {
+            key: normalizedKey,
+            team: updateTeam ? nextTeam : known.team,
+            employment: updateEmployment ? nextEmployment : known.employment,
+          },
+          u.id,
+        );
+        updatedKeys.push(normalizedKey);
+      }
+      ensure(updatedKeys.length > 0, "Không tìm thấy nhân sự hợp lệ để cập nhật.");
+      const summary = {
+        count: updatedKeys.length,
+        keys: updatedKeys,
+        ...(updateTeam ? { team: nextTeam } : {}),
+        ...(updateEmployment ? { employment: nextEmployment } : {}),
+      };
+      const bulkGroupBranches = [...new Set(updatedKeys.map((k) => k.split("|")[0]))];
+      dqRecordAudit_(d, u, {
+        action: "employee-groups-bulk",
+        targetType: "employee_batch",
+        targetId: "bulk-" + updatedKeys.length,
+        targetName: updatedKeys.length + " nhân sự",
+        branch: bulkGroupBranches.length === 1 ? bulkGroupBranches[0] : "ALL",
+        beforeData: null,
+        afterData: {
+          count: updatedKeys.length,
+          sampleKeys: updatedKeys.slice(0, 15),
+          ...(updateTeam ? { team: nextTeam } : {}),
+          ...(updateEmployment ? { employment: nextEmployment } : {}),
+        },
+        summary: "Phân team hàng loạt " + updatedKeys.length + " nhân sự",
+        detail: JSON.stringify(summary),
+      });
+      write(d);
+      return {
+        ok: true,
+        updatedCount: updatedKeys.length,
+        updatedKeys,
+        skippedKeys,
+        ...(updateTeam ? { team: nextTeam } : {}),
+        ...(updateEmployment ? { employment: nextEmployment } : {}),
+      };
     }
     if (action === "/api/admin/delete-employee") {
       requirePerm("canEditGroups", "Bạn không có quyền xóa nhân sự khỏi danh sách.");
@@ -2819,10 +6827,13 @@ const DQWEB = (() => {
       const key = branch + "|" + empId;
       const known = dqEmployeeGroups_(d).find((p) => p.key === key);
       ensure(known, "Không tìm thấy nhân viên trong danh sách.");
-      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
         ensure(
-          known.team === "inside",
-          "Quản lý bếp chỉ thao tác với nhân viên Team trong (Bếp).",
+          dqCheckDeptScope_(d, uAccess, key),
+          "Quản lý bộ phận chỉ thao tác với nhân viên thuộc bộ phận được phân.",
         );
       }
       const linkedUsers = (d.users || []).filter((x) => x && x.key === key);
@@ -2843,10 +6854,351 @@ const DQWEB = (() => {
             "). Hãy gỡ hoặc xóa tài khoản quản trị trước.",
         );
       }
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Xóa nhân sự " + (known.name || key) + " (" + key + ") khỏi danh sách.",
+      );
+      if (confirmReq) return confirmReq;
       const change = dqDeleteEmployee_(d, known, u.id);
-      record(d, u.id, "delete-employee", JSON.stringify(change));
+      dqRecordAudit_(d, u, {
+        action: "delete-employee",
+        targetType: "employee",
+        targetId: key,
+        targetName: known.name || key,
+        branch,
+        team: known.team || "",
+        employeeKey: key,
+        beforeData: {
+          name: known.name || "",
+          team: known.team || "",
+          employment: known.employment || "",
+        },
+        afterData: { deleted: true, removedUsers: change.removedUsers || [] },
+        summary: "Xóa nhân sự " + (known.name || key) + " (" + key + ")",
+        confirmed: b.confirmed === true,
+        detail: JSON.stringify(change),
+      });
       write(d);
       return { ok: true, ...change };
+    }
+    if (action === "/api/admin/payroll/round-hours") {
+      ensure(
+        uAccess.permissions.canEditAttendance || uAccess.permissions.canEditTerms,
+        "Bạn không có quyền làm tròn giờ công.",
+      );
+      const branch = ensureBranchAllowed(dqNormalizeBranch_(b?.branch) || String(b?.branch || "").trim().toUpperCase());
+      const month = period(b?.period);
+      assertPeriodEditable(d, branch, month);
+      const batchKey = month + "|" + branch;
+      const batch = d.batches && d.batches[batchKey];
+      ensure(batch && Array.isArray(batch.rows), "Không tìm thấy bảng lương kỳ này.");
+      const mode = String(b?.mode || "ft9_grace").trim();
+      const validModes = ["ft9_grace", "half_nearest", "half_up", "hour_nearest", "hour_up"];
+      ensure(validModes.includes(mode), "Chế độ làm tròn không hợp lệ.");
+      const scope = b?.scope === "all" ? "all" : "ft";
+      const modeLabels = {
+        ft9_grace: "FT >= 8.5h -> 9h",
+        half_nearest: "0.5h gần nhất",
+        half_up: "Lên 0.5h",
+        hour_nearest: "1h gần nhất",
+        hour_up: "Lên 1h",
+      };
+      const now = new Date().toISOString();
+      let updatedRows = 0;
+      const updatedEmpSet = new Set();
+      for (const r of batch.rows) {
+        if (!r || !r.key) continue;
+        const t = (d.terms && d.terms[month + "|" + r.key]) || {};
+        const isPt = t.type === "hourly" || (!t.type && r.positionCode === "PT");
+        if (scope === "ft" && isPt) continue;
+        const curReg = Math.round(Number(r.regular || 0) * 100) / 100;
+        if (!(curReg > 0) || curReg > 24) continue;
+        const stdH = Number(t.hoursPerDay) > 0 ? Number(t.hoursPerDay) : 9;
+        let nextReg = curReg;
+        if (mode === "ft9_grace") {
+          if (stdH >= 9 && curReg >= stdH - 0.5 && curReg < stdH) nextReg = stdH;
+        } else if (mode === "half_nearest") {
+          nextReg = Math.round(curReg * 2) / 2;
+        } else if (mode === "half_up") {
+          nextReg = Math.ceil(curReg * 2) / 2;
+        } else if (mode === "hour_nearest") {
+          nextReg = Math.round(curReg);
+        } else if (mode === "hour_up") {
+          nextReg = Math.ceil(curReg);
+        }
+        nextReg = Math.max(0, Math.min(24, Math.round(nextReg * 100) / 100));
+        if (nextReg === curReg) continue;
+        if (r.rawRegular == null) r.rawRegular = curReg;
+        if (r.rawOt == null) r.rawOt = Number(r.ot || 0);
+        if (r.rawHours == null) r.rawHours = Number(r.total ?? curReg);
+        r.regular = nextReg;
+        r.total = Math.round((nextReg + (Number(r.ot) || 0)) * 100) / 100;
+        r.adjusted = true;
+        r.adjustmentNote = "Làm tròn giờ làm thủ công (" + modeLabels[mode] + ")";
+        r.adjustedBy = u.id;
+        r.adjustedAt = now;
+        updatedRows++;
+        updatedEmpSet.add(r.key);
+      }
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
+      dqRecordAudit_(d, u, {
+        action: "payroll-round-hours",
+        targetType: "batch",
+        targetId: batchKey,
+        targetName: branch + " · " + month,
+        branch,
+        period: month,
+        summary: "Làm tròn giờ làm (" + modeLabels[mode] + ", " + scope + "): " + updatedRows + " dòng / " + updatedEmpSet.size + " NV",
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, updatedRows, updatedEmployees: updatedEmpSet.size };
+    }
+    if (action === "/api/admin/payroll/split-summary-rows") {
+      ensure(
+        uAccess.permissions.canEditAttendance ||
+          uAccess.permissions.canEditTerms ||
+          uAccess.permissions.canImportSalary,
+        "Bạn không có quyền tách ngày công.",
+      );
+      const branch = ensureBranchAllowed(dqNormalizeBranch_(b?.branch) || String(b?.branch || "").trim().toUpperCase());
+      const month = period(b?.period);
+      assertPeriodEditable(d, branch, month);
+      const batchKey = month + "|" + branch;
+      const batch = d.batches && d.batches[batchKey];
+      ensure(batch && Array.isArray(batch.rows), "Không tìm thấy bảng lương kỳ này.");
+      const daysInM = standardDays(month, "full");
+      const newRows = [];
+      let splitEmployees = 0;
+      let createdRows = 0;
+      const seenEmp = new Set();
+      for (const r of batch.rows) {
+        if (!r) continue;
+        const regVal = Math.max(0, Math.round(Number(r.regular || 0) * 100) / 100);
+        const isSummaryRow =
+          (String(r.shift || "").includes("Tổng công từ bảng lương") && regVal > 0) ||
+          regVal > 24;
+        if (!isSummaryRow) {
+          newRows.push(r);
+          continue;
+        }
+        const t = (d.terms && d.terms[month + "|" + r.key]) || {};
+        const baseCap =
+          t.type === "hourly"
+            ? 8
+            : Number(t.hoursPerDay) > 0
+              ? Math.min(24, Number(t.hoursPerDay))
+              : 9;
+        const dailyCap =
+          regVal > baseCap * daysInM
+            ? Math.min(24, Math.ceil((regVal / daysInM) * 100) / 100)
+            : baseCap;
+        let remHrs = regVal;
+        const nextShift = String(r.shift || "").replace("Tổng công từ bảng lương", "Phân bổ từ tổng công");
+        if (!seenEmp.has(r.key)) {
+          seenEmp.add(r.key);
+          splitEmployees++;
+        }
+        for (let dIdx = 1; dIdx <= daysInM && remHrs > 0.001; dIdx++) {
+          const dayHrs =
+            dIdx === daysInM
+              ? Math.min(24, Math.round(remHrs * 100) / 100)
+              : Math.round(Math.min(dailyCap, remHrs) * 100) / 100;
+          if (!(dayHrs > 0)) break;
+          const dStr = month + "-" + String(dIdx).padStart(2, "0");
+          newRows.push({
+            ...r,
+            date: dStr,
+            regular: dayHrs,
+            ot: 0,
+            total: dayHrs,
+            rawHours: dayHrs,
+            shift: nextShift,
+          });
+          createdRows++;
+          remHrs = Math.round((remHrs - dayHrs) * 100) / 100;
+        }
+      }
+      batch.rows = newRows;
+      const now = new Date().toISOString();
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
+      dqRecordAudit_(d, u, {
+        action: "payroll-split-summary-rows",
+        targetType: "batch",
+        targetId: batchKey,
+        targetName: branch + " · " + month,
+        branch,
+        period: month,
+        summary: "Tách " + splitEmployees + " NV tổng công thành " + createdRows + " dòng ngày công",
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, splitEmployees, createdRows };
+    }
+    if (action === "/api/admin/payroll/remove-employee") {
+      ensure(
+        uAccess.permissions.canEditAttendance ||
+          uAccess.permissions.canEditTerms ||
+          uAccess.permissions.canImportSalary,
+        "Bạn không có quyền xóa nhân viên khỏi bảng lương.",
+      );
+      const branch = ensureBranchAllowed(
+        dqNormalizeBranch_(b?.branch) || String(b?.key || "").split("|")[0],
+      );
+      const month = period(b?.period);
+      const key = String(b?.key || "").trim();
+      ensure(key && key.includes("|"), "Thiếu mã nhân viên.");
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        ensure(
+          dqCheckDeptScope_(d, uAccess, key),
+          "Quản lý bộ phận chỉ thao tác với nhân viên thuộc bộ phận được phân.",
+        );
+      }
+      assertPeriodEditable(d, branch, month);
+      const batchKey = month + "|" + branch;
+      const batch = d.batches && d.batches[batchKey];
+      ensure(batch && Array.isArray(batch.rows), "Không tìm thấy bảng lương kỳ này.");
+      const targetRows = batch.rows.filter((r) => r && r.key === key);
+      const empName = String(
+        targetRows[0]?.name ||
+          (d.salaryProfiles && d.salaryProfiles[key]?.name) ||
+          (d.employeeGroups && d.employeeGroups[key]?.name) ||
+          key,
+      );
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Xóa " + empName + " (" + key + ") khỏi bảng lương " + branch + " · " + month + ".",
+      );
+      if (confirmReq) return confirmReq;
+      const beforeCount = batch.rows.length;
+      batch.rows = batch.rows.filter((r) => r && r.key !== key);
+      const removedRows = beforeCount - batch.rows.length;
+      if (d.terms && d.terms[month + "|" + key]) {
+        delete d.terms[month + "|" + key];
+      }
+      const now = new Date().toISOString();
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
+      dqRecordAudit_(d, u, {
+        action: "payroll-remove-employee",
+        targetType: "payroll_row",
+        targetId: month + "|" + key,
+        targetName: empName,
+        branch,
+        period: month,
+        employeeKey: key,
+        beforeData: { rowCount: targetRows.length },
+        afterData: { removedRows },
+        summary: "Xóa " + empName + " (" + key + ") khỏi bảng lương " + branch + " · " + month,
+        confirmed: b.confirmed === true,
+      });
+      write(d);
+      return { ok: true, removedRows, branch, period: month, key };
+    }
+    if (action === "/api/admin/split-employee-id") {
+      ensure(
+        uAccess.permissions.canEditGroups ||
+          uAccess.permissions.canManageAccounts ||
+          uAccess.permissions.canImportSalary,
+        "Bạn không có quyền tách ID nhân sự.",
+      );
+      const pairs = Array.isArray(b?.pairs) ? b.pairs : [];
+      ensure(pairs.length > 0, "Thiếu danh sách cặp cần tách.");
+      d.splitIdPairs =
+        d.splitIdPairs && typeof d.splitIdPairs === "object" && !Array.isArray(d.splitIdPairs)
+          ? d.splitIdPairs
+          : {};
+      d.employeeAliases =
+        d.employeeAliases && typeof d.employeeAliases === "object" ? d.employeeAliases : {};
+      const now = new Date().toISOString();
+      const splitPairs = [];
+      for (const p of pairs) {
+        const srcKey = String(p?.sourceKey || "").trim();
+        const tgtKey = String(p?.targetKey || "").trim();
+        if (!srcKey || !tgtKey) continue;
+        const br = ensureBranchAllowed(
+          dqNormalizeBranch_(srcKey.split("|")[0]) || srcKey.split("|")[0],
+        );
+        if (d.employeeAliases[srcKey]?.targetKey === tgtKey) delete d.employeeAliases[srcKey];
+        if (d.employeeAliases[tgtKey]?.targetKey === srcKey) delete d.employeeAliases[tgtKey];
+        let sepKey = srcKey;
+        if (srcKey === tgtKey) {
+          const prevName = String(p?.previousName || "").trim();
+          const newName = String(p?.newName || "").trim();
+          const idPart = srcKey.split("|").slice(1).join("|");
+          const slug =
+            dqGroupFold_(prevName || "OLD")
+              .replace(/[^a-z0-9]+/g, "_")
+              .replace(/^_+|_+$/g, "")
+              .slice(0, 32) || "OLD";
+          sepKey = br + "|" + idPart + "__" + slug;
+          for (const batch of Object.values(d.batches || {})) {
+            if (!batch || batch.locked || batch.branch !== br || !Array.isArray(batch.rows)) continue;
+            let movedAny = false;
+            for (const rw of batch.rows) {
+              if (!rw || rw.key !== srcKey) continue;
+              const rn = String(rw.name || "").trim();
+              if (prevName && dqNamesLikelySame_(rn, prevName) && (!newName || !dqNamesLikelySame_(rn, newName))) {
+                rw.key = sepKey;
+                rw.id = idPart + "__" + slug;
+                movedAny = true;
+              }
+            }
+            if (movedAny && d.terms && d.terms[batch.period + "|" + srcKey] && !d.terms[batch.period + "|" + sepKey]) {
+              d.terms[batch.period + "|" + sepKey] = JSON.parse(JSON.stringify(d.terms[batch.period + "|" + srcKey]));
+            }
+          }
+          if (d.employeeGroups && !d.employeeGroups[sepKey] && prevName) {
+            d.employeeGroups[sepKey] = {
+              key: sepKey,
+              branch: br,
+              id: idPart + "__" + slug,
+              name: prevName,
+              team: "",
+              employment: "",
+              source: "Tách trùng ID",
+              updatedAt: now,
+              updatedBy: u.id,
+            };
+          }
+        }
+        const pairKey = [sepKey, tgtKey].sort().join("||");
+        d.splitIdPairs[pairKey] = {
+          sourceKey: sepKey,
+          targetKey: tgtKey,
+          previousName: String(p?.previousName || ""),
+          newName: String(p?.newName || ""),
+          splitAt: now,
+          splitBy: u.id,
+        };
+        splitPairs.push({ sourceKey: sepKey, targetKey: tgtKey, pairKey });
+      }
+      dqRecordAudit_(d, u, {
+        action: "split-employee-id",
+        targetType: "employee",
+        targetId: splitPairs.map((x) => x.sourceKey).join(",").slice(0, 120),
+        targetName: "Tách trùng ID (" + splitPairs.length + " cặp)",
+        branch: "ALL",
+        beforeData: null,
+        afterData: { splitPairs },
+        summary: "Tách riêng hoàn toàn " + splitPairs.length + " cặp trùng ID",
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, totalSplit: splitPairs.length, splitPairs };
     }
     if (action === "/api/admin/merge-employee") {
       requirePerm("canEditGroups", "Bạn không có quyền gộp nhân sự / tài khoản.");
@@ -2876,11 +7228,14 @@ const DQWEB = (() => {
       const targetKnown = allGroups.find((p) => p.key === targetKey);
       ensure(sourceKnown, "Không tìm thấy nhân sự bị gộp (" + sourceKey + ") trong danh sách.");
       ensure(targetKnown, "Không tìm thấy nhân sự đích (" + targetKey + ") trong danh sách.");
-      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
         ensure(
-          targetKnown.team === "inside" &&
-            (!sourceKnown.team || sourceKnown.team === "inside"),
-          "Quản lý bếp chỉ được gộp nhân viên thuộc Team trong (Bếp).",
+          targetKnown.team === uAccess.teamScope &&
+            (!sourceKnown.team || sourceKnown.team === uAccess.teamScope),
+          "Quản lý bộ phận chỉ được gộp nhân viên thuộc bộ phận được phân.",
         );
       }
       const sourceUsers = (d.users || []).filter((x) => x && x.key === sourceKey);
@@ -2911,19 +7266,482 @@ const DQWEB = (() => {
         { strategy, displayName },
         u.id,
       );
-      record(d, u.id, "merge-employee", JSON.stringify(change));
+      dqRecordAudit_(d, u, {
+        action: "merge-employee",
+        targetType: "employee",
+        targetId: targetKey,
+        targetName: change.targetName || targetKey,
+        branch: tBranch,
+        team: targetKnown.team || "",
+        employeeKey: targetKey,
+        beforeData: {
+          sourceKey,
+          sourceName: sourceKnown.name || "",
+          targetKey,
+          targetName: targetKnown.name || "",
+        },
+        afterData: {
+          targetKey,
+          targetName: change.targetName || "",
+          migratedPeriods: change.migratedPeriods || [],
+          movedRows: change.movedRows || 0,
+          migratedTerms: change.migratedTerms || 0,
+        },
+        summary:
+          "Gộp nhân sự " +
+          (sourceKnown.name || sourceKey) +
+          " (" +
+          sourceKey +
+          ") → " +
+          (change.targetName || targetKey) +
+          " (" +
+          targetKey +
+          ")",
+        detail: JSON.stringify(change),
+      });
       write(d);
       return { ok: true, ...change };
+    }
+    if (action === "/api/admin/payroll/split-summary-rows") {
+      ensure(
+        uAccess.permissions.canEditAttendance ||
+          uAccess.permissions.canEditTerms ||
+          uAccess.permissions.canImportSalary,
+        "Bạn không có quyền tách ngày công.",
+      );
+      const branch = ensureBranchAllowed(dqNormalizeBranch_(b?.branch) || String(b?.branch || "").trim().toUpperCase());
+      const month = period(b?.period);
+      assertPeriodEditable(d, branch, month);
+      const batchKey = month + "|" + branch;
+      const batch = d.batches && d.batches[batchKey];
+      ensure(batch && Array.isArray(batch.rows), "Không tìm thấy bảng lương kỳ này.");
+      const daysInM = standardDays(month, "full");
+      const newRows = [];
+      let splitEmployees = 0;
+      let createdRows = 0;
+      const seenEmp = new Set();
+      for (const r of batch.rows) {
+        if (!r) continue;
+        const regVal = Math.max(0, Math.round(Number(r.regular || 0) * 100) / 100);
+        const isSummaryRow =
+          (String(r.shift || "").includes("Tổng công từ bảng lương") && regVal > 0) ||
+          regVal > 24;
+        if (!isSummaryRow) {
+          newRows.push(r);
+          continue;
+        }
+        const t = (d.terms && d.terms[month + "|" + r.key]) || {};
+        const baseCap =
+          t.type === "hourly"
+            ? 8
+            : Number(t.hoursPerDay) > 0
+              ? Math.min(24, Number(t.hoursPerDay))
+              : 9;
+        const dailyCap =
+          regVal > baseCap * daysInM
+            ? Math.min(24, Math.ceil((regVal / daysInM) * 100) / 100)
+            : baseCap;
+        let remHrs = regVal;
+        const nextShift = String(r.shift || "").replace("Tổng công từ bảng lương", "Phân bổ từ tổng công");
+        if (!seenEmp.has(r.key)) {
+          seenEmp.add(r.key);
+          splitEmployees++;
+        }
+        for (let dIdx = 1; dIdx <= daysInM && remHrs > 0.001; dIdx++) {
+          const dayHrs =
+            dIdx === daysInM
+              ? Math.min(24, Math.round(remHrs * 100) / 100)
+              : Math.round(Math.min(dailyCap, remHrs) * 100) / 100;
+          if (!(dayHrs > 0)) break;
+          const dStr = month + "-" + String(dIdx).padStart(2, "0");
+          newRows.push({
+            ...r,
+            date: dStr,
+            regular: dayHrs,
+            ot: 0,
+            total: dayHrs,
+            rawHours: dayHrs,
+            shift: nextShift,
+          });
+          createdRows++;
+          remHrs = Math.round((remHrs - dayHrs) * 100) / 100;
+        }
+      }
+      batch.rows = newRows;
+      const now = new Date().toISOString();
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
+      dqRecordAudit_(d, u, {
+        action: "payroll-split-summary-rows",
+        targetType: "batch",
+        targetId: batchKey,
+        targetName: branch + " · " + month,
+        branch,
+        period: month,
+        summary: "Tách " + splitEmployees + " NV tổng công thành " + createdRows + " dòng ngày công",
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, splitEmployees, createdRows };
+    }
+    if (action === "/api/admin/payroll/remove-employee") {
+      ensure(
+        uAccess.permissions.canEditAttendance ||
+          uAccess.permissions.canEditTerms ||
+          uAccess.permissions.canImportSalary,
+        "Bạn không có quyền xóa nhân viên khỏi bảng lương.",
+      );
+      const branch = ensureBranchAllowed(
+        dqNormalizeBranch_(b?.branch) || String(b?.key || "").split("|")[0],
+      );
+      const month = period(b?.period);
+      const key = String(b?.key || "").trim();
+      ensure(key && key.includes("|"), "Thiếu mã nhân viên.");
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
+        ensure(
+          dqCheckDeptScope_(d, uAccess, key),
+          "Quản lý bộ phận chỉ thao tác với nhân viên thuộc bộ phận được phân.",
+        );
+      }
+      assertPeriodEditable(d, branch, month);
+      const batchKey = month + "|" + branch;
+      const batch = d.batches && d.batches[batchKey];
+      ensure(batch && Array.isArray(batch.rows), "Không tìm thấy bảng lương kỳ này.");
+      const targetRows = batch.rows.filter((r) => r && r.key === key);
+      const empName = String(
+        targetRows[0]?.name ||
+          (d.salaryProfiles && d.salaryProfiles[key]?.name) ||
+          (d.employeeGroups && d.employeeGroups[key]?.name) ||
+          key,
+      );
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Xóa " + empName + " (" + key + ") khỏi bảng lương " + branch + " · " + month + ".",
+      );
+      if (confirmReq) return confirmReq;
+      const beforeCount = batch.rows.length;
+      batch.rows = batch.rows.filter((r) => r && r.key !== key);
+      const removedRows = beforeCount - batch.rows.length;
+      if (d.terms && d.terms[month + "|" + key]) {
+        delete d.terms[month + "|" + key];
+      }
+      const now = new Date().toISOString();
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
+      dqRecordAudit_(d, u, {
+        action: "payroll-remove-employee",
+        targetType: "payroll_row",
+        targetId: month + "|" + key,
+        targetName: empName,
+        branch,
+        period: month,
+        employeeKey: key,
+        beforeData: { rowCount: targetRows.length },
+        afterData: { removedRows },
+        summary: "Xóa " + empName + " (" + key + ") khỏi bảng lương " + branch + " · " + month,
+        confirmed: b.confirmed === true,
+      });
+      write(d);
+      return { ok: true, removedRows, branch, period: month, key };
+    }
+    if (action === "/api/admin/split-employee-id") {
+      ensure(
+        uAccess.permissions.canEditGroups ||
+          uAccess.permissions.canManageAccounts ||
+          uAccess.permissions.canImportSalary,
+        "Bạn không có quyền tách ID nhân sự.",
+      );
+      const pairs = Array.isArray(b?.pairs) ? b.pairs : [];
+      ensure(pairs.length > 0, "Thiếu danh sách cặp cần tách.");
+      d.splitIdPairs =
+        d.splitIdPairs && typeof d.splitIdPairs === "object" && !Array.isArray(d.splitIdPairs)
+          ? d.splitIdPairs
+          : {};
+      d.employeeAliases =
+        d.employeeAliases && typeof d.employeeAliases === "object" ? d.employeeAliases : {};
+      const now = new Date().toISOString();
+      const splitPairs = [];
+      for (const p of pairs) {
+        const srcKey = String(p?.sourceKey || "").trim();
+        const tgtKey = String(p?.targetKey || "").trim();
+        if (!srcKey || !tgtKey) continue;
+        const br = ensureBranchAllowed(
+          dqNormalizeBranch_(srcKey.split("|")[0]) || srcKey.split("|")[0],
+        );
+        if (d.employeeAliases[srcKey]?.targetKey === tgtKey) delete d.employeeAliases[srcKey];
+        if (d.employeeAliases[tgtKey]?.targetKey === srcKey) delete d.employeeAliases[tgtKey];
+        let sepKey = srcKey;
+        if (srcKey === tgtKey) {
+          const prevName = String(p?.previousName || "").trim();
+          const newName = String(p?.newName || "").trim();
+          const idPart = srcKey.split("|").slice(1).join("|");
+          const slug =
+            dqGroupFold_(prevName || "OLD")
+              .replace(/[^a-z0-9]+/g, "_")
+              .replace(/^_+|_+$/g, "")
+              .slice(0, 32) || "OLD";
+          sepKey = br + "|" + idPart + "__" + slug;
+          for (const batch of Object.values(d.batches || {})) {
+            if (!batch || batch.locked || batch.branch !== br || !Array.isArray(batch.rows)) continue;
+            let movedAny = false;
+            for (const rw of batch.rows) {
+              if (!rw || rw.key !== srcKey) continue;
+              const rn = String(rw.name || "").trim();
+              if (prevName && dqNamesLikelySame_(rn, prevName) && (!newName || !dqNamesLikelySame_(rn, newName))) {
+                rw.key = sepKey;
+                rw.id = idPart + "__" + slug;
+                movedAny = true;
+              }
+            }
+            if (movedAny && d.terms && d.terms[batch.period + "|" + srcKey] && !d.terms[batch.period + "|" + sepKey]) {
+              d.terms[batch.period + "|" + sepKey] = JSON.parse(JSON.stringify(d.terms[batch.period + "|" + srcKey]));
+            }
+          }
+          if (d.employeeGroups && !d.employeeGroups[sepKey] && prevName) {
+            d.employeeGroups[sepKey] = {
+              key: sepKey,
+              branch: br,
+              id: idPart + "__" + slug,
+              name: prevName,
+              team: "",
+              employment: "",
+              source: "Tách trùng ID",
+              updatedAt: now,
+              updatedBy: u.id,
+            };
+          }
+        }
+        const pairKey = [sepKey, tgtKey].sort().join("||");
+        d.splitIdPairs[pairKey] = {
+          sourceKey: sepKey,
+          targetKey: tgtKey,
+          previousName: String(p?.previousName || ""),
+          newName: String(p?.newName || ""),
+          splitAt: now,
+          splitBy: u.id,
+        };
+        splitPairs.push({ sourceKey: sepKey, targetKey: tgtKey, pairKey });
+      }
+      dqRecordAudit_(d, u, {
+        action: "split-employee-id",
+        targetType: "employee",
+        targetId: splitPairs.map((x) => x.sourceKey).join(",").slice(0, 120),
+        targetName: "Tách trùng ID (" + splitPairs.length + " cặp)",
+        branch: "ALL",
+        beforeData: null,
+        afterData: { splitPairs },
+        summary: "Tách riêng hoàn toàn " + splitPairs.length + " cặp trùng ID",
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, totalSplit: splitPairs.length, splitPairs };
+    }
+    if (action === "/api/admin/merge-employees-bulk") {
+      requirePerm("canEditGroups", "Bạn không có quyền gộp nhân sự / tài khoản.");
+      requirePerm("canManageAccounts", "Bạn không có quyền gộp nhân sự / tài khoản.");
+      const rawPairs = Array.isArray(b.pairs) ? b.pairs : [];
+      ensure(
+        rawPairs.length >= 1 && rawPairs.length <= 200,
+        "Cần từ 1 đến 200 cặp nhân sự để gộp hàng loạt.",
+      );
+      const defaultStrategy =
+        b.strategy === "prefer_source" ? "prefer_source" : "prefer_target";
+      const merged = [];
+      const failed = [];
+      for (const item of rawPairs) {
+        const rawSource = String(item?.sourceKey || "").trim();
+        const rawTarget = String(item?.targetKey || "").trim();
+        if (
+          !rawSource ||
+          !rawSource.includes("|") ||
+          !rawTarget ||
+          !rawTarget.includes("|")
+        ) {
+          failed.push({
+            sourceKey: rawSource,
+            targetKey: rawTarget,
+            error: "Thiếu Quán + ID của nhân sự nguồn hoặc đích.",
+          });
+          continue;
+        }
+        const sParts = rawSource.split("|");
+        const tParts = rawTarget.split("|");
+        const sBranch = dqNormalizeBranch_(sParts[0]) || sParts[0];
+        const tBranch = dqNormalizeBranch_(tParts[0]) || tParts[0];
+        if (!uAccess.isGlobal && !uAccess.branches.includes(sBranch)) {
+          failed.push({
+            sourceKey: rawSource,
+            targetKey: rawTarget,
+            error: "Không có quyền thao tác ở chi nhánh " + sBranch + ".",
+          });
+          continue;
+        }
+        if (!uAccess.isGlobal && !uAccess.branches.includes(tBranch)) {
+          failed.push({
+            sourceKey: rawSource,
+            targetKey: rawTarget,
+            error: "Không có quyền thao tác ở chi nhánh " + tBranch + ".",
+          });
+          continue;
+        }
+        if (sBranch !== tBranch) {
+          failed.push({
+            sourceKey: rawSource,
+            targetKey: rawTarget,
+            error: "Chỉ được gộp hai nhân sự trong cùng một chi nhánh.",
+          });
+          continue;
+        }
+        const sId = sParts.slice(1).join("|").trim();
+        const tId = tParts.slice(1).join("|").trim();
+        if (!sId || !tId) {
+          failed.push({
+            sourceKey: rawSource,
+            targetKey: rawTarget,
+            error: "Thiếu ID nhân viên.",
+          });
+          continue;
+        }
+        const sourceKey = dqResolveEmployeeAlias_(d, sBranch + "|" + sId);
+        const targetKey = dqResolveEmployeeAlias_(d, tBranch + "|" + tId);
+        if (sourceKey === targetKey) {
+          failed.push({
+            sourceKey: rawSource,
+            targetKey: rawTarget,
+            error: "Hai mã đã là cùng một nhân sự hoặc đã được gộp trước đó.",
+          });
+          continue;
+        }
+        const allGroups = dqEmployeeGroups_(d);
+        const sourceKnown = allGroups.find((p) => p.key === sourceKey);
+        const targetKnown = allGroups.find((p) => p.key === targetKey);
+        if (!sourceKnown || !targetKnown) {
+          failed.push({
+            sourceKey,
+            targetKey,
+            error: !sourceKnown
+              ? "Không tìm thấy nhân sự bị gộp (" + sourceKey + ")."
+              : "Không tìm thấy nhân sự đích (" + targetKey + ").",
+          });
+          continue;
+        }
+        if (
+          !uAccess.isGlobal &&
+          (uAccess.teamScope === "inside" || uAccess.teamScope === "outside") &&
+          !(
+            targetKnown.team === uAccess.teamScope &&
+            (!sourceKnown.team || sourceKnown.team === uAccess.teamScope)
+          )
+        ) {
+          failed.push({
+            sourceKey,
+            targetKey,
+            error: "Quản lý bộ phận chỉ được gộp nhân viên thuộc bộ phận được phân.",
+          });
+          continue;
+        }
+        const sourceUsers = (d.users || []).filter((x) => x && x.key === sourceKey);
+        let userErr = "";
+        for (const lu of sourceUsers) {
+          const la = dqResolveUserAccess_(lu);
+          if (lu.id === u.id) {
+            userErr = "Không thể gộp đi tài khoản của chính bạn.";
+            break;
+          }
+          if (la.isRootOwner) {
+            userErr = "Không thể gộp đi tài khoản chủ hệ thống.";
+            break;
+          }
+          if (la.isPortalUser) {
+            userErr = "Không thể gộp đi tài khoản quản trị (" + lu.id + ").";
+            break;
+          }
+        }
+        if (userErr) {
+          failed.push({ sourceKey, targetKey, error: userErr });
+          continue;
+        }
+        const pairStrategy =
+          item?.strategy === "prefer_source" || item?.strategy === "prefer_target"
+            ? item.strategy
+            : defaultStrategy;
+        const pairDisplayName = item?.displayName
+          ? text(item.displayName, 120)
+          : "";
+        const change = dqMergeEmployee_(
+          d,
+          sourceKnown,
+          targetKnown,
+          { strategy: pairStrategy, displayName: pairDisplayName },
+          u.id,
+        );
+        merged.push(change);
+      }
+      ensure(
+        merged.length > 0,
+        failed[0]?.error || "Không có cặp nhân sự hợp lệ nào được gộp.",
+      );
+      const mergeBulkBranches = [
+        ...new Set(merged.map((m) => String(m.targetKey || "").split("|")[0]).filter(Boolean)),
+      ];
+      dqRecordAudit_(d, u, {
+        action: "merge-employees-bulk",
+        targetType: "employee_batch",
+        targetId: "merge-bulk-" + merged.length,
+        targetName: merged.length + " cặp nhân sự",
+        branch: mergeBulkBranches.length === 1 ? mergeBulkBranches[0] : "ALL",
+        beforeData: { requestedPairs: rawPairs.length },
+        afterData: {
+          totalMerged: merged.length,
+          totalFailed: failed.length,
+          sampleMerged: merged.slice(0, 10).map((m) => ({
+            sourceKey: m.sourceKey,
+            targetKey: m.targetKey,
+          })),
+        },
+        summary:
+          "Gộp hàng loạt " +
+          merged.length +
+          " cặp nhân sự" +
+          (failed.length ? " (" + failed.length + " lỗi)" : ""),
+        detail: JSON.stringify({
+          totalMerged: merged.length,
+          totalFailed: failed.length,
+          merged: merged.slice(0, 10).map((m) => ({
+            sourceKey: m.sourceKey,
+            sourceName: m.sourceName,
+            targetKey: m.targetKey,
+            targetName: m.targetName,
+          })),
+        }),
+      });
+      write(d);
+      return {
+        ok: true,
+        totalMerged: merged.length,
+        totalFailed: failed.length,
+        merged,
+        failed,
+      };
     }
     if (action === "/api/admin/state") {
       const allGroups = dqEmployeeGroups_(d);
       const teamByKey = new Map(allGroups.map((g) => [g.key, g.team]));
       const allowedSet = new Set(uAccess.branches);
-      const isInsideOnly = !uAccess.isGlobal && uAccess.teamScope === "inside";
-      const inTeamScope = (k) =>
-        !isInsideOnly || (teamByKey.get(k) || employeeTeamOf(d, k)) === "inside";
+      const isDeptScoped =
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside");
+      const inTeamScope = (k) => dqCheckDeptScope_(d, uAccess, k, teamByKey);
       const scopedGroups = allGroups.filter(
-        (g) => allowedSet.has(g.branch) && (!isInsideOnly || g.team === "inside"),
+        (g) => allowedSet.has(g.branch) && (!isDeptScoped || g.team === uAccess.teamScope),
       );
       const scopedProfiles = Object.values(d.salaryProfiles || {}).filter((p) => {
         const br = p.branch || String(p.key || "").split("|")[0];
@@ -2937,13 +7755,15 @@ const DQWEB = (() => {
               if (xa.isRootOwner || xa.isGlobal) return false;
               const intersects = xa.branches.some((br) => allowedSet.has(br));
               if (!intersects) return false;
-              if (isInsideOnly) {
+              if (isDeptScoped) {
                 return x.key ? inTeamScope(x.key) : false;
               }
               return true;
             })
             .map(safe)
         : [];
+      const dedIdxState = dqBuildDeductionIndex_(d.deductions);
+      const crossBranchMapState = dqBuildCrossBranchActivityMap_(d);
       const scopedBatches = Object.values(d.batches)
         .filter((x) => allowedSet.has(x.branch))
         .map((x) => {
@@ -2953,11 +7773,29 @@ const DQWEB = (() => {
             ...x,
             rows: undefined,
             employees: keys.map((k) => {
+              const empRows = rowsByKey.get(k) || [];
+              const nm =
+                empRows[0]?.name ||
+                d.employeeGroups?.[k]?.name ||
+                d.salaryProfiles?.[k]?.name ||
+                "";
+              const nf = dqGroupFold_(nm);
+              const crossBr = nf
+                ? crossBranchMapState.branchesByKey.get(x.period + "|" + nf)
+                : null;
+              const hasCrossBranchWork = Boolean(
+                crossBr && [...crossBr].some((ob) => ob !== x.branch),
+              );
               const c = calculate(
                 x,
                 k,
                 d.terms[x.period + "|" + k],
-                rowsByKey.get(k) || [],
+                empRows,
+                dedIdxState.get(x.period + "|" + k),
+                {
+                  hasCrossBranchWork,
+                  position: d.hrProfiles?.[k]?.position || "",
+                },
               );
               return {
                 ...c,
@@ -2976,18 +7814,10 @@ const DQWEB = (() => {
         .reverse();
       const scopedAudit = !uAccess.permissions.canViewAudit
         ? []
-        : uAccess.isGlobal
-          ? d.audit.slice(-100).reverse()
-          : d.audit
-              .filter((a) => {
-                if (a.actor === u.id) return true;
-                const txt = String(a.detail || "");
-                return uAccess.branches.some((br) =>
-                  new RegExp("\\b" + br + "(?:\\||-|\\b)").test(txt),
-                );
-              })
-              .slice(-100)
-              .reverse();
+        : (Array.isArray(d.audit) ? d.audit : [])
+            .filter((a) => dqAuditEntryInScope_(d, u, uAccess, a, teamByKey))
+            .slice(-100)
+            .reverse();
       const scopedAliases = {};
       for (const [aliasKey, info] of Object.entries(d.employeeAliases || {})) {
         if (!info || !info.targetKey) continue;
@@ -3005,29 +7835,118 @@ const DQWEB = (() => {
         requests: scopedRequests,
         notifications: userNotices(d, u),
         audit: scopedAudit,
+        cuiFtTaxDefault: dqGetCuiFtTaxDefault_(d),
       };
+    }
+    if (action === "/api/admin/cui-tax-config") {
+      requirePerm("canEditTerms", "Bạn không có quyền cấu hình thuế FT/OL Củi.");
+      const nextTax = amount(b?.ftTax, "Mức thuế FT/OL Củi");
+      const prevTax = dqGetCuiFtTaxDefault_(d);
+      d.cuiFtTaxDefault = nextTax;
+      dqLastCuiFtTaxDefault_ = nextTax;
+      dqRecordAudit_(d, u, {
+        action: "cui-tax-config",
+        targetType: "config",
+        targetId: "cuiFtTaxDefault",
+        targetName: "Thuế FT/OL chi nhánh Củi",
+        branch: "CTDM",
+        beforeData: { cuiFtTaxDefault: prevTax },
+        afterData: { cuiFtTaxDefault: nextTax },
+        summary: "Đổi mức thuế FT/OL Củi từ " + prevTax + "đ sang " + nextTax + "đ",
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, cuiFtTaxDefault: nextTax };
     }
     if (action === "/api/admin/retention-opening") {
       requirePerm("canEditRetention", "Chỉ Chủ đầu tư, Tổng quản lý hoặc Kế toán được chỉnh khoản giữ.");
-      ensureBranchAllowed(b.branch);
+      const rBr = ensureBranchAllowed(b.branch);
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Cập nhật số dư đầu kỳ khoản giữ cho " + (b.branch || "") + "|" + (b.employeeId || "") + ".",
+      );
+      if (confirmReq) return confirmReq;
       const change = saveRetentionOpening(d, b);
-      record(d, u.id, "retention-opening", JSON.stringify(change));
+      dqRecordAudit_(d, u, {
+        action: "retention-opening",
+        targetType: "retention",
+        targetId: change.key,
+        targetName: change.key,
+        branch: rBr,
+        team: employeeTeamOf(d, change.key),
+        employeeKey: change.key,
+        period: change.after?.period || "",
+        beforeData: change.before,
+        afterData: change.after,
+        summary: "Cập nhật số dư đầu kỳ khoản giữ " + change.key,
+        reason: change.after?.note || "",
+        confirmed: b.confirmed === true,
+        detail: JSON.stringify(change),
+      });
       write(d);
       return { ok: true };
     }
     if (action === "/api/admin/retention-refund") {
       requirePerm("canEditRetention", "Chỉ Chủ đầu tư, Tổng quản lý hoặc Kế toán được ghi hoàn trả.");
-      ensureBranchAllowed(b.branch);
+      const rBr = ensureBranchAllowed(b.branch);
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Ghi nhận hoàn trả khoản giữ cho " + (b.branch || "") + "|" + (b.employeeId || "") + " kỳ " + (b.period || "") + ".",
+      );
+      if (confirmReq) return confirmReq;
       const change = saveRetentionRefund(d, b);
-      record(d, u.id, "retention-refund", JSON.stringify(change));
+      const empKey = String(change.key || "").split("|").slice(1).join("|");
+      const rPeriod = String(change.key || "").split("|")[0] || b.period || "";
+      dqRecordAudit_(d, u, {
+        action: "retention-refund",
+        targetType: "retention",
+        targetId: change.key,
+        targetName: empKey,
+        branch: rBr,
+        team: employeeTeamOf(d, empKey),
+        employeeKey: empKey,
+        period: rPeriod,
+        beforeData: change.before,
+        afterData: change.after,
+        summary: "Ghi hoàn trả khoản giữ " + empKey + " (" + rPeriod + ")",
+        reason: change.after?.note || "",
+        confirmed: b.confirmed === true,
+        detail: JSON.stringify(change),
+      });
       write(d);
       return { ok: true };
     }
     if (action === "/api/admin/lock") {
       requirePerm("canLock", "Chỉ Chủ đầu tư, Tổng quản lý hoặc Kế toán được chốt / mở lại kỳ lương.");
-      ensureBranchAllowed(b.branch);
+      const lBr = ensureBranchAllowed(b.branch);
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        (b.locked ? "Chốt kỳ lương " : "Mở lại kỳ lương ") + (b.branch || "") + " · " + (b.period || "") + ".",
+      );
+      if (confirmReq) return confirmReq;
+      const prevLocked = !!d.batches[period(b.period) + "|" + lBr]?.locked;
       const change = setPayrollLock(d, b, u.id);
-      record(d, u.id, b.locked ? "lock" : "reopen", JSON.stringify(change));
+      dqRecordAudit_(d, u, {
+        action: b.locked ? "lock" : "reopen",
+        targetType: "batch",
+        targetId: change.period + "|" + change.branch,
+        targetName: change.branch + " · " + change.period,
+        branch: change.branch,
+        period: change.period,
+        beforeData: { locked: prevLocked },
+        afterData: { locked: change.locked },
+        summary:
+          (change.locked ? "Chốt kỳ lương " : "Mở lại kỳ lương ") +
+          change.branch +
+          " · " +
+          change.period,
+        reason: change.reason || "",
+        confirmed: b.confirmed === true,
+        detail: JSON.stringify(change),
+      });
       write(d);
       return { ok: true };
     }
@@ -3072,7 +7991,26 @@ const DQWEB = (() => {
         }
       }
       if (ready.length) {
-        record(d, u.id, "bulk-users", ready.map((r) => r.id).join(", "));
+        const bulkUserBranches = [...new Set(ready.map((r) => r.branch))];
+        dqRecordAudit_(d, u, {
+          action: "bulk-users",
+          targetType: "user_batch",
+          targetId: "bulk-users-" + ready.length,
+          targetName: ready.length + " tài khoản",
+          branch: bulkUserBranches.length === 1 ? bulkUserBranches[0] : "ALL",
+          beforeData: null,
+          afterData: {
+            createdCount: ready.length,
+            skippedCount: skipped.length,
+            sampleIds: ready.slice(0, 15).map((r) => r.id),
+          },
+          summary:
+            "Tạo hàng loạt " +
+            ready.length +
+            " tài khoản nhân viên" +
+            (skipped.length ? " (bỏ qua " + skipped.length + ")" : ""),
+          detail: ready.map((r) => r.id).join(", "),
+        });
         write(d);
       }
       return { created: ready.map((r) => r.id), skipped };
@@ -3080,8 +8018,10 @@ const DQWEB = (() => {
     if (action === "/api/admin/users-state") {
       requirePerm("canViewAccounts", "Bạn không có quyền xem danh sách tài khoản.");
       const allowedSet = new Set(uAccess.branches);
-      const isInsideOnly = !uAccess.isGlobal && uAccess.teamScope === "inside";
-      const teamByKey = isInsideOnly
+      const isDeptScoped =
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside");
+      const teamByKey = isDeptScoped
         ? new Map(dqEmployeeGroups_(d).map((g) => [g.key, g.team]))
         : null;
       return {
@@ -3091,9 +8031,9 @@ const DQWEB = (() => {
             const xa = dqResolveUserAccess_(x);
             if (xa.isRootOwner || xa.isGlobal) return false;
             if (!xa.branches.some((br) => allowedSet.has(br))) return false;
-            if (isInsideOnly) {
+            if (isDeptScoped) {
               return x.key
-                ? (teamByKey.get(x.key) || employeeTeamOf(d, x.key)) === "inside"
+                ? dqCheckDeptScope_(d, uAccess, x.key, teamByKey)
                 : false;
             }
             return true;
@@ -3156,18 +8096,25 @@ const DQWEB = (() => {
       if (d.employeeAliases && d.employeeAliases[target.key]) {
         delete d.employeeAliases[target.key];
       }
-      record(
-        d,
-        u.id,
-        "approve-user",
-        JSON.stringify({
+      dqRecordAudit_(d, u, {
+        action: "approve-user",
+        targetType: "user",
+        targetId: target.id,
+        targetName: target.name || target.id,
+        branch,
+        team: employeeTeamOf(d, target.key),
+        employeeKey: target.key,
+        beforeData: { id: oldId, key: oldKey, pending: true, active: false },
+        afterData: { id: target.id, key: target.key, pending: false, active: true },
+        summary: "Duyệt đăng ký tài khoản " + target.id + " (" + target.name + ")",
+        detail: JSON.stringify({
           oldId,
           oldKey,
           id: target.id,
           key: target.key,
           verified: true,
         }),
-      );
+      });
       write(d);
       return { ok: true, user: safe(target) };
     }
@@ -3191,8 +8138,32 @@ const DQWEB = (() => {
           "Chỉ Chủ đầu tư được xóa tài khoản Chủ đầu tư khác.",
         );
       }
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Xóa tài khoản đăng nhập " + target.id + " (giữ nguyên công và lương).",
+      );
+      if (confirmReq) return confirmReq;
       d.users = d.users.filter((x) => x.id !== target.id);
-      record(d, u.id, "delete-user", target.id + " / giữ nguyên công và lương");
+      dqRecordAudit_(d, u, {
+        action: "delete-user",
+        targetType: "user",
+        targetId: target.id,
+        targetName: target.name || target.id,
+        branch: targetAccess.branches.length === 1 ? targetAccess.branches[0] : "ALL",
+        team: target.key ? employeeTeamOf(d, target.key) : "",
+        employeeKey: target.key || "",
+        beforeData: {
+          id: target.id,
+          name: target.name || "",
+          roleKey: targetAccess.roleKey,
+          branches: targetAccess.branches,
+        },
+        afterData: { deleted: true },
+        summary: "Xóa tài khoản đăng nhập " + target.id,
+        confirmed: b.confirmed === true,
+        detail: target.id + " / giữ nguyên công và lương",
+      });
       write(d);
       return { ok: true };
     }
@@ -3253,12 +8224,25 @@ const DQWEB = (() => {
         ensure(!isStandalone, "Tài khoản quản lý độc lập cần chọn vai trò.");
       }
       const def = DQ_ROLES[roleKey];
+      let userTeamScope;
+      if (def.key === "quan_ly_bo_phan") {
+        const rawScope =
+          b.teamScope === undefined || b.teamScope === ""
+            ? "inside"
+            : String(b.teamScope).trim();
+        ensure(
+          ["inside", "outside"].includes(rawScope),
+          "Phạm vi bộ phận phải là inside hoặc outside.",
+        );
+        userTeamScope = rawScope;
+      }
       const userObj = {
         id,
         name: text(b.name),
         role: def.legacyRole,
         roleKey,
         branches,
+        ...(userTeamScope ? { teamScope: userTeamScope } : {}),
         active: true,
         revision: random(),
         ...verifier(b.credential),
@@ -3273,7 +8257,25 @@ const DQWEB = (() => {
         }
       }
       d.users.push(userObj);
-      record(d, u.id, "create-user", id + " (" + def.label + ")");
+      dqRecordAudit_(d, u, {
+        action: "create-user",
+        targetType: "user",
+        targetId: id,
+        targetName: userObj.name || id,
+        branch: branches.length === 1 ? branches[0] : "ALL",
+        team: key ? employeeTeamOf(d, key) : "",
+        employeeKey: key || "",
+        beforeData: null,
+        afterData: {
+          id,
+          name: userObj.name || "",
+          roleKey,
+          branches,
+          ...(userTeamScope ? { teamScope: userTeamScope } : {}),
+        },
+        summary: "Cấp tài khoản " + id + " (" + def.label + ")",
+        detail: id + " (" + def.label + ")",
+      });
       write(d);
       return { id };
     }
@@ -3316,6 +8318,7 @@ const DQWEB = (() => {
         ["reset", "enable", "disable"].includes(b.action),
         "Thao tác không hợp lệ.",
       );
+      const prevActive = !!target.active;
       if (b.action === "reset")
         Object.assign(target, verifier(b.credential), { needsReset: false });
       else target.active = b.action === "enable";
@@ -3332,7 +8335,24 @@ const DQWEB = (() => {
           21600,
         );
       }
-      record(d, u.id, b.action, target.id);
+      dqRecordAudit_(d, u, {
+        action: b.action,
+        targetType: "user",
+        targetId: target.id,
+        targetName: target.name || target.id,
+        branch: targetAccess.branches.length === 1 ? targetAccess.branches[0] : "ALL",
+        team: target.key ? employeeTeamOf(d, target.key) : "",
+        employeeKey: target.key || "",
+        beforeData: { active: prevActive },
+        afterData: { active: !!target.active, passwordReset: b.action === "reset" },
+        summary:
+          (b.action === "reset"
+            ? "Đặt lại mật khẩu "
+            : b.action === "enable"
+              ? "Mở khóa tài khoản "
+              : "Khóa tài khoản ") + target.id,
+        detail: target.id,
+      });
       write(d);
       return { ok: true, user: safe(target) };
     }
@@ -3362,6 +8382,13 @@ const DQWEB = (() => {
         );
       }
       const oldId = target.id;
+      const beforeUserSnap = {
+        id: target.id,
+        name: target.name || "",
+        roleKey: targetAccess.roleKey,
+        branches: targetAccess.branches.slice(),
+        teamScope: targetAccess.teamScope,
+      };
       const changes = [];
       if (b.name !== undefined) {
         const nextName = text(b.name, 120);
@@ -3394,12 +8421,22 @@ const DQWEB = (() => {
         Object.assign(target, verifier(b.credential), { needsReset: false });
         changes.push("password");
       }
-      if (b.roleKey !== undefined || Array.isArray(b.branches)) {
+      if (
+        b.roleKey !== undefined ||
+        Array.isArray(b.branches) ||
+        b.teamScope !== undefined
+      ) {
+        const nextRoleKeyCheck = String(b.roleKey || targetAccess.roleKey).trim();
+        const wantsScopeChange =
+          b.teamScope !== undefined &&
+          nextRoleKeyCheck === "quan_ly_bo_phan" &&
+          String(b.teamScope).trim() !== targetAccess.teamScope;
         const wantsRoleChange =
           (b.roleKey && b.roleKey !== targetAccess.roleKey) ||
           (Array.isArray(b.branches) &&
             JSON.stringify([...b.branches].sort()) !==
-              JSON.stringify([...targetAccess.branches].sort()));
+              JSON.stringify([...targetAccess.branches].sort())) ||
+          wantsScopeChange;
         if (wantsRoleChange) {
           requirePerm(
             "canAssignRoles",
@@ -3456,11 +8493,26 @@ const DQWEB = (() => {
               "Chọn ít nhất 1 chi nhánh thuộc " + pool.join("/") + ".",
             );
           }
+          if (def.key === "quan_ly_bo_phan") {
+            const nextScope =
+              b.teamScope !== undefined && b.teamScope !== ""
+                ? String(b.teamScope).trim()
+                : ["inside", "outside"].includes(target.teamScope)
+                  ? target.teamScope
+                  : "inside";
+            ensure(
+              ["inside", "outside"].includes(nextScope),
+              "Phạm vi bộ phận phải là inside hoặc outside.",
+            );
+            target.teamScope = nextScope;
+          } else {
+            delete target.teamScope;
+          }
           target.role = def.legacyRole;
           target.roleKey = def.key;
           target.branches = nextBranches;
           if (targetAccess.isRootOwner) target.isRootOwner = true;
-          changes.push("role:" + def.label);
+          changes.push("role:" + def.label + (target.teamScope ? ":" + target.teamScope : ""));
         }
       }
       if (targetAccess.isRootOwner) target.isRootOwner = true;
@@ -3477,12 +8529,32 @@ const DQWEB = (() => {
           21600,
         );
       }
-      record(
-        d,
-        u.id,
-        "update-user",
-        target.id + (changes.length ? " (" + changes.join(", ") + ")" : ""),
-      );
+      dqRecordAudit_(d, u, {
+        action: "update-user",
+        targetType: "user",
+        targetId: target.id,
+        targetName: target.name || target.id,
+        branch:
+          Array.isArray(target.branches) && target.branches.length === 1
+            ? target.branches[0]
+            : "ALL",
+        team: target.key ? employeeTeamOf(d, target.key) : "",
+        employeeKey: target.key || "",
+        beforeData: beforeUserSnap,
+        afterData: {
+          id: target.id,
+          name: target.name || "",
+          roleKey: target.roleKey || targetAccess.roleKey,
+          branches: Array.isArray(target.branches) ? target.branches.slice() : [],
+          ...(target.teamScope ? { teamScope: target.teamScope } : {}),
+          passwordChanged: !!b.credential,
+        },
+        summary:
+          "Cập nhật tài khoản " +
+          target.id +
+          (changes.length ? " (" + changes.join(", ") + ")" : ""),
+        detail: target.id + (changes.length ? " (" + changes.join(", ") + ")" : ""),
+      });
       write(d);
       return { ok: true, user: safe(target), selfUpdated: isSelf };
     }
@@ -3567,6 +8639,26 @@ const DQWEB = (() => {
           "Chọn ít nhất 1 chi nhánh thuộc " + pool.join("/") + ".",
         );
       }
+      const beforeRoleSnap = {
+        roleKey: targetAccess.roleKey,
+        branches: targetAccess.branches.slice(),
+        teamScope: targetAccess.teamScope,
+      };
+      if (def.key === "quan_ly_bo_phan") {
+        const nextScope =
+          b.teamScope !== undefined && b.teamScope !== ""
+            ? String(b.teamScope).trim()
+            : ["inside", "outside"].includes(target.teamScope)
+              ? target.teamScope
+              : "inside";
+        ensure(
+          ["inside", "outside"].includes(nextScope),
+          "Phạm vi bộ phận phải là inside hoặc outside.",
+        );
+        target.teamScope = nextScope;
+      } else {
+        delete target.teamScope;
+      }
       target.role = def.legacyRole;
       target.roleKey = def.key;
       target.branches = nextBranches;
@@ -3584,12 +8676,31 @@ const DQWEB = (() => {
           21600,
         );
       }
-      record(
-        d,
-        u.id,
-        "role",
-        target.id + " → " + def.label + " (" + nextBranches.join(", ") + ")",
-      );
+      dqRecordAudit_(d, u, {
+        action: "role",
+        targetType: "user",
+        targetId: target.id,
+        targetName: target.name || target.id,
+        branch: nextBranches.length === 1 ? nextBranches[0] : "ALL",
+        team: target.key ? employeeTeamOf(d, target.key) : "",
+        employeeKey: target.key || "",
+        beforeData: beforeRoleSnap,
+        afterData: {
+          roleKey: target.roleKey,
+          branches: nextBranches.slice(),
+          ...(target.teamScope ? { teamScope: target.teamScope } : {}),
+        },
+        summary:
+          "Phân quyền " +
+          target.id +
+          " → " +
+          def.label +
+          " (" +
+          nextBranches.join(", ") +
+          ")",
+        detail:
+          target.id + " → " + def.label + " (" + nextBranches.join(", ") + ")",
+      });
       write(d);
       return { ok: true, user: safe(target), selfUpdated: isSelf };
     }
@@ -3610,11 +8721,32 @@ const DQWEB = (() => {
             canonicalNameByKey.set(r.key, r.name);
           }
         }
+        const aliasTargetByBranchName = new Map();
+        for (const [aliasKey, info] of Object.entries(d.employeeAliases || {})) {
+          if (!info || !info.targetKey) continue;
+          const aBr = String(aliasKey).split("|")[0];
+          const resolved = dqResolveEmployeeAlias_(d, info.targetKey);
+          if (aBr && info.sourceNameFold && resolved) {
+            const dk = aBr + "|" + info.sourceNameFold;
+            const arr = aliasTargetByBranchName.get(dk) || [];
+            if (!arr.includes(resolved)) arr.push(resolved);
+            aliasTargetByBranchName.set(dk, arr);
+          }
+        }
+        const knownKeysSet = new Set(dqEmployeeGroups_(d).map((g) => g.key));
         const dedupRows = [];
         const slotIdx = new Map();
         for (const r of batch.rows || []) {
           if (!r || !r.key) continue;
-          const resolvedKey = dqResolveEmployeeAlias_(d, r.key);
+          let resolvedKey = dqResolveEmployeeAlias_(d, r.key);
+          if (resolvedKey === r.key && !knownKeysSet.has(r.key)) {
+            const rawIdPart = String(r.key).split("|").slice(1).join("|");
+            if (!/^\d+$/.test(rawIdPart)) {
+              const aliasCands =
+                aliasTargetByBranchName.get(batch.branch + "|" + dqGroupFold_(r.name)) || [];
+              if (aliasCands.length === 1) resolvedKey = aliasCands[0];
+            }
+          }
           const isAliased = resolvedKey !== r.key;
           const resolvedId = resolvedKey.split("|").slice(1).join("|");
           const resolvedName =
@@ -3637,6 +8769,7 @@ const DQWEB = (() => {
         }
         batch.rows = dedupRows;
       }
+      const prevImportRows = d.batches[key]?.rows?.length || 0;
       d.batches[key] = batch;
       if (d.deletedEmployees) {
         const seenRowName = new Map();
@@ -3657,7 +8790,23 @@ const DQWEB = (() => {
         }
       }
       applySalaryProfiles(d, batch);
-      record(d, u.id, "import", key + " / " + batch.rows.length + " dòng");
+      dqRecordAudit_(d, u, {
+        action: "import",
+        targetType: "batch",
+        targetId: key,
+        targetName: batch.branch + " · " + batch.period,
+        branch: batch.branch,
+        period: batch.period,
+        beforeData: { existed: prevImportRows > 0, rowCount: prevImportRows },
+        afterData: {
+          rowCount: batch.rows.length,
+          branch: batch.branch,
+          period: batch.period,
+          holidayCount: (batch.holidayDates || []).length,
+        },
+        summary: "Nhập chấm công " + key + " (" + batch.rows.length + " dòng)",
+        detail: key + " / " + batch.rows.length + " dòng",
+      });
       write(d);
       return { count: batch.rows.length };
     }
@@ -3670,10 +8819,15 @@ const DQWEB = (() => {
         batch = d.batches[month + "|" + branch];
       ensure(batch, "Chưa có kỳ công của quán/tháng này.");
       assertPeriodEditable(d, branch, month);
-      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
         ensure(
-          employeeTeamOf(d, key) === "inside",
-          "Tài khoản của bạn chỉ được chỉnh dữ liệu bộ phận Team trong (Bếp).",
+          dqCheckDeptScope_(d, uAccess, key),
+          "Tài khoản của bạn chỉ được chỉnh dữ liệu bộ phận " +
+            (uAccess.teamScope === "inside" ? "Team trong (Bếp)" : "Team ngoài (PV/Quầy)") +
+            ".",
         );
       }
       const rawChanges = Array.isArray(b.changes)
@@ -3691,6 +8845,12 @@ const DQWEB = (() => {
         dqEmployeeGroups_(d).find((g) => g.key === key)?.name ||
         "";
       ensure(existingName, "Không tìm thấy nhân viên trong kỳ công hoặc danh mục nhân sự.");
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Chỉnh sửa " + rawChanges.length + " ngày công cho " + existingName + " (" + month + "|" + key + ").",
+      );
+      if (confirmReq) return confirmReq;
       const maxDays = standardDays(month, "full");
       const r2 = (n) => Math.round(n * 100) / 100;
       const now = new Date().toISOString();
@@ -3913,19 +9073,54 @@ const DQWEB = (() => {
       batch.published = false;
       batch.publishedAt = null;
       batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
       applySalaryProfiles(d, batch);
-      record(
-        d,
-        u.id,
-        "attendance-edit",
-        JSON.stringify({
+      const firstAttReason =
+        auditItems.map((c) => c.reason || c.note).find(Boolean) || "";
+      dqRecordAudit_(d, u, {
+        action: "attendance-edit",
+        targetType: "attendance",
+        targetId: month + "|" + key,
+        targetName: existingName,
+        branch,
+        team: employeeTeamOf(d, key),
+        employeeKey: key,
+        period: month,
+        beforeData: {
+          changes: auditItems.map((c) => ({
+            date: c.date,
+            before: c.before || null,
+            reset: !!c.reset,
+            added: !!c.added,
+          })),
+        },
+        afterData: {
+          changes: auditItems.map((c) => ({
+            date: c.date,
+            after: c.after || { regular: c.regular, ot: c.ot },
+            note: c.note || c.reason || "",
+          })),
+        },
+        summary:
+          "Sửa " +
+          auditItems.length +
+          " ngày công cho " +
+          existingName +
+          " (" +
+          month +
+          "|" +
+          key +
+          ")",
+        reason: firstAttReason,
+        confirmed: b.confirmed === true,
+        detail: JSON.stringify({
           key: month + "|" + key,
           employeeName: existingName,
           actorName,
           count: auditItems.length,
           changes: auditItems,
         }),
-      );
+      });
       write(d);
       return {
         ok: true,
@@ -3934,7 +9129,13 @@ const DQWEB = (() => {
         branch,
         updatedCount: auditItems.length,
         wasPublished,
-        employee: calculate(batch, key, d.terms[month + "|" + key]),
+        employee: calculate(
+          batch,
+          key,
+          d.terms[month + "|" + key],
+          null,
+          dqSummarizeApprovedDeductions_(d.deductions, month, key),
+        ),
       };
     }
     if (action === "/api/admin/terms") {
@@ -3948,12 +9149,23 @@ const DQWEB = (() => {
         "Chưa có công của người này.",
       );
       assertPeriodEditable(d, branch, month);
-      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
+      if (
+        !uAccess.isGlobal &&
+        (uAccess.teamScope === "inside" || uAccess.teamScope === "outside")
+      ) {
         ensure(
-          employeeTeamOf(d, key) === "inside",
-          "Tài khoản của bạn chỉ được chỉnh dữ liệu bộ phận Team trong (Bếp).",
+          dqCheckDeptScope_(d, uAccess, key),
+          "Tài khoản của bạn chỉ được chỉnh dữ liệu bộ phận " +
+            (uAccess.teamScope === "inside" ? "Team trong (Bếp)" : "Team ngoài (PV/Quầy)") +
+            ".",
         );
       }
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        "Cập nhật cấu hình lương cho " + key + " kỳ " + month + ".",
+      );
+      if (confirmReq) return confirmReq;
       const oldTerms = d.terms[month + "|" + key] || null;
       const now = new Date().toISOString();
       const posCodeVal =
@@ -3983,12 +9195,19 @@ const DQWEB = (() => {
           : b.otherBonus !== undefined
             ? b.otherBonus
             : oldTerms?.otherBonus;
+      const incomeTaxOvVal =
+        b.terms?.incomeTaxOverride !== undefined
+          ? b.terms.incomeTaxOverride
+          : b.incomeTaxOverride !== undefined
+            ? b.incomeTaxOverride
+            : oldTerms?.incomeTaxOverride;
       const termsInput = {
         ...(b.terms || {}),
         ...(posCodeVal !== undefined ? { positionCode: posCodeVal } : {}),
         ...(holidayDatesVal !== undefined ? { holidayDates: holidayDatesVal } : {}),
         ...(stdDaysVal !== undefined ? { standardDays: stdDaysVal } : {}),
         ...(otherBonusVal !== undefined ? { otherBonus: otherBonusVal } : {}),
+        ...(incomeTaxOvVal !== undefined ? { incomeTaxOverride: incomeTaxOvVal } : {}),
       };
       d.terms[month + "|" + key] = { ...validateTerms(termsInput), updatedAt: now };
       if (Array.isArray(b.holidayDates) && b.applyHolidayDatesToBatch === true) {
@@ -3999,16 +9218,31 @@ const DQWEB = (() => {
       batch.published = false;
       batch.publishedAt = null;
       batch.updatedAt = now;
-      record(
-        d,
-        u.id,
-        "terms",
-        JSON.stringify({
+      batch.contentUpdatedAt = now;
+      const termsEmpName =
+        batch.rows.find((r) => r.key === key)?.name ||
+        d.salaryProfiles?.[key]?.name ||
+        key;
+      dqRecordAudit_(d, u, {
+        action: "terms",
+        targetType: "terms",
+        targetId: month + "|" + key,
+        targetName: termsEmpName,
+        branch,
+        team: employeeTeamOf(d, key),
+        employeeKey: key,
+        period: month,
+        beforeData: oldTerms,
+        afterData: d.terms[month + "|" + key],
+        summary: "Cập nhật cấu hình lương " + termsEmpName + " (" + month + ")",
+        reason: d.terms[month + "|" + key]?.note || "",
+        confirmed: b.confirmed === true,
+        detail: JSON.stringify({
           key: month + "|" + key,
           before: oldTerms,
           after: d.terms[month + "|" + key],
         }),
-      );
+      });
       write(d);
       return { ok: true };
     }
@@ -4020,10 +9254,17 @@ const DQWEB = (() => {
       ensure(x && typeof b.publish === "boolean", "Kỳ công không hợp lệ.");
       ensure(!x.locked, "Kỳ đã chốt. Mở lại trước khi thay đổi công bố.");
       if (b.publish) {
+        const dedIdxPub = dqBuildDeductionIndex_(d.deductions);
         ensure(
           [...new Set(x.rows.map((r) => r.key))].every(
             (k) =>
-              !calculate(x, k, d.terms[x.period + "|" + k]).problems.length,
+              !calculate(
+                x,
+                k,
+                d.terms[x.period + "|" + k],
+                null,
+                dedIdxPub.get(x.period + "|" + k),
+              ).problems.length,
           ),
           "Còn thiếu cấu hình lương.",
         );
@@ -4032,12 +9273,35 @@ const DQWEB = (() => {
           "Cần rà soát cảnh báo công.",
         );
       }
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        (b.publish ? "Công bố bảng lương " : "Thu hồi bản công bố ") + key + ".",
+      );
+      if (confirmReq) return confirmReq;
+      const prevPublished = !!x.published;
       const now = new Date().toISOString();
       x.published = b.publish;
       x.publishedAt = b.publish ? now : null;
       x.updatedAt = now;
       if (b.publish) notifyPublished(d, x);
-      record(d, u.id, "publish", key + " / " + b.publish);
+      dqRecordAudit_(d, u, {
+        action: "publish",
+        targetType: "batch",
+        targetId: key,
+        targetName: branch + " · " + x.period,
+        branch,
+        period: x.period,
+        beforeData: { published: prevPublished },
+        afterData: { published: x.published },
+        summary:
+          (x.published ? "Công bố bảng lương " : "Thu hồi bản công bố ") +
+          branch +
+          " · " +
+          x.period,
+        confirmed: b.confirmed === true,
+        detail: key + " / " + b.publish,
+      });
       write(d);
       return { ok: true };
     }
@@ -4076,13 +9340,34 @@ const DQWEB = (() => {
       d.salaryProfiles = d.salaryProfiles || {};
       d.employeeGroups = d.employeeGroups || {};
       d.terms = d.terms || {};
+      d.resignedArchive = d.resignedArchive && typeof d.resignedArchive === "object" ? d.resignedArchive : {};
       let profileCount = 0,
         termsCount = 0,
         batchRowsCount = 0;
       const touchedBatches = new Set(),
         attendanceByBranch = {},
         attendanceSlotIndex = new Map(),
-        attendanceHasKey = new Set();
+        attendanceHasKey = new Set(),
+        processedInImport = new Map(),
+        idConflicts = [],
+        rejoinedFromArchive = [];
+      const prevBatchRowsByBranchSlot = new Map();
+      if (importAttendance) {
+        for (const [bKey, bt] of Object.entries(d.batches || {})) {
+          if (!bt || bt.period !== month || !Array.isArray(bt.rows)) continue;
+          const m = new Map();
+          for (const pr of bt.rows) {
+            if (!pr || !pr.key || !pr.date) continue;
+            m.set(pr.key + "|" + pr.date, pr);
+          }
+          prevBatchRowsByBranchSlot.set(bt.branch, m);
+        }
+      }
+      const namesLikelySame = (a, b) => {
+        if (!a || !b) return false;
+        if (a === b) return true;
+        return (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b));
+      };
       const upsertAttendanceRow = (brKey, rowObj) => {
         attendanceByBranch[brKey] = attendanceByBranch[brKey] || [];
         const slotKey = brKey + "|" + rowObj.key + "|" + rowObj.date;
@@ -4114,7 +9399,11 @@ const DQWEB = (() => {
         if (!arr.includes(keyVal)) arr.push(keyVal);
         map.set(dk, arr);
       };
-      dqEmployeeGroups_(d).forEach((g) => pushDir(knownByBranchName, g.branch, g.key, g.name));
+      const knownKeysSet = new Set();
+      dqEmployeeGroups_(d).forEach((g) => {
+        knownKeysSet.add(g.key);
+        pushDir(knownByBranchName, g.branch, g.key, g.name);
+      });
       const aliasTargetByBranchName = new Map();
       for (const [aliasKey, info] of Object.entries(d.employeeAliases || {})) {
         if (!info || !info.targetKey) continue;
@@ -4173,12 +9462,91 @@ const DQWEB = (() => {
             if (cands.length === 1) key = cands[0];
           }
         }
-        key = dqResolveEmployeeAlias_(d, key);
+        const aliasedKey = dqResolveEmployeeAlias_(d, key);
+        if (aliasedKey !== key) {
+          const aliasInfo = (d.employeeAliases || {})[key] || null;
+          const aliasSrcFold = aliasInfo?.sourceNameFold || "";
+          const targetKnownNameFold = dqGroupFold_(
+            d.salaryProfiles[aliasedKey]?.name ||
+              d.employeeGroups[aliasedKey]?.name ||
+              "",
+          );
+          const prevProc = processedInImport.get(aliasedKey);
+          const aliasNameMismatch =
+            !!nameFold &&
+            (((aliasSrcFold || targetKnownNameFold) &&
+              (!aliasSrcFold || !namesLikelySame(nameFold, aliasSrcFold)) &&
+              (!targetKnownNameFold || !namesLikelySame(nameFold, targetKnownNameFold))) ||
+              (prevProc && prevProc.nameFold && !namesLikelySame(nameFold, prevProc.nameFold)));
+          if (!aliasNameMismatch) {
+            key = aliasedKey;
+          }
+        }
+        const curIdPart = key.split("|").slice(1).join("|");
+        if (!/^\d+$/.test(curIdPart)) {
+          const aliasCands = aliasTargetByBranchName.get(dirKey) || [];
+          const numericAliasCands = aliasCands.filter((c) => /^\d+$/.test(String(c).split("|").slice(1).join("|")));
+          if (numericAliasCands.length === 1) {
+            key = numericAliasCands[0];
+          } else if (aliasCands.length === 1 && !knownKeysSet.has(key) && !allBatchKeys.has(key)) {
+            key = aliasCands[0];
+          } else {
+            const knownCands = knownByBranchName.get(dirKey) || [];
+            const numericKnownCands = knownCands.filter((c) => {
+              const cid = String(c).split("|").slice(1).join("|");
+              if (!/^\d+$/.test(cid)) return false;
+              const kn = dqGroupFold_(d.salaryProfiles[c]?.name || d.employeeGroups[c]?.name || "");
+              return !kn || !nameFold || namesLikelySame(nameFold, kn);
+            });
+            if (numericKnownCands.length === 1) {
+              key = numericKnownCands[0];
+            } else if (knownCands.length === 1 && !knownKeysSet.has(key) && !allBatchKeys.has(key)) {
+              key = knownCands[0];
+            }
+          }
+        }
+        const rowHasAttendance =
+          (Array.isArray(r.dailyHours) && r.dailyHours.length > 0) ||
+          Number(r.regularHours || 0) > 0;
+        let prevProcSame = processedInImport.get(key);
+        if (
+          prevProcSame &&
+          prevProcSame.nameFold &&
+          nameFold &&
+          !namesLikelySame(prevProcSame.nameFold, nameFold)
+        ) {
+          const origKey = key;
+          const origIdPart = key.split("|").slice(1).join("|");
+          key = employeeKey(rowBranch, origIdPart + "__" + slugIdLocal(r.name));
+          idConflicts.push({
+            key: origKey,
+            splitToKey: key,
+            branch: rowBranch,
+            id: origIdPart,
+            previousName: prevProcSame.rawName || prevProcSame.nameFold,
+            newName: String(r.name || "").trim(),
+          });
+          prevProcSame = processedInImport.get(key);
+        }
+        if (prevProcSame && prevProcSame.hasAttendance && !rowHasAttendance) {
+          continue;
+        }
+        processedInImport.set(key, {
+          nameFold: nameFold || prevProcSame?.nameFold || "",
+          rawName: String(r.name || "").trim() || prevProcSame?.rawName || "",
+          hasAttendance: rowHasAttendance || !!prevProcSame?.hasAttendance,
+        });
         const idPart = key.split("|").slice(1).join("|"),
           empName = text(r.name || idPart, 120),
           rawGroup = String(r.group || r.team || "").trim().toUpperCase(),
           prevProfile = d.salaryProfiles[key] || null,
           prevGroupEntry = d.employeeGroups[key] || null,
+          prevExistingName = String(prevGroupEntry?.name || prevProfile?.name || "").trim(),
+          idOwnerChanged = Boolean(
+            prevExistingName &&
+              nameFold &&
+              !namesLikelySame(dqGroupFold_(prevExistingName), nameFold),
+          ),
           team =
             rawGroup === "INSIDE" || rawGroup.includes("TRONG")
               ? "inside"
@@ -4186,67 +9554,137 @@ const DQWEB = (() => {
                   rawGroup.includes("NGOAI") ||
                   rawGroup.includes("NGOÀI")
                 ? "outside"
-                : prevProfile?.team || prevGroupEntry?.team || "",
+                : idOwnerChanged
+                  ? ""
+                  : prevProfile?.team || prevGroupEntry?.team || "",
           groupLabel =
             team === "inside"
               ? "TEAM TRONG"
               : team === "outside"
                 ? "TEAM NGOÀI"
-                : String(r.group || prevProfile?.group || "").trim().slice(0, 40),
+                : String(r.group || (!idOwnerChanged ? prevProfile?.group : "") || "").trim().slice(0, 40),
           rawPos = dqNormalizePositionCode_(
             r.positionCode || r.level || r.employment || "",
           ),
-          type =
+          rate = amount(Number(r.rate || 0), "Mức lương"),
+          rawType =
             r.type === "hourly" ||
             ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(rawPos) ||
             String(r.employment || "").toUpperCase() === "PT"
               ? "hourly"
               : "monthly",
-          employment = type === "monthly" ? "FT" : "PT",
-          rate = amount(Number(r.rate || 0), "Mức lương"),
+          type = rawType === "hourly" && rate >= 500000 ? "monthly" : rawType,
+          effectiveRawPos =
+            type === "monthly" &&
+            ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(rawPos)
+              ? ""
+              : rawPos,
+          effectiveRawEmp =
+            type === "monthly" &&
+            String(r.employment || "").trim().toUpperCase() === "PT"
+              ? ""
+              : r.employment || "",
           hoursPerDay =
             type === "monthly"
-              ? amount(Number(r.hoursPerDay ?? 9), "Giờ chuẩn/ngày", 24)
+              ? amount(Number(r.hoursPerDay > 0 ? r.hoursPerDay : 9), "Giờ chuẩn/ngày", 24)
               : 0,
           ftKind =
             type === "monthly" &&
-            (r.ftKind === "stay" || rawPos === "OL" || hoursPerDay >= 12)
+            (r.ftKind === "stay" ||
+              effectiveRawPos === "OL" ||
+              String(effectiveRawEmp).trim().toUpperCase() === "OL" ||
+              hoursPerDay >= 12)
               ? "stay"
               : "normal",
+          employment = dqNormalizeEmployment_(
+            effectiveRawEmp,
+            effectiveRawPos,
+            ftKind,
+            hoursPerDay,
+            type,
+          ),
           positionCode =
-            rawPos ||
+            effectiveRawPos ||
             (type === "hourly" ? "PT" : ftKind === "stay" ? "OL" : "FT");
-        d.salaryProfiles[key] = {
-          key,
-          branch: rowBranch,
-          id: idPart,
-          name: empName,
-          group: groupLabel,
-          ...(team ? { team } : {}),
-          employment,
-          positionCode,
-          type,
-          hoursPerDay,
-          ftKind,
-          rate,
-          manual: true,
-          sourcePeriod: month,
-          source: text(r.source || sourceName, 160),
-          updatedAt: now,
-          updatedBy: u.id,
-        };
+        const hasNewerProfile = Boolean(
+          prevProfile && prevProfile.sourcePeriod && String(month) < String(prevProfile.sourcePeriod),
+        );
+        const skipZeroHrOverwrite = Boolean(!rowHasAttendance && prevProfile && idOwnerChanged);
+        if (!hasNewerProfile && !skipZeroHrOverwrite) {
+          d.salaryProfiles[key] = {
+            key,
+            branch: rowBranch,
+            id: idPart,
+            name: empName,
+            group: groupLabel,
+            ...(team ? { team } : {}),
+            employment,
+            positionCode,
+            type,
+            hoursPerDay,
+            ftKind,
+            rate,
+            manual: true,
+            sourcePeriod: month,
+            source: text(r.source || sourceName, 160),
+            updatedAt: now,
+            updatedBy: u.id,
+          };
+          if (idOwnerChanged) {
+            idConflicts.push({
+              key,
+              branch: rowBranch,
+              id: idPart,
+              previousName: prevExistingName,
+              newName: empName,
+            });
+            if (d.hrProfiles && d.hrProfiles[key]) {
+              d.hrProfiles[key].name = empName;
+            }
+          }
+        }
+        if (nameFold && d.resignedArchive[nameFold] && (rowHasAttendance || Number(r.rate || 0) > 0)) {
+          const archEntry = d.resignedArchive[nameFold];
+          rejoinedFromArchive.push({
+            name: empName,
+            oldKey: archEntry.lastKey || "",
+            newKey: key,
+            branch: rowBranch,
+            resignedSince: archEntry.resignedSince || "",
+          });
+          delete d.resignedArchive[nameFold];
+        }
         if (d.deletedEmployees && d.deletedEmployees[key]) {
           delete d.deletedEmployees[key];
         }
         profileCount++;
-        if (team) {
+        if ((team || employment || idOwnerChanged) && !hasNewerProfile && !skipZeroHrOverwrite) {
+          const prevIsManual = Boolean(
+            !idOwnerChanged &&
+              prevGroupEntry &&
+              (prevGroupEntry.manual === true ||
+                prevGroupEntry.source === "Quản trị cập nhật trên web"),
+          );
+          const preservedEmp = prevIsManual
+            ? dqNormalizeEmployment_(prevGroupEntry.employment)
+            : "";
           d.employeeGroups[key] = {
+            ...(!idOwnerChanged && prevGroupEntry && Array.isArray(prevGroupEntry.prevNameFolds)
+              ? { prevNameFolds: prevGroupEntry.prevNameFolds }
+              : {}),
             key,
             name: empName,
-            team,
-            employment,
+            team: prevIsManual
+              ? prevGroupEntry.team || team || ""
+              : team || (!idOwnerChanged ? prevGroupEntry?.team : "") || "",
+            employment: prevIsManual
+              ? preservedEmp || employment || ""
+              : employment || (!idOwnerChanged ? prevGroupEntry?.employment : "") || "",
+            ...(prevIsManual ? { manual: true } : {}),
             positionCode,
-            source: sourceName,
+            source: prevIsManual
+              ? prevGroupEntry.source || "Quản trị cập nhật trên web"
+              : sourceName,
             sourcePeriod: month,
             updatedAt: now,
             updatedBy: u.id,
@@ -4323,6 +9761,9 @@ const DQWEB = (() => {
               tetReserve: pickNum("tetReserve"),
               socialInsurance: pickNum("socialInsurance"),
               aiaInsurance: pickNum("aiaInsurance"),
+              ...(prev.incomeTaxOverride !== undefined && prev.incomeTaxOverride !== null && prev.incomeTaxOverride !== ""
+                ? { incomeTaxOverride: prev.incomeTaxOverride }
+                : {}),
               ...(otherBonusVal > 0 ? { otherBonus: otherBonusVal } : {}),
               ...(customStdDays !== null ? { standardDays: customStdDays } : {}),
               positionCode,
@@ -4349,6 +9790,7 @@ const DQWEB = (() => {
             d.batches[batchKey].published = false;
             d.batches[batchKey].publishedAt = null;
             d.batches[batchKey].updatedAt = now;
+            d.batches[batchKey].contentUpdatedAt = now;
             touchedBatches.add(batchKey);
           }
         }
@@ -4360,15 +9802,14 @@ const DQWEB = (() => {
           const maxMonthDays = standardDays(month, "full");
           let addedForPerson = 0;
           for (const dh of (Array.isArray(r.dailyHours) ? r.dailyHours : [])) {
-            const dStr = String(dh?.date || "").trim();
-            if (
-              !/^20\d{2}-\d{2}-\d{2}$/.test(dStr) ||
-              !dStr.startsWith(month + "-")
-            )
-              continue;
-            const dayNum = Number(dStr.slice(8, 10));
+            const rawDateStr = String(dh?.date || "").trim();
+            if (!/^20\d{2}-\d{2}-\d{2}$/.test(rawDateStr)) continue;
+            const dayNum = Number(rawDateStr.slice(8, 10));
             if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > maxMonthDays)
               continue;
+            const dStr = rawDateStr.startsWith(month + "-")
+              ? rawDateStr
+              : month + "-" + String(dayNum).padStart(2, "0");
             if (dh?.hours == null || dh?.hours === "" || String(dh.hours).trim() === "")
               continue;
             const hVal = Number(dh.hours);
@@ -4383,10 +9824,22 @@ const DQWEB = (() => {
               }
             }
             const totalVal = Math.round((regVal + otVal) * 100) / 100;
-            const inStr = String(dh?.in ?? "").trim().slice(0, 10);
-            const outStr = String(dh?.out ?? "").trim().slice(0, 10);
-            const dhShift = String(dh?.shift ?? "").trim().slice(0, 200) || shiftLabel;
-            const shiftsArr = dqSanitizeShifts_(dh?.shifts, dhShift);
+            const prevRowForDate = prevBatchRowsByBranchSlot.get(rowBranch)?.get(key + "|" + dStr);
+            const prevSameName =
+              prevRowForDate &&
+              namesLikelySame(dqGroupFold_(prevRowForDate.name || ""), nameFold);
+            const rawInStr = String(dh?.in ?? "").trim().slice(0, 10);
+            const rawOutStr = String(dh?.out ?? "").trim().slice(0, 10);
+            const inStr = rawInStr || (prevSameName ? String(prevRowForDate.in || "").trim().slice(0, 10) : "");
+            const outStr = rawOutStr || (prevSameName ? String(prevRowForDate.out || "").trim().slice(0, 10) : "");
+            const dhShift =
+              String(dh?.shift ?? "").trim().slice(0, 200) ||
+              (prevSameName && prevRowForDate.shift ? String(prevRowForDate.shift).slice(0, 200) : "") ||
+              shiftLabel;
+            const shiftsArr = dqSanitizeShifts_(
+              Array.isArray(dh?.shifts) && dh.shifts.length ? dh.shifts : prevSameName ? prevRowForDate.shifts : [],
+              dhShift,
+            );
             upsertAttendanceRow(rowBranch, {
               key,
               id: idPart,
@@ -4400,7 +9853,7 @@ const DQWEB = (() => {
               positionCode,
               adjusted: false,
               adjustmentNote: "",
-              warning: "",
+              warning: prevSameName && prevRowForDate?.warning ? String(prevRowForDate.warning) : "",
               shift: dhShift,
               ...(shiftsArr.length > 1 ? { shifts: shiftsArr } : {}),
               in: inStr,
@@ -4410,24 +9863,69 @@ const DQWEB = (() => {
           }
           if (!addedForPerson && !attendanceHasKey.has(rowBranch + "|" + key)) {
             const summaryHrs = Math.max(0, Math.round(Number(r.regularHours || 0) * 100) / 100);
-            upsertAttendanceRow(rowBranch, {
-              key,
-              id: idPart,
-              branch: rowBranch,
-              name: empName,
-              date: month + "-01",
-              regular: summaryHrs,
-              ot: 0,
-              total: summaryHrs,
-              rawHours: summaryHrs,
-              positionCode,
-              adjusted: false,
-              adjustmentNote: "",
-              warning: "",
-              shift: shiftLabel + (summaryHrs > 0 ? " · Tổng công từ bảng lương" : " · Không phát sinh công"),
-              in: "",
-              out: "",
-            });
+            if (summaryHrs > 0) {
+              const pmSplit = String(month).match(/^(\d{4})-(\d{2})$/);
+              const daysInM = pmSplit
+                ? new Date(Number(pmSplit[1]), Number(pmSplit[2]), 0).getDate()
+                : 30;
+              const baseCap =
+                type === "hourly"
+                  ? 8
+                  : Number(hoursPerDay) > 0
+                    ? Math.min(24, Number(hoursPerDay))
+                    : 9;
+              const dailyCap =
+                summaryHrs > baseCap * daysInM
+                  ? Math.min(24, Math.ceil((summaryHrs / daysInM) * 100) / 100)
+                  : baseCap;
+              let remHrs = summaryHrs;
+              for (let dIdx = 1; dIdx <= daysInM && remHrs > 0.001; dIdx++) {
+                const dayHrs =
+                  dIdx === daysInM
+                    ? Math.min(24, Math.round(remHrs * 100) / 100)
+                    : Math.round(Math.min(dailyCap, remHrs) * 100) / 100;
+                if (!(dayHrs > 0)) break;
+                const dStr = month + "-" + String(dIdx).padStart(2, "0");
+                upsertAttendanceRow(rowBranch, {
+                  key,
+                  id: idPart,
+                  branch: rowBranch,
+                  name: empName,
+                  date: dStr,
+                  regular: dayHrs,
+                  ot: 0,
+                  total: dayHrs,
+                  rawHours: dayHrs,
+                  positionCode,
+                  adjusted: false,
+                  adjustmentNote: "",
+                  warning: "",
+                  shift: shiftLabel + " · Phân bổ từ tổng công",
+                  in: "",
+                  out: "",
+                });
+                remHrs = Math.round((remHrs - dayHrs) * 100) / 100;
+              }
+            } else {
+              upsertAttendanceRow(rowBranch, {
+                key,
+                id: idPart,
+                branch: rowBranch,
+                name: empName,
+                date: month + "-01",
+                regular: 0,
+                ot: 0,
+                total: 0,
+                rawHours: 0,
+                positionCode,
+                adjusted: false,
+                adjustmentNote: "",
+                warning: "",
+                shift: shiftLabel + " · Không phát sinh công",
+                in: "",
+                out: "",
+              });
+            }
           }
         }
       }
@@ -4442,6 +9940,7 @@ const DQWEB = (() => {
             rows: rowsList,
             ...(batchHolidayDates.length ? { holidayDates: batchHolidayDates } : {}),
             importedAt: now,
+            contentUpdatedAt: now,
             published: false,
             publishedAt: null,
           };
@@ -4449,11 +9948,32 @@ const DQWEB = (() => {
           touchedBatches.add(bSlot);
         }
       }
-      record(
-        d,
-        u.id,
-        "import-salary-sheet",
-        defaultBranch +
+      dqRecordAudit_(d, u, {
+        action: "import-salary-sheet",
+        targetType: "salary_sheet",
+        targetId: month + "|" + defaultBranch,
+        targetName: defaultBranch + " · " + month,
+        branch: defaultBranch,
+        period: month,
+        beforeData: null,
+        afterData: {
+          profileCount,
+          appliedTerms: termsCount,
+          batchRows: batchRowsCount,
+          touchedBatches: [...touchedBatches],
+        },
+        summary:
+          "Nạp bảng lương " +
+          defaultBranch +
+          " " +
+          month +
+          " (" +
+          profileCount +
+          " hồ sơ, " +
+          termsCount +
+          " cấu hình)",
+        detail:
+          defaultBranch +
           " " +
           month +
           " / " +
@@ -4463,14 +9983,19 @@ const DQWEB = (() => {
           " cấu hình kỳ" +
           (batchRowsCount ? ", " + batchRowsCount + " dòng công" : "") +
           (touchedBatches.size ? " (" + [...touchedBatches].join(", ") + ")" : ""),
-      );
+      });
       write(d);
+      const mergeScan = dqScanMergeCandidates_(d, uAccess, { branch: defaultBranch });
       return {
         count: profileCount,
         appliedTerms: termsCount,
         batchRows: batchRowsCount,
         period: month,
         branch: defaultBranch,
+        idConflicts,
+        rejoinedFromArchive,
+        nameMatchCandidates: mergeScan.candidates || [],
+        archiveMatches: mergeScan.archiveMatches || [],
       };
     }
     if (action === "/api/admin/restore-backup") {
@@ -4480,9 +10005,15 @@ const DQWEB = (() => {
       ensure(
         src &&
           typeof src === "object" &&
-          (src.batches || src.terms || src.salaryProfiles || src.users),
+          (src.batches || src.terms || src.salaryProfiles || src.users || src.deductions || src.hrProfiles || src.hrHistory),
         "Dữ liệu sao lưu không hợp lệ.",
       );
+      const confirmReq = dqRequireConfirm_(
+        b,
+        "compat",
+        (overwrite ? "Ghi đè & khôi phục" : "Ghép dữ liệu") + " từ bản sao lưu JSON.",
+      );
+      if (confirmReq) return confirmReq;
       let addedBatches = 0,
         addedTerms = 0,
         addedProfiles = 0,
@@ -4497,6 +10028,12 @@ const DQWEB = (() => {
       d.requests = Array.isArray(d.requests) ? d.requests : [];
       d.notifications = Array.isArray(d.notifications) ? d.notifications : [];
       d.users = Array.isArray(d.users) ? d.users : [];
+      d.deductions = Array.isArray(d.deductions) ? d.deductions : [];
+      d.hrProfiles =
+        d.hrProfiles && typeof d.hrProfiles === "object" && !Array.isArray(d.hrProfiles)
+          ? d.hrProfiles
+          : {};
+      d.hrHistory = Array.isArray(d.hrHistory) ? d.hrHistory : [];
       for (const [k, val] of Object.entries(src.batches || {})) {
         if (!val || typeof val !== "object") continue;
         if (!d.batches[k] || (overwrite && !d.batches[k].locked)) {
@@ -4537,6 +10074,7 @@ const DQWEB = (() => {
         if (overwrite) {
           delete d.salaryProfiles[k];
           delete d.employeeGroups[k];
+          delete d.hrProfiles[k];
           d.users = d.users.filter(
             (x) =>
               !x ||
@@ -4626,12 +10164,64 @@ const DQWEB = (() => {
           }
         }
       }
-      record(
-        d,
-        u.id,
-        "restore-backup",
-        `${overwrite ? "Ghi đè" : "Ghép"} ${addedBatches} kỳ công, ${addedTerms} cấu hình lương, ${addedProfiles} hồ sơ, ${addedUsers} tài khoản`,
-      );
+      if (Array.isArray(src.deductions)) {
+        for (const ded of src.deductions) {
+          if (!ded || typeof ded !== "object" || !ded.id) continue;
+          const dedBr = ded.branch || String(ded.employeeKey || "").split("|")[0];
+          if (ded.period && dedBr && d.batches?.[ded.period + "|" + dedBr]?.locked) {
+            continue;
+          }
+          const idx = d.deductions.findIndex((x) => x && x.id === ded.id);
+          if (idx >= 0) {
+            if (overwrite) d.deductions[idx] = ded;
+          } else {
+            d.deductions.push(ded);
+          }
+        }
+      }
+      if (src.hrProfiles && typeof src.hrProfiles === "object" && !Array.isArray(src.hrProfiles)) {
+        for (const [k, val] of Object.entries(src.hrProfiles)) {
+          if (!val || typeof val !== "object" || srcDeleted[k]) continue;
+          if (!d.hrProfiles[k] || overwrite) {
+            d.hrProfiles[k] = val;
+            if (d.deletedEmployees[k]) delete d.deletedEmployees[k];
+          }
+        }
+      }
+      if (Array.isArray(src.hrHistory)) {
+        const seenHrH = new Set(d.hrHistory.map((h) => h && h.id).filter(Boolean));
+        for (const h of src.hrHistory) {
+          if (!h || typeof h !== "object") continue;
+          if (h.empKey && srcDeleted[h.empKey]) continue;
+          const idx = h.id ? d.hrHistory.findIndex((x) => x && x.id === h.id) : -1;
+          if (idx >= 0) {
+            if (overwrite) d.hrHistory[idx] = h;
+          } else if (!h.id || !seenHrH.has(h.id)) {
+            d.hrHistory.push(h);
+            if (h.id) seenHrH.add(h.id);
+          }
+        }
+        d.hrHistory.sort((a, z) => String(z?.changedAt || "").localeCompare(String(a?.changedAt || "")));
+        dqCapHrHistory_(d);
+      }
+      dqRecordAudit_(d, u, {
+        action: "restore-backup",
+        targetType: "backup",
+        targetId: "restore",
+        targetName: "Khôi phục dữ liệu",
+        branch: "ALL",
+        beforeData: { overwrite },
+        afterData: {
+          overwrite,
+          batches: addedBatches,
+          terms: addedTerms,
+          profiles: addedProfiles,
+          users: addedUsers,
+        },
+        summary: `${overwrite ? "Ghi đè" : "Ghép"} ${addedBatches} kỳ công, ${addedTerms} cấu hình, ${addedProfiles} hồ sơ, ${addedUsers} tài khoản`,
+        confirmed: b.confirmed === true,
+        detail: `${overwrite ? "Ghi đè" : "Ghép"} ${addedBatches} kỳ công, ${addedTerms} cấu hình lương, ${addedProfiles} hồ sơ, ${addedUsers} tài khoản`,
+      });
       write(d);
       return {
         batches: addedBatches,
@@ -4694,7 +10284,8 @@ const DQWEB = (() => {
   }
   function syncPayrollRows() {
     const d = load(),
-      at = new Date().toISOString();
+      at = new Date().toISOString(),
+      dedIdxSync = dqBuildDeductionIndex_(d.deductions);
     return Object.values(d.batches).flatMap((batch) => {
       const rowsByKey = dqGroupRowsByKey_(batch.rows);
       return [...rowsByKey.keys()].map((key) => {
@@ -4703,8 +10294,18 @@ const DQWEB = (() => {
             key,
             d.terms[batch.period + "|" + key],
             rowsByKey.get(key) || [],
+            dedIdxSync.get(batch.period + "|" + key),
           ),
           t = e.terms || {},
+          ded = e.deductionSummary || {},
+          advVal =
+            t.advance == null && !(ded.advance > 0)
+              ? ""
+              : Number(t.advance || 0) + Number(ded.advance || 0),
+          adjVal =
+            t.adjustment == null && !(ded.deductionsTotal > 0)
+              ? ""
+              : Number(t.adjustment || 0) + Number(ded.deductionsTotal || 0),
           p = paymentSummary(d, key, batch.period, e.estimate);
         return [
           batch.period,
@@ -4717,8 +10318,8 @@ const DQWEB = (() => {
           e.base ?? "",
           e.overtime ?? "",
           t.allowance ?? "",
-          t.advance ?? "",
-          t.adjustment ?? "",
+          advVal,
+          adjVal,
           t.heldSalary ?? "",
           t.tetReserve ?? "",
           t.socialInsurance ?? "",
@@ -43454,6 +49055,14 @@ function dqSyncSame_(a, b, columns) {
   );
 }
 function dqSyncPayroll_(rows) {
+  if (dqIsSheetsSafeMode_()) {
+    return {
+      safeMode: true,
+      skippedWrite: true,
+      message:
+        "Chế độ an toàn Google Sheets đang bật: chỉ đọc và kiểm tra kết nối, không ghi đè dữ liệu thật.",
+    };
+  }
   DQ_SYNC_BOOKS.forEach((source) => {
     const book = SpreadsheetApp.openById(source.id),
       name = "WEB · Kết quả lương";
@@ -43512,6 +49121,14 @@ function dqSyncPayroll_(rows) {
   });
 }
 function dqSyncSchedule_(source) {
+  if (dqIsSheetsSafeMode_()) {
+    return {
+      safeMode: true,
+      skippedWrite: true,
+      message:
+        "Chế độ an toàn Google Sheets đang bật: chỉ đọc và kiểm tra kết nối, không ghi đè dữ liệu thật.",
+    };
+  }
   const book = SpreadsheetApp.openById(source.id),
     staff = book.getSheetByName("02_HoSoNhanVien"),
     responses = book.getSheetByName("Đăng kí lịch"),
@@ -43755,6 +49372,14 @@ function DQ_DONG_BO_LICH_LUONG() {
     Session.getActiveUser().getEmail().toLowerCase() !== "trungdf555@gmail.com"
   )
     throw Error("Chỉ chủ dự án chạy đồng bộ.");
+  if (dqIsSheetsSafeMode_()) {
+    return {
+      safeMode: true,
+      skippedWrite: true,
+      message:
+        "Chế độ an toàn Google Sheets đang bật: chỉ đọc và kiểm tra kết nối, không ghi đè dữ liệu thật.",
+    };
+  }
   // Background jobs serialize separately from interactive web calls.
   const syncLock = LockService.getUserLock();
   if (!syncLock.tryLock(1000))
@@ -43790,6 +49415,14 @@ function DQ_KIEM_TRA_FORM_TUAN() {
     Session.getActiveUser().getEmail().toLowerCase() !== "trungdf555@gmail.com"
   )
     throw Error("Chỉ chủ dự án quản lý Form.");
+  if (dqIsSheetsSafeMode_()) {
+    return {
+      safeMode: true,
+      skippedWrite: true,
+      message:
+        "Chế độ an toàn Google Sheets đang bật: chỉ đọc và kiểm tra kết nối, không ghi đè dữ liệu thật.",
+    };
+  }
   const open = dqFormOpenNow_(new Date());
   DQ_SYNC_BOOKS.forEach((source) => {
     const url = dqScheduleFormUrl_(SpreadsheetApp.openById(source.id));
@@ -44016,14 +49649,19 @@ function doPost(e) {
         "/api/admin/approve-user",
         "/api/admin/delete-user",
         "/api/admin/employee-group",
+        "/api/admin/employee-groups-bulk",
         "/api/admin/delete-employee",
+        "/api/admin/payroll/remove-employee",
         "/api/admin/merge-employee",
+        "/api/admin/merge-employees-bulk",
+        "/api/admin/split-employee-id",
         "/api/admin/import",
         "/api/admin/attendance-edit",
         "/api/admin/terms",
         "/api/admin/publish",
         "/api/admin/lock",
         "/api/admin/payment",
+        "/api/admin/payments-bulk",
         "/api/admin/payment-void",
         "/api/admin/request",
         "/api/admin/retention-opening",
@@ -44032,6 +49670,23 @@ function doPost(e) {
         "/api/admin/revenue",
         "/api/admin/sheets/catalog",
         "/api/admin/sheets/table",
+        "/api/admin/sheets/health",
+        "/api/admin/integrations/status",
+        "/api/admin/integrations/check",
+        "/api/admin/audit",
+        "/api/admin/alerts",
+        "/api/admin/annual-salary",
+        "/api/admin/scan-merge-candidates",
+        "/api/admin/branch-revenue",
+        "/api/admin/uniform-ledger",
+        "/api/admin/deductions",
+        "/api/admin/deductions/create",
+        "/api/admin/deductions/import-batch",
+        "/api/admin/deductions/confirm",
+        "/api/admin/deductions/reject",
+        "/api/admin/deductions/delete",
+        "/api/admin/hr/profiles",
+        "/api/admin/hr/profile",
       ];
       if (!mobileAllowed.includes(b.action)) {
         throw Error("Endpoint không được hỗ trợ qua REST API.");
@@ -44122,9 +49777,55 @@ function dqGroupFold_(v) {
     .trim()
     .toLowerCase();
 }
+function dqIsResignedOrUnpaidLeaveText_(val) {
+  const f = dqGroupFold_(val);
+  if (!f) return false;
+  return /\bnghi\s*ngang\b|\bnghi\s*(phep\s*)?(khong|ko|k)\s*luong\b|\bnkl\b/.test(f);
+}
+function dqNamesLikelySame_(a, b) {
+  const fa = dqGroupFold_(a).replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  const fb = dqGroupFold_(b).replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!fa || !fb) return true;
+  if (fa === fb) return true;
+  return (fa.length >= 4 && fb.includes(fa)) || (fb.length >= 4 && fa.includes(fb));
+}
+function dqNormalizeEmployment_(val, posCode, ftKind, hoursPerDay, payType) {
+  const raw = String(val ?? "").trim().toUpperCase();
+  const rawPos = String(posCode || raw)
+    .trim()
+    .toUpperCase()
+    .replace(/^(PT)\s*-?\s*([1-4])$/, "$1$2");
+  if (
+    raw === "OL" ||
+    rawPos === "OL" ||
+    ftKind === "stay" ||
+    /^(O\s*LAI|Ở\s*LẠI)$/.test(raw) ||
+    (payType === "monthly" && Number(hoursPerDay) >= 12)
+  ) {
+    return "OL";
+  }
+  if (
+    raw === "PT" ||
+    ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(rawPos) ||
+    payType === "hourly" ||
+    /^PART\s*-?\s*TIME$/.test(raw)
+  ) {
+    return "PT";
+  }
+  if (
+    raw === "FT" ||
+    rawPos === "FT" ||
+    payType === "monthly" ||
+    /^FULL\s*-?\s*TIME$/.test(raw)
+  ) {
+    return "FT";
+  }
+  return "";
+}
 function dqEmployeeGroups_(db) {
   const deleted = (db && db.deletedEmployees) || {};
   const names = {};
+  const batchEmpByKey = {};
   dqEmployeeGroupSource_().forEach((p) => {
     if (!deleted[p.key]) names[p.key] = p.name;
   });
@@ -44132,7 +49833,19 @@ function dqEmployeeGroups_(db) {
     .sort((a, b) => String(a.period).localeCompare(String(b.period)))
     .forEach((b) =>
       (b.rows || []).forEach((r) => {
-        if (!deleted[r.key]) names[r.key] = r.name;
+        if (!r || !r.key || deleted[r.key]) return;
+        names[r.key] = r.name;
+        const rowEmp = dqNormalizeEmployment_(
+          r.employment || "",
+          r.positionCode || "",
+        );
+        if (rowEmp) {
+          batchEmpByKey[r.key] = {
+            employment: rowEmp,
+            source: "Bảng giờ công " + (b.period || ""),
+            sourcePeriod: b.period || "",
+          };
+        }
       }),
     );
   Object.values(db.salaryProfiles || {}).forEach((p) => {
@@ -44143,16 +49856,32 @@ function dqEmployeeGroups_(db) {
     .forEach((u) => {
       if (!names[u.key]) names[u.key] = u.name;
     });
-  const sources = new Map(dqEmployeeGroupSource_().map((p) => [p.key, p]));
+  const catalogSources = new Map(
+    dqEmployeeGroupSource_().map((p) => [p.key, p]),
+  );
+  const profileSources = new Map();
   Object.values(db.salaryProfiles || {}).forEach((p) => {
-    if (
-      ["inside", "outside"].includes(p.team) &&
-      ["FT", "PT"].includes(p.employment)
-    )
-      sources.set(p.key, p);
+    if (!p || !p.key) return;
+    const pTeam = ["inside", "outside"].includes(p.team) ? p.team : "";
+    const pEmp = dqNormalizeEmployment_(
+      p.employment || "",
+      p.positionCode || "",
+      p.ftKind || "",
+      p.hoursPerDay || 0,
+      p.type || "",
+    );
+    if (pTeam || pEmp) {
+      profileSources.set(p.key, {
+        ...p,
+        team: pTeam,
+        employment: pEmp,
+      });
+    }
   });
   return Object.entries(names).map(([key, rawName]) => {
-    const source = sources.get(key),
+    const catalog = catalogSources.get(key),
+      profile = profileSources.get(key),
+      batchHint = batchEmpByKey[key] || null,
       override = db.employeeGroups?.[key];
     const name =
       override &&
@@ -44161,21 +49890,41 @@ function dqEmployeeGroups_(db) {
       override.prevNameFolds.includes(dqGroupFold_(rawName))
         ? override.name
         : rawName;
-    const g =
-      override && dqGroupFold_(override.name) === dqGroupFold_(name)
-        ? override
-        : source && dqGroupFold_(source.name) === dqGroupFold_(name)
-          ? source
-          : null;
+    const nameFold = dqGroupFold_(name);
+    const validOverride =
+      override && dqGroupFold_(override.name) === nameFold ? override : null;
+    const validProfile =
+      profile && dqGroupFold_(profile.name) === nameFold ? profile : null;
+    const validCatalog =
+      catalog && dqGroupFold_(catalog.name) === nameFold ? catalog : null;
+    const isManualOverride = !!(
+      validOverride &&
+      (validOverride.manual === true ||
+        validOverride.source === "Quản trị cập nhật trên web")
+    );
+    const team = isManualOverride
+      ? validOverride.team || ""
+      : (validOverride && validOverride.team) ||
+        (validProfile && validProfile.team) ||
+        (validCatalog && validCatalog.team) ||
+        "";
+    const employment = isManualOverride
+      ? dqNormalizeEmployment_(validOverride.employment)
+      : dqNormalizeEmployment_(validOverride && validOverride.employment) ||
+        (validProfile && validProfile.employment) ||
+        (batchHint && batchHint.employment) ||
+        dqNormalizeEmployment_(validCatalog && validCatalog.employment) ||
+        "";
+    const primaryMeta = validOverride || validProfile || batchHint || validCatalog;
     return {
       key,
       name,
       branch: key.split("|")[0],
-      team: g?.team || "",
-      employment: g?.employment || "",
-      source: g?.source || "",
-      sourcePeriod: g?.sourcePeriod || "",
-      manual: !!(g && g === override),
+      team,
+      employment,
+      source: primaryMeta?.source || "",
+      sourcePeriod: primaryMeta?.sourcePeriod || "",
+      manual: isManualOverride,
     };
   });
 }
@@ -44184,22 +49933,53 @@ function dqSaveEmployeeGroup_(db, b, actor) {
   if (!known) throw Error("Không tìm thấy Quán + ID nhân viên.");
   if (
     !["", "inside", "outside"].includes(b.team) ||
-    !["", "FT", "PT"].includes(b.employment)
+    !["", "FT", "PT", "OL"].includes(b.employment)
   )
     throw Error("Phân loại không hợp lệ.");
   db.employeeGroups = db.employeeGroups || {};
-  const before = db.employeeGroups[b.key] || known;
+  const prevOverride = db.employeeGroups[b.key];
+  const before = prevOverride || known;
+  const now = new Date().toISOString();
   const after = {
+    ...(prevOverride && Array.isArray(prevOverride.prevNameFolds)
+      ? { prevNameFolds: prevOverride.prevNameFolds }
+      : {}),
     key: known.key,
     name: known.name,
     team: b.team,
     employment: b.employment,
+    manual: true,
     source: "Quản trị cập nhật trên web",
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
     updatedBy: actor,
   };
   db.employeeGroups[b.key] = after;
+  if (db.salaryProfiles && db.salaryProfiles[b.key]) {
+    const sp = db.salaryProfiles[b.key];
+    if (b.team) {
+      sp.team = b.team;
+      sp.group = b.team === "inside" ? "TEAM TRONG" : "TEAM NGOÀI";
+    } else {
+      delete sp.team;
+    }
+    if (b.employment) {
+      sp.employment = b.employment;
+    }
+    sp.updatedAt = now;
+    sp.updatedBy = actor;
+  }
   return { key: known.key, before, after };
+}
+function dqCapHrHistory_(d) {
+  if (!Array.isArray(d.hrHistory)) {
+    d.hrHistory = [];
+    return;
+  }
+  if (d.hrHistory.length > 3000) d.hrHistory = d.hrHistory.slice(0, 3000);
+  while (d.hrHistory.length > 0 && JSON.stringify(d.hrHistory).length > 250000) {
+    const drop = Math.max(1, Math.floor(d.hrHistory.length * 0.1));
+    d.hrHistory.length = Math.max(0, d.hrHistory.length - drop);
+  }
 }
 function dqDeleteEmployee_(db, known, actor) {
   const key = known.key;
@@ -44216,11 +49996,23 @@ function dqDeleteEmployee_(db, known, actor) {
   if (db.employeeGroups) delete db.employeeGroups[key];
   const removedProfile = !!(db.salaryProfiles && db.salaryProfiles[key]);
   if (db.salaryProfiles) delete db.salaryProfiles[key];
+  if (db.hrProfiles && key in db.hrProfiles) delete db.hrProfiles[key];
   const removedUsers = (db.users || [])
     .filter((u) => u && u.key === key)
     .map((u) => u.id);
   if (removedUsers.length) {
     db.users = db.users.filter((u) => !u || u.key !== key);
+  }
+  let deletedPendingDeductions = 0;
+  for (const ded of db.deductions || []) {
+    if (!ded || ded.deleted === true || ded.employeeKey !== key) continue;
+    if (ded.status !== "pending") continue;
+    const dedBr = ded.branch || key.split("|")[0];
+    if (db.batches?.[ded.period + "|" + dedBr]?.locked) continue;
+    ded.deleted = true;
+    ded.deletedAt = now;
+    ded.deletedBy = actor;
+    deletedPendingDeductions++;
   }
   return {
     key,
@@ -44228,6 +50020,7 @@ function dqDeleteEmployee_(db, known, actor) {
     removedGroup,
     removedProfile,
     removedUsers,
+    deletedPendingDeductions,
   };
 }
 function dqResolveEmployeeAlias_(db, key) {
@@ -44249,6 +50042,7 @@ function dqIsSyntheticSummaryRow_(r) {
   const shift = String(r.shift || "");
   if (
     shift.includes("Tổng công từ bảng lương") ||
+    shift.includes("Phân bổ từ tổng công") ||
     shift.includes("Không phát sinh công")
   )
     return true;
@@ -44297,9 +50091,9 @@ function dqMergeEmployee_(db, sourceKnown, targetKnown, opts, actor) {
     }));
     let mergedPersonRows = [];
     const srcOnlySummary =
-      rewrittenSource.length === 1 && dqIsSyntheticSummaryRow_(rewrittenSource[0]);
+      rewrittenSource.length > 0 && rewrittenSource.every(dqIsSyntheticSummaryRow_);
     const tgtOnlySummary =
-      rewrittenTarget.length === 1 && dqIsSyntheticSummaryRow_(rewrittenTarget[0]);
+      rewrittenTarget.length > 0 && rewrittenTarget.every(dqIsSyntheticSummaryRow_);
     const tgtHasDaily = rewrittenTarget.length > 0 && !tgtOnlySummary;
     const srcHasDaily = rewrittenSource.length > 0 && !srcOnlySummary;
 
@@ -44358,6 +50152,7 @@ function dqMergeEmployee_(db, sourceKnown, targetKnown, opts, actor) {
     }
     if (srcRows.length) {
       batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
       migratedPeriods.push(batch.period);
     }
   }
@@ -44380,6 +50175,10 @@ function dqMergeEmployee_(db, sourceKnown, targetKnown, opts, actor) {
       (!(Number(curTarget.rate || 0) > 0) && Number(val?.rate || 0) > 0);
     if (shouldTakeSource) {
       db.terms[targetSlot] = { ...val, updatedAt: now };
+      if (db.batches?.[per + "|" + branch]) {
+        db.batches[per + "|" + branch].updatedAt = now;
+        db.batches[per + "|" + branch].contentUpdatedAt = now;
+      }
     }
     delete db.terms[slot];
     migratedTerms++;
@@ -44414,6 +50213,51 @@ function dqMergeEmployee_(db, sourceKnown, targetKnown, opts, actor) {
     tgtProf.name = finalName;
     tgtProf.updatedAt = now;
     tgtProf.updatedBy = actor;
+  }
+
+  // 3b. HR Profiles & HR History
+  db.hrProfiles =
+    db.hrProfiles && typeof db.hrProfiles === "object" && !Array.isArray(db.hrProfiles)
+      ? db.hrProfiles
+      : {};
+  const srcHrProf = db.hrProfiles[sourceKey];
+  const tgtHrProf = db.hrProfiles[targetKey];
+  if (srcHrProf && typeof srcHrProf === "object") {
+    const mergedHr = Object.assign({}, tgtHrProf && typeof tgtHrProf === "object" ? tgtHrProf : {});
+    for (const [f, val] of Object.entries(srcHrProf)) {
+      if (val === undefined || val === null || val === "") continue;
+      if (
+        mergedHr[f] === undefined ||
+        mergedHr[f] === null ||
+        mergedHr[f] === "" ||
+        (f === "baseRate" && Number(mergedHr[f] || 0) === 0 && Number(val || 0) > 0)
+      ) {
+        mergedHr[f] = val;
+      }
+    }
+    mergedHr.empKey = targetKey;
+    mergedHr.branch = branch;
+    mergedHr.empId = targetId;
+    mergedHr.name = finalName || mergedHr.name || "";
+    mergedHr.updatedAt = now;
+    mergedHr.updatedBy = actor;
+    db.hrProfiles[targetKey] = mergedHr;
+    delete db.hrProfiles[sourceKey];
+  } else if (tgtHrProf && typeof tgtHrProf === "object") {
+    tgtHrProf.empKey = targetKey;
+    tgtHrProf.branch = branch;
+    tgtHrProf.empId = targetId;
+    if (finalName) tgtHrProf.name = finalName;
+  }
+  if (Array.isArray(db.hrHistory)) {
+    for (const h of db.hrHistory) {
+      if (h && h.empKey === sourceKey) {
+        h.empKey = targetKey;
+        h.branch = branch;
+        if (h.empId !== undefined) h.empId = targetId;
+        if (finalName && h.empName !== undefined) h.empName = finalName;
+      }
+    }
   }
 
   // 4. Employee Groups
@@ -44514,6 +50358,19 @@ function dqMergeEmployee_(db, sourceKnown, targetKnown, opts, actor) {
       n.target = targetKey;
     }
   }
+  let migratedDeductions = 0;
+  for (const ded of db.deductions || []) {
+    if (!ded || ded.deleted === true || ded.employeeKey !== sourceKey) continue;
+    if (db.batches?.[ded.period + "|" + branch]?.locked) {
+      if (ded.period && !skippedLockedPeriods.includes(ded.period)) {
+        skippedLockedPeriods.push(ded.period);
+      }
+      continue;
+    }
+    ded.employeeKey = targetKey;
+    ded.employeeName = finalName;
+    migratedDeductions++;
+  }
 
   // 7. Users (login accounts)
   db.users = Array.isArray(db.users) ? db.users : [];
@@ -44588,6 +50445,7 @@ function dqMergeEmployee_(db, sourceKnown, targetKnown, opts, actor) {
     migratedTerms,
     migratedPayments,
     migratedRequests,
+    migratedDeductions,
     removedUsers,
     relinkedUsers,
   };
