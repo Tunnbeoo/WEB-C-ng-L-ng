@@ -780,6 +780,18 @@
         width: min(1000px, 94vw);
         max-width: 94vw;
       }
+      .bulk-dialog .grid.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .bulk-dialog .grid.four {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      @media (max-width: 720px) {
+        .bulk-dialog .grid.three,
+        .bulk-dialog .grid.four {
+          grid-template-columns: 1fr;
+        }
+      }
       .bulk-dialog .table {
         max-height: 42vh;
         overflow: auto;
@@ -864,8 +876,7 @@
       (function () {
         var t;
         try { t = localStorage.getItem("dq-theme"); } catch (e) {}
-        if (t !== "light" && t !== "dark")
-          t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        if (t !== "light" && t !== "dark") t = "light";
         document.documentElement.setAttribute("data-theme", t);
         window.addEventListener("error", function (ev) {
           if (window.__dqBooted) return;
@@ -1251,8 +1262,8 @@
       .dq-loading {
         padding: 30px;
         text-align: center;
-        color: #78857e;
-        border: 1px dashed var(--line);
+        color: var(--text-2);
+        border: 1px dashed var(--border);
         border-radius: 18px;
         margin-bottom: 22px;
       }
@@ -1261,41 +1272,47 @@
         align-items: center;
         justify-content: space-between;
         gap: 24px;
-        padding: 30px 36px;
-        border-radius: 22px;
+        padding: 28px 32px;
+        border-radius: 18px;
         color: #fff;
         background:
-          radial-gradient(circle at 92% 10%, #2f9e7766 0, transparent 45%),
-          linear-gradient(135deg, #0f3b30, #164e40 60%, #1d6a55);
-        box-shadow: 0 14px 34px #164e4033;
+          radial-gradient(circle at 92% 12%, rgba(16, 185, 129, 0.36) 0, transparent 48%),
+          linear-gradient(135deg, #064e3b, #065f46 55%, #047857);
+        box-shadow: 0 12px 30px rgba(6, 78, 59, 0.22);
       }
       .dq-banner h2 {
-        font-size: 30px;
+        font-size: 28px;
         letter-spacing: -0.5px;
-        margin: 10px 0 6px;
+        margin: 8px 0 6px;
+        color: #fff;
       }
       .dq-banner p {
         margin: 0;
-        color: #cfe0d5;
+        color: #d1fae5;
         font-size: 13px;
       }
       .dq-banner .eyebrow {
-        color: #c8d8be;
+        color: #a7f3d0;
       }
       .dq-kpis {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 16px;
-        margin: 20px 0;
+        margin: 18px 0;
       }
       .dq-kpi {
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        padding: 20px 22px;
-        box-shadow: 0 8px 24px #17352805;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px 20px;
+        box-shadow: var(--shadow);
         position: relative;
         overflow: hidden;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+      }
+      .dq-kpi:hover {
+        transform: translateY(-2px);
+        border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
       }
       .dq-kpi::before {
         content: "";
@@ -1304,34 +1321,36 @@
         top: 0;
         bottom: 0;
         width: 4px;
-        background: #8fd3b6;
+        background: var(--accent);
       }
       .dq-kpi.main {
-        background: linear-gradient(135deg, #164e40, #1d6a55);
+        background: linear-gradient(135deg, #065f46, #047857);
         color: #fff;
         border-color: transparent;
       }
       .dq-kpi.main::before {
-        background: #e0b84c;
+        background: #fbbf24;
       }
       .dq-kpi small {
         display: block;
         font-size: 12px;
-        letter-spacing: 0.3px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+        color: var(--text-2);
       }
       .dq-kpi.main small,
       .dq-kpi.main span {
-        color: #cfe0d5;
+        color: #d1fae5;
       }
       .dq-kpi strong {
         display: block;
-        font-size: 25px;
-        margin: 10px 0 8px;
+        font-size: 24px;
+        margin: 8px 0 6px;
         overflow-wrap: anywhere;
       }
       .dq-kpi span {
         font-size: 12px;
-        color: #78857e;
+        color: var(--text-2);
       }
       .dq-delta {
         font-weight: 700;
@@ -1444,7 +1463,7 @@
       .dq-legend span {
         grid-column: 2;
         font-size: 12px;
-        color: #78857e;
+        color: var(--text-2);
       }
       @media (max-width: 1100px) {
         .dq-kpis {
@@ -1453,12 +1472,12 @@
       }
       @media (max-width: 760px) {
         .dq-banner {
-          padding: 22px;
+          padding: 20px;
           flex-direction: column;
           align-items: flex-start;
         }
         .dq-banner h2 {
-          font-size: 24px;
+          font-size: 22px;
         }
         .dq-charts {
           grid-template-columns: 1fr;
@@ -1467,76 +1486,71 @@
           font-size: 19px;
         }
       }
-      @media (prefers-color-scheme: dark) {
-        .dq-kpi {
-          background: #1b2922;
-        }
-        .dq-kpi.main {
-          background: linear-gradient(135deg, #164e40, #1d6a55);
-        }
-        .dq-delta.up {
-          background: #1f4a37;
-          color: #a8ecc9;
-        }
-        .dq-delta.down {
-          background: #5a2a20;
-          color: #ffc9bb;
-        }
-      }
     </style>
       <style id="dq-ds">
       /* =====================================================================
-         ĐỒNG QUÊ DESIGN SYSTEM v1 — Premium Enterprise Dashboard
+         ĐỒNG QUÊ DESIGN SYSTEM v2 — Modern SaaS Dashboard 2026
          Tokens → thành phần dùng chung → khung ứng dụng → responsive.
          Light/Dark đổi bằng html[data-theme]. Không ảnh hưởng nghiệp vụ.
          ===================================================================== */
       :root,
       html[data-theme="light"] {
         color-scheme: light;
-        --primary: #087f5b;
-        --primary-dark: #064e3b;
-        --accent: #a7e3cf;
-        --bg: #f3f6f4;
+        --primary: #059669;
+        --primary-dark: #047857;
+        --primary-soft: #ecfdf5;
+        --accent: #10b981;
+        --bg: #f8faf9;
         --surface: #ffffff;
-        --surface-2: #eef3f0;
-        --border: #dbe4de;
-        --text: #14231c;
-        --text-2: #5b6b62;
-        --ok-bg: #e3f5ec;
-        --ok-fg: #066247;
-        --warn-bg: #fdf1dc;
-        --warn-fg: #8a5a12;
-        --err-bg: #fdecea;
-        --err-fg: #a2342a;
-        --info-bg: #e8f0fb;
-        --info-fg: #2c5aa0;
-        --shadow: 0 1px 2px rgba(10, 40, 30, 0.05), 0 6px 18px rgba(10, 40, 30, 0.05);
-        --radius: 12px;
-        --radius-sm: 8px;
-        --side-w: 248px;
+        --surface-2: #f1f5f3;
+        --border: #e2e8e5;
+        --text: #0f172a;
+        --text-2: #475569;
+        --ok-bg: #dcfce7;
+        --ok-fg: #166534;
+        --warn-bg: #fef3c7;
+        --warn-fg: #92400e;
+        --err-bg: #fee2e2;
+        --err-fg: #991b1b;
+        --info-bg: #dbeafe;
+        --info-fg: #1e40af;
+        --purple-bg: #f3e8ff;
+        --purple-fg: #6b21a8;
+        --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.04);
+        --shadow-hover: 0 4px 12px rgba(5, 150, 105, 0.08), 0 10px 24px rgba(15, 23, 42, 0.06);
+        --radius: 14px;
+        --radius-sm: 10px;
+        --side-w: 252px;
         --head-h: 64px;
-        --link: #087f5b;
+        --link: #059669;
         --green: var(--primary-dark);
         --line: var(--border);
       }
       html[data-theme="dark"] {
         color-scheme: dark;
-        --bg: #111714;
-        --surface: #1b2420;
-        --surface-2: #232e29;
-        --border: #303b35;
-        --text: #f1f5f2;
-        --text-2: #9baaa1;
-        --ok-bg: #173d2f;
-        --ok-fg: #8fe0bd;
-        --warn-bg: #43341a;
-        --warn-fg: #f2c879;
-        --err-bg: #4a2420;
-        --err-fg: #ffb4a8;
-        --info-bg: #1f3350;
-        --info-fg: #a9c8f5;
-        --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 22px rgba(0, 0, 0, 0.28);
-        --link: #4fd1a1;
+        --primary: #10b981;
+        --primary-dark: #059669;
+        --primary-soft: rgba(16, 185, 129, 0.14);
+        --accent: #34d399;
+        --bg: #0c1210;
+        --surface: #131d19;
+        --surface-2: #1b2823;
+        --border: #273832;
+        --text: #f1f5f9;
+        --text-2: #94a3b8;
+        --ok-bg: #133929;
+        --ok-fg: #6ee7b7;
+        --warn-bg: #422e12;
+        --warn-fg: #fcd34d;
+        --err-bg: #451a1a;
+        --err-fg: #fca5a5;
+        --info-bg: #172b4d;
+        --info-fg: #93c5fd;
+        --purple-bg: #2e1b47;
+        --purple-fg: #d8b4fe;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.3);
+        --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.45);
+        --link: #34d399;
         --green: var(--primary);
       }
 
@@ -2295,13 +2309,310 @@
         color: var(--text);
         border-color: var(--border);
       }
+      html[data-theme="dark"] .dq-kpi.main,
+      html[data-theme="dark"] .dq-banner {
+        color: #fff;
+      }
+      html[data-theme="dark"] .dq-kpi.main {
+        background: linear-gradient(135deg, #065f46, #047857);
+      }
       html[data-theme="dark"] .dq-kpi,
       html[data-theme="dark"] .dq-chart,
       html[data-theme="dark"] .staff-team,
       html[data-theme="dark"] #notice .notice-close:hover {
-        background: var(--surface-2);
+        background: var(--surface);
         color: var(--text);
       }
+      html[data-theme="dark"] .dq-kpi.main {
+        background: linear-gradient(135deg, #065f46, #047857);
+      }
+
+      /* ---- SaaS 2026: Skeleton, Loading button, Tooltip, Payroll & Revenue widgets ---- */
+      @keyframes dqShimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+      }
+      .dq-skel {
+        background: linear-gradient(90deg, var(--surface-2) 25%, color-mix(in srgb, var(--border) 65%, var(--surface-2)) 50%, var(--surface-2) 75%);
+        background-size: 200% 100%;
+        animation: dqShimmer 1.35s ease-in-out infinite;
+        border-radius: var(--radius-sm);
+      }
+      .dq-skel-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 18px;
+      }
+      .dq-skel-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 18px 20px;
+        display: grid;
+        gap: 10px;
+      }
+      .dq-skel-line { height: 14px; }
+      .dq-skel-line.lg { height: 28px; width: 72%; }
+      .dq-skel-line.sm { height: 11px; width: 48%; }
+      @media (max-width: 960px) {
+        .dq-skel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      button.is-loading {
+        position: relative;
+        padding-left: 34px !important;
+        opacity: 0.85;
+      }
+      button.is-loading::before {
+        content: "";
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        margin-top: -7px;
+        border-radius: 50%;
+        border: 2px solid currentColor;
+        border-top-color: transparent;
+        animation: dq-spin 0.7s linear infinite;
+      }
+      .dq-chart-wrap {
+        position: relative;
+      }
+      .dq-chart-tip {
+        position: fixed;
+        pointer-events: none;
+        z-index: 120;
+        background: #0f172a;
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        padding: 7px 11px;
+        font-size: 12px;
+        font-weight: 600;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+        white-space: nowrap;
+        opacity: 0;
+        transform: translate(-50%, -115%);
+        transition: opacity 0.1s ease;
+      }
+      .dq-chart-tip.show {
+        opacity: 1;
+      }
+      .dq-rev-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 16px;
+        margin: 14px 0 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+      }
+      .dq-seg-pills {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 4px;
+        background: var(--surface-2);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+      }
+      .dq-seg-pills button {
+        background: transparent;
+        color: var(--text-2);
+        border: 0;
+        padding: 6px 12px;
+        min-height: 32px;
+        font-size: 12.5px;
+        font-weight: 600;
+        border-radius: 7px;
+      }
+      .dq-seg-pills button:hover {
+        color: var(--text);
+        background: color-mix(in srgb, var(--surface) 60%, transparent);
+      }
+      .dq-seg-pills button.active {
+        background: var(--primary);
+        color: #fff;
+        box-shadow: 0 1px 3px rgba(5, 150, 105, 0.25);
+      }
+      .dq-rev-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .dq-rev-controls select {
+        height: 36px;
+        min-height: 36px;
+        padding: 4px 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+        width: auto;
+      }
+      .dq-branch-comp-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .dq-branch-mini {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 14px;
+        display: grid;
+        gap: 8px;
+      }
+      .dq-branch-mini-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .dq-branch-mini-head b {
+        font-size: 14px;
+        color: var(--text);
+      }
+      .dq-branch-mini-kv {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        font-size: 12px;
+      }
+      .dq-branch-mini-kv span {
+        color: var(--text-2);
+        display: block;
+        font-size: 11px;
+      }
+      .dq-branch-mini-kv strong {
+        color: var(--text);
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      .dq-insights-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-top: 10px;
+      }
+      .dq-insight-item {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--primary);
+        border-radius: var(--radius-sm);
+        padding: 12px 14px;
+      }
+      .dq-insight-item small {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: var(--text-2);
+      }
+      .dq-insight-item b {
+        display: block;
+        font-size: 15px;
+        margin: 4px 0 2px;
+        color: var(--text);
+      }
+      .dq-insight-item span {
+        font-size: 12px;
+        color: var(--text-2);
+      }
+      .dq-pay-kpis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+      @media (max-width: 1050px) {
+        .dq-pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 600px) {
+        .dq-pay-kpis { grid-template-columns: 1fr; }
+      }
+      .dq-pay-kpi {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px 18px;
+        box-shadow: var(--shadow);
+        display: grid;
+        gap: 4px;
+      }
+      .dq-pay-kpi.accent {
+        background: linear-gradient(135deg, #065f46, #047857);
+        border-color: transparent;
+        color: #fff;
+      }
+      .dq-pay-kpi.accent small,
+      .dq-pay-kpi.accent span {
+        color: #d1fae5;
+      }
+      .dq-pay-kpi small {
+        font-size: 11.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: var(--text-2);
+      }
+      .dq-pay-kpi strong {
+        font-size: 22px;
+        font-variant-numeric: tabular-nums;
+      }
+      .dq-pay-kpi span {
+        font-size: 12px;
+        color: var(--text-2);
+      }
+      .st-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .st-badge::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .st-draft { background: var(--warn-bg); color: var(--warn-fg); }
+      .st-published { background: var(--info-bg); color: var(--info-fg); }
+      .st-locked { background: var(--purple-bg); color: var(--purple-fg); }
+      .st-paid { background: var(--ok-bg); color: var(--ok-fg); }
+      .dq-sal-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 5px;
+      }
+      .dq-sal-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        background: var(--surface-2);
+        color: var(--text-2);
+        border: 1px solid var(--border);
+        font-variant-numeric: tabular-nums;
+      }
+      .dq-sal-chip.plus { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
+      .dq-sal-chip.minus { background: var(--err-bg); color: var(--err-fg); border-color: transparent; }
+      .dq-sal-chip.ot { background: var(--info-bg); color: var(--info-fg); border-color: transparent; }
       html[data-theme="dark"] .staff-group {
         background: #2b3830;
         color: #d3ded5;
@@ -2460,7 +2771,26 @@
           display: none;
         }
       }
-      @media (max-width: 560px) {
+      .side-mobile-head {
+        display: none;
+      }
+      @media (max-width: 760px) {
+        .side-mobile-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding-bottom: 10px;
+          margin-bottom: 10px;
+          border-bottom: 1px solid var(--border);
+        }
+        .side-mobile-head b {
+          font-size: 14px;
+          color: var(--text);
+        }
+        #who .user-btn {
+          padding: 3px;
+          gap: 0;
+        }
         #hdrPeriod,
         #hdrBell,
         .brand span,
@@ -2471,7 +2801,7 @@
           gap: 5px;
         }
         .hdr select {
-          max-width: 118px;
+          max-width: 112px;
         }
         .branch-card .kv {
           grid-template-columns: 1fr 1fr;
@@ -4590,6 +4920,45 @@
       }
       .dq-day-chip.is-adjusted {
         box-shadow: inset 0 0 0 1px #2f7d5b;
+      }
+      html[data-theme="dark"] .dq-daily-summary {
+        color: #d1fae5;
+      }
+      html[data-theme="dark"] .dq-day-chip {
+        background: #1b2d26;
+        border-color: #2f4b3f;
+        color: #e2e8f0;
+      }
+      html[data-theme="dark"] .dq-day-chip-date {
+        color: #6ee7b7;
+      }
+      html[data-theme="dark"] .dq-day-chip.is-zero {
+        background: #1a201d;
+        border-color: #2c3531;
+        color: #94a3b8;
+      }
+      html[data-theme="dark"] .dq-day-chip.is-ot {
+        background: #3d2c12;
+        border-color: #92661d;
+        color: #fcd34d;
+      }
+      html[data-theme="dark"] .dq-day-chip.is-ot-uncounted {
+        background: #332615;
+        border-color: #7c5b2a;
+        color: #fde68a;
+      }
+      html[data-theme="dark"] .dq-day-chip.is-multi {
+        background: #153429;
+        border-color: #2a634e;
+        color: #a7f3d0;
+      }
+      html[data-theme="dark"] .dq-day-chip.is-summary {
+        background: #1e293b;
+        border-color: #334155;
+        color: #cbd5e1;
+      }
+      html[data-theme="dark"] .dq-day-chip.is-adjusted {
+        box-shadow: inset 0 0 0 1px #34d399;
       }
       .dq-day-chip-sub {
         font-size: 10.5px;
@@ -6995,11 +7364,30 @@
           if (a.action === "employee-group") {
             return `Phân loại ${obj.key || ""}: ${obj.after?.team || "—"} · ${obj.after?.employment || "—"}`;
           }
+          if (a.action === "employee-groups-bulk") {
+            const parts = [];
+            if (obj.team !== undefined) {
+              parts.push(
+                obj.team === "inside"
+                  ? "Team trong"
+                  : obj.team === "outside"
+                    ? "Team ngoài"
+                    : "Chưa phân team",
+              );
+            }
+            if (obj.employment !== undefined) {
+              parts.push(obj.employment || "Chưa phân FT/PT/OL");
+            }
+            return `Phân team hàng loạt ${obj.count || (obj.keys || []).length} nhân sự: ${parts.join(" · ") || "—"}`;
+          }
           if (a.action === "delete-employee") {
             return `Xóa nhân sự ${obj.name || ""} (${obj.key || ""})`;
           }
           if (a.action === "merge-employee") {
             return `Gộp ${obj.sourceName || ""} (${obj.sourceKey || ""}) → ${obj.targetName || ""} (${obj.targetKey || ""})`;
+          }
+          if (a.action === "merge-employees-bulk") {
+            return `Gộp hàng loạt ${obj.totalMerged || 0} cặp${obj.totalFailed ? ` (${obj.totalFailed} cặp bỏ qua)` : ""}`;
           }
           if (a.action === "lock" || a.action === "reopen") {
             return `${obj.branch || ""} · ${obj.period || ""}${obj.reason ? " — Lý do: " + obj.reason : ""}`;
@@ -7882,7 +8270,27 @@
       }
       let loginStatus = null;
       let attendanceReadTimer = null;
-      function gasCall(action, data) {
+      const _gasInFlight = new Map();
+      const _gasIdempotentReads = new Set([
+        "/api/status",
+        "/api/admin/state",
+        "/api/admin/revenue",
+        "/api/admin/users-state",
+        "/api/admin/sheets/catalog",
+        "/api/admin/sheets/table",
+      ]);
+      const _gasSafeRetryActions = new Set([
+        "/api/status",
+        "/api/challenge",
+        "/api/login",
+        "/api/me",
+        "/api/notifications",
+        "/api/admin/state",
+        "/api/admin/revenue",
+        "/api/admin/users-state",
+        "/api/admin/sheets/catalog",
+      ]);
+      function gasCallOnce(action, data) {
         return new Promise((resolve, reject) => {
           let done = false;
           const timer = setTimeout(() => {
@@ -7905,11 +8313,41 @@
             .withFailureHandler((e) =>
               finish(
                 reject,
-                Error(e.message || "Không thể kết nối Apps Script."),
+                Error((e && e.message) || "Không thể kết nối Apps Script."),
               ),
             )
             .dqWebCall(action, data || {}, gasToken);
         });
+      }
+      async function gasCall(action, data) {
+        const isDedupe = _gasIdempotentReads.has(action) && !(data && data.refresh);
+        const dedupeKey = isDedupe ? action + ":" + JSON.stringify(data || {}) + ":" + gasToken : "";
+        if (dedupeKey && _gasInFlight.has(dedupeKey)) {
+          return _gasInFlight.get(dedupeKey);
+        }
+        const run = async () => {
+          const delays = [600, 1200, 2000];
+          const maxAttempts = _gasSafeRetryActions.has(action) ? delays.length + 1 : 1;
+          let lastErr;
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            try {
+              return await gasCallOnce(action, data);
+            } catch (err) {
+              lastErr = err;
+              const msg = String((err && err.message) || "");
+              const isBusy = /web đang bận|hệ thống đang bận|tạm thời/i.test(msg);
+              if (!isBusy || attempt >= maxAttempts - 1) throw err;
+              await new Promise((r) => setTimeout(r, delays[attempt]));
+            }
+          }
+          throw lastErr;
+        };
+        const p = run();
+        if (dedupeKey) {
+          _gasInFlight.set(dedupeKey, p);
+          p.finally(() => _gasInFlight.delete(dedupeKey));
+        }
+        return p;
       }
       const hex = (bytes) =>
         Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -7959,6 +8397,7 @@
           return s;
         }
         if (url === "/api/login") {
+          b.id = String(b.id || "").trim();
           const c = await gasCall("/api/challenge", { id: b.id });
           b.proof = await derive(b.password, c.salt, c.iterations);
           delete b.password;
@@ -8255,8 +8694,16 @@
         );
         return d;
       }
-      const statusBadge = (b) =>
-        `<span class="badge ${b.published ? "" : "warning"}">${b.published ? "Nhân viên đang xem" : "Bản nháp · chỉ admin"}</span>`;
+      const statusBadge = (b) => {
+        if (!b) return '<span class="st-badge st-draft">Chờ duyệt</span>';
+        const emps = Array.isArray(b.employees) ? b.employees : [];
+        const payable = emps.filter((e) => Number.isFinite(e.estimate) && e.estimate > 0);
+        const allPaid = payable.length > 0 && payable.every((e) => (Number(e.payment?.remaining) || 0) <= 0 && (Number(e.payment?.paid) || 0) > 0);
+        if (allPaid) return '<span class="st-badge st-paid">Đã thanh toán</span>';
+        if (b.locked) return '<span class="st-badge st-locked">Đã chốt</span>';
+        if (b.published) return '<span class="st-badge st-published">Đã công bố</span>';
+        return '<span class="st-badge st-draft">Chờ duyệt</span>';
+      };
       /* ===== Design system: icon, theme, header, sidebar (giao diện, không đụng nghiệp vụ) ===== */
       const svgIcon = (p) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + p + "</svg>";
       const ICON = {
@@ -8356,6 +8803,9 @@
               localStorage.setItem("dq-side", c ? "1" : "0");
             } catch (e) {}
           };
+        const closeMob = document.getElementById("sideCloseMobile");
+        if (closeMob)
+          closeMob.onclick = () => document.body.classList.remove("nav-open");
       }
       function sidebarMarkup() {
         const access = userAccess();
@@ -8371,7 +8821,7 @@
           ])
           .filter(([, ids]) => ids.length);
         return (
-          '<aside class="sidebar" id="sidebar"><nav aria-label="Chức năng">' +
+          '<aside class="sidebar" id="sidebar"><div class="side-mobile-head"><b>Menu quản lý</b><button type="button" class="icon-btn" id="sideCloseMobile" aria-label="Đóng menu">✕</button></div><nav aria-label="Chức năng">' +
           visibleGroups
             .map(
               ([title, ids]) =>
@@ -8705,8 +9155,18 @@
         $("#activateAccount").onclick = activation;
         $("#forgotPasswordBtn").onclick = forgotPasswordModal;
         handle($("#login"), async (b) => {
-          await api("/api/login", b);
-          await boot();
+          const submitBtn = $("#login button[type=submit]");
+          if (submitBtn) {
+            submitBtn.classList.add("is-loading");
+            submitBtn.textContent = "Đang đăng nhập…";
+          }
+          try {
+            b.id = String(b.id || "").trim();
+            await api("/api/login", b);
+            await boot();
+          } finally {
+            if (submitBtn) submitBtn.classList.remove("is-loading");
+          }
         });
       }
       function password() {
@@ -9139,9 +9599,9 @@
             level: ungrouped.length ? "warn" : "ok",
             title: ungrouped.length
               ? ungrouped.length + " nhân viên chưa phân nhóm / lịch"
-              : "Tất cả nhân viên đã phân Team & FT/PT",
+              : "Tất cả nhân viên đã phân Team & FT/PT/OL",
             sub: ungrouped.length
-              ? "Cần gán Team trong/ngoài và hình thức FT/PT để xếp ca & đối soát"
+              ? "Cần gán Team trong/ngoài và hình thức FT/PT/OL để xếp ca & đối soát"
               : allGroups.length + " nhân viên trong danh mục",
             tab: "accounts",
             btn: "Phân nhóm",
@@ -9333,17 +9793,21 @@
         const grpCounts = [
           { label: "Team trong · FT", value: 0, color: "#087f5b" },
           { label: "Team trong · PT", value: 0, color: "#2f9e77" },
+          { label: "Team trong · OL", value: 0, color: "#0b5c43" },
           { label: "Team ngoài · FT", value: 0, color: "#2f6fd0" },
           { label: "Team ngoài · PT", value: 0, color: "#6ea0ec" },
+          { label: "Team ngoài · OL", value: 0, color: "#1d4e9b" },
           { label: "Chưa phân nhóm", value: 0, color: "#9baaa1" },
         ];
         curStats.emps.forEach((e) => {
           const g = employeeGroup(e.key);
           if (g.team === "inside" && g.employment === "FT") grpCounts[0].value++;
           else if (g.team === "inside" && g.employment === "PT") grpCounts[1].value++;
-          else if (g.team === "outside" && g.employment === "FT") grpCounts[2].value++;
-          else if (g.team === "outside" && g.employment === "PT") grpCounts[3].value++;
-          else grpCounts[4].value++;
+          else if (g.team === "inside" && g.employment === "OL") grpCounts[2].value++;
+          else if (g.team === "outside" && g.employment === "FT") grpCounts[3].value++;
+          else if (g.team === "outside" && g.employment === "PT") grpCounts[4].value++;
+          else if (g.team === "outside" && g.employment === "OL") grpCounts[5].value++;
+          else grpCounts[6].value++;
         });
         const activeGrps = grpCounts.filter((g) => g.value > 0);
         const grpTotal = activeGrps.reduce((s, g) => s + g.value, 0) || 1;
@@ -9351,8 +9815,10 @@
         const hoursByGroup = [
           { label: "Trong · FT", value: 0 },
           { label: "Trong · PT", value: 0 },
+          { label: "Trong · OL", value: 0 },
           { label: "Ngoài · FT", value: 0 },
           { label: "Ngoài · PT", value: 0 },
+          { label: "Ngoài · OL", value: 0 },
           { label: "Chưa phân", value: 0 },
         ];
         curStats.emps.forEach((e) => {
@@ -9360,9 +9826,11 @@
           const h = (Number(e.regular) || 0) + (Number(e.ot) || 0);
           if (g.team === "inside" && g.employment === "FT") hoursByGroup[0].value += h;
           else if (g.team === "inside" && g.employment === "PT") hoursByGroup[1].value += h;
-          else if (g.team === "outside" && g.employment === "FT") hoursByGroup[2].value += h;
-          else if (g.team === "outside" && g.employment === "PT") hoursByGroup[3].value += h;
-          else hoursByGroup[4].value += h;
+          else if (g.team === "inside" && g.employment === "OL") hoursByGroup[2].value += h;
+          else if (g.team === "outside" && g.employment === "FT") hoursByGroup[3].value += h;
+          else if (g.team === "outside" && g.employment === "PT") hoursByGroup[4].value += h;
+          else if (g.team === "outside" && g.employment === "OL") hoursByGroup[5].value += h;
+          else hoursByGroup[6].value += h;
         });
         const hoursGroupItems = hoursByGroup
           .map((x) => ({
@@ -9754,6 +10222,7 @@
           document.querySelectorAll("[data-ov-go]").forEach(
             (b) => (b.onclick = () => switchTab(b.dataset.ovGo)),
           );
+          dqBindChartTooltips($("#content"));
         };
 
         paint();
@@ -9797,6 +10266,109 @@
           }
         }
       }
+      let payrollStatusFilter = "";
+      function dqPayrollRowBreakdownHtml(e) {
+        if (!e || !e.terms) return '<small class="muted">Chưa cấu hình lương</small>';
+        const t = e.terms;
+        const base = Number(e.base) || 0;
+        const ot = Number(e.overtime) || 0;
+        const allow = (Number(t.allowance) || 0) + (Number(t.otherBonus) || 0);
+        const deduct =
+          (Number(t.advance) || 0) +
+          (Number(t.heldSalary) || 0) +
+          (Number(t.tetReserve) || 0) +
+          (Number(t.socialInsurance) || 0) +
+          (Number(t.aiaInsurance) || 0) +
+          (Number(t.adjustment) || 0);
+        const paid = Number(e.payment?.paid) || 0;
+        const chips = [];
+        if (base > 0) chips.push('<span class="dq-sal-chip">CB ' + money(base) + "</span>");
+        if (ot > 0) chips.push('<span class="dq-sal-chip ot">OT +' + money(ot) + "</span>");
+        if (allow > 0) chips.push('<span class="dq-sal-chip plus">PC +' + money(allow) + "</span>");
+        if (deduct > 0) chips.push('<span class="dq-sal-chip minus">KT -' + money(deduct) + "</span>");
+        if (paid > 0) chips.push('<span class="dq-sal-chip plus">Đã trả ' + money(paid) + "</span>");
+        return chips.length ? '<div class="dq-sal-chips">' + chips.join("") + "</div>" : "";
+      }
+      function dqPayrollEmpStatusPill(e, b) {
+        const paid = Number(e.payment?.paid) || 0;
+        const est = Number.isFinite(e.estimate) ? e.estimate : 0;
+        const rem = Number(e.payment?.remaining) || 0;
+        if (est > 0 && paid > 0 && rem <= 0) return '<span class="st-badge st-paid">Đã thanh toán</span>';
+        if (paid > 0 && rem > 0) return '<span class="st-badge st-published">Trả 1 phần</span>';
+        if (b.locked) return '<span class="st-badge st-locked">Đã chốt</span>';
+        if (b.published) return '<span class="st-badge st-published">Đã công bố</span>';
+        return '<span class="st-badge st-draft">Chờ duyệt</span>';
+      }
+      function dqUpdatePayrollKpis() {
+        const strip = $("#payrollKpiStrip");
+        if (!strip || !adminData || !Array.isArray(adminData.batches)) return;
+        let estSum = 0,
+          paidSum = 0,
+          remSum = 0,
+          grossSum = 0,
+          empCount = 0;
+        const activePeriods = new Set();
+        const activeBranches = new Set();
+        document.querySelectorAll("#content > section").forEach((section, i) => {
+          const batch = adminData.batches[i];
+          if (!batch) return;
+          const rows = section.querySelectorAll("tbody tr:not([data-group-heading])");
+          rows.forEach((row, j) => {
+            if (row.hidden) return;
+            const e = batch.employees[j];
+            if (!e) return;
+            empCount++;
+            activePeriods.add(batch.period);
+            activeBranches.add(batch.branch);
+            if (Number.isFinite(e.estimate)) estSum += e.estimate;
+            paidSum += Number(e.payment?.paid) || 0;
+            remSum += Number(e.payment?.remaining) || 0;
+            grossSum +=
+              (Number(e.base) || 0) +
+              (Number(e.overtime) || 0) +
+              (Number(e.terms?.allowance) || 0);
+          });
+        });
+        const periodsArr = [...activePeriods];
+        let revSum = 0;
+        const revDaily = ovRevenueCache?.daily || [];
+        periodsArr.forEach((p) => {
+          const cogsM = ovCogsCache[p];
+          let pRev = 0;
+          activeBranches.forEach((br) => {
+            const cRev = (cogsM?.[br] || []).reduce((s, r) => s + (Number(r.revenue) || 0), 0);
+            if (cRev > 0) pRev += cRev;
+            else if (br === "NVK") {
+              pRev += revDaily
+                .filter((d) => d.date.startsWith(p))
+                .reduce((s, d) => s + (Number(d.total) || 0), 0);
+            }
+          });
+          revSum += pRev;
+        });
+        const ratio = revSum > 0 && (grossSum || estSum) > 0
+          ? (((grossSum || estSum) / revSum) * 100).toFixed(1).replace(".", ",") + "%"
+          : "Chưa có DT kỳ";
+        strip.innerHTML =
+          '<div class="dq-pay-kpi accent"><small>Quỹ lương dự kiến</small><strong>' +
+          money(estSum) +
+          "</strong><span>" +
+          empCount +
+          " nhân sự đang lọc</span></div>" +
+          '<div class="dq-pay-kpi"><small>Đã thanh toán</small><strong>' +
+          money(paidSum) +
+          "</strong><span>" +
+          (estSum > 0 ? Math.round((paidSum / estSum) * 100) + "% quỹ dự kiến" : "Chưa ghi nhận chi") +
+          "</span></div>" +
+          '<div class="dq-pay-kpi"><small>Còn phải trả</small><strong>' +
+          money(remSum) +
+          "</strong><span>Theo thực nhận dự kiến</span></div>" +
+          '<div class="dq-pay-kpi"><small>Chi phí NS / Doanh thu</small><strong>' +
+          esc(ratio) +
+          "</strong><span>" +
+          (revSum > 0 ? "Doanh thu khớp: " + money(revSum) : "Mở Trung tâm / Tổng quan để nạp DT") +
+          "</span></div>";
+      }
       function payrollFilters() {
         if (!adminData.batches.length) return;
         const access = userAccess();
@@ -9811,17 +10383,31 @@
             .reverse()
             .map((p) => "<option>" + esc(p) + "</option>")
             .join("") +
-          '</select></div><div class="search"><label for="peopleFilter">Tìm nhân viên</label><input id="peopleFilter" type="search" placeholder="Tên hoặc ID nhân viên"></div><span id="filterCount" class="muted" aria-live="polite"></span>';
+          '</select></div><div><label for="statusFilter">Trạng thái</label><select id="statusFilter"><option value="">Tất cả trạng thái</option><option value="draft">Chờ duyệt</option><option value="published">Đã công bố</option><option value="locked">Đã chốt</option><option value="paid">Đã thanh toán</option></select></div><div class="search"><label for="peopleFilter">Tìm nhân viên</label><input id="peopleFilter" type="search" placeholder="Tên hoặc ID nhân viên"></div><span id="filterCount" class="muted" aria-live="polite"></span>';
         $("#content").prepend(toolbar);
         $("#branchFilter").value = filters.branch;
         $("#periodFilter").value = filters.period;
+        $("#statusFilter").value = payrollStatusFilter;
         $("#peopleFilter").value = filters.search;
+        const empMatchesStatus = (e, b, st) => {
+          if (!st) return true;
+          const paid = Number(e.payment?.paid) || 0;
+          const est = Number.isFinite(e.estimate) ? e.estimate : 0;
+          const rem = Number(e.payment?.remaining) || 0;
+          const isPaid = est > 0 && paid > 0 && rem <= 0;
+          if (st === "paid") return isPaid;
+          if (st === "locked") return !!b.locked && !isPaid;
+          if (st === "published") return !!b.published && !b.locked && !isPaid;
+          if (st === "draft") return !b.published && !b.locked && !isPaid;
+          return true;
+        };
         const apply = () => {
           filters = {
             branch: $("#branchFilter").value,
             period: $("#periodFilter").value,
             search: $("#peopleFilter").value,
           };
+          payrollStatusFilter = $("#statusFilter").value;
           syncHeaderFilters();
           let count = 0;
           const normalize = (v) =>
@@ -9844,6 +10430,7 @@
                   const e = batch.employees[j],
                     show =
                       match &&
+                      empMatchesStatus(e, batch, payrollStatusFilter) &&
                       normalize(e.name + " " + e.key).includes(
                         normalize(filters.search),
                       );
@@ -9855,6 +10442,7 @@
             });
           $("#filterCount").textContent = count + " kết quả";
           toolbar.dispatchEvent(new CustomEvent("dq-payroll-filtered"));
+          dqUpdatePayrollKpis();
         };
         const debouncedApply = dqDebounce(apply, 140);
         toolbar
@@ -9897,6 +10485,7 @@
           return;
         }
         $("#content").innerHTML =
+          '<div id="payrollKpiStrip" class="dq-pay-kpis"></div>' +
           (access.tabs.includes("reconcile")
             ? '<div class="row spread card" style="padding:14px 18px;margin-bottom:14px"><div><b>Đối chiếu &amp; gộp 2 nguồn Excel (Công + Lương)</b><small class="muted" style="display:block">Ghép theo ID/Tên, xử lý chênh lệch từng ngày, tính Lễ x2 &amp; xuất .xlsx tổng hợp</small></div><button type="button" data-open-reconcile>⇄ Mở Đối chiếu công &amp; lương</button></div>'
             : "") +
@@ -9908,9 +10497,18 @@
           )
           .map(
             (b, i) =>
-              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div>${access.permissions.canPublish ? `<button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button>` : ""}${access.permissions.canLock ? `<button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>` : ""}${b.locked ? '<span class="badge">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ công từng ngày</th><th>Dự kiến</th><th>Kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${window.DQPayrollDaily.buildDailyHoursCellHtml(e)}</td><td><b>${money(e.estimate)}</b></td><td>${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.adjustedCount ? `<small class="muted">${e.adjustedCount} ngày đổi giờ tăng cường</small>` : ""}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</td><td>${access.permissions.canEditAttendance ? `<button class="secondary" data-att-edit="${i},${j}" ${b.locked ? "disabled" : ""}>Sửa giờ công</button>` : ""}${access.permissions.canEditTerms ? `<button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button>` : ""}<button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></td></tr>`).join("")}</tbody></table></div></section>`,
+              `<section class="card"><div class="row spread"><div><h2>${esc(b.branch)} · ${esc(b.period)} ${statusBadge(b)}</h2><small>Nhập công: ${dt(b.importedAt)} · Công chuẩn: ${b.employees[0]?.days} ngày</small></div>${access.permissions.canPublish ? `<button data-publish="${i}" ${b.locked ? "disabled" : ""} class="${b.published ? "secondary" : ""}">${b.published ? "Thu hồi bản đang xem" : "Công bố toàn quán/tháng"}</button>` : ""}${access.permissions.canLock ? `<button class="secondary" data-lock="${i}">${b.locked ? "Mở lại kỳ đã chốt" : "Chốt kỳ lương"}</button>` : ""}${b.locked ? '<span class="st-badge st-locked">Đã chốt</span>' : ""}</div><div class="table divider"><table><thead><tr><th>Nhân viên</th><th>Giờ công từng ngày</th><th>Thực nhận &amp; cơ cấu</th><th>Trạng thái &amp; kiểm tra</th><th></th></tr></thead><tbody>${b.employees.map((e, j) => `<tr><td><b>${esc(e.name)}</b><small>${esc(e.key)}</small></td><td>${window.DQPayrollDaily.buildDailyHoursCellHtml(e)}</td><td><b>${money(e.estimate)}</b>${dqPayrollRowBreakdownHtml(e)}</td><td>${dqPayrollEmpStatusPill(e, b)}<div style="margin-top:4px">${e.problems.map(esc).join("<br>") || "Đã có cấu hình"}${e.adjustedCount ? `<small class="muted">${e.adjustedCount} ngày đổi giờ tăng cường</small>` : ""}${e.warnings ? `<small>${e.warnings} ngày có cảnh báo công</small>` : ""}</div></td><td><div class="row" style="gap:6px">${access.permissions.canEditAttendance ? `<button class="secondary" data-att-edit="${i},${j}" ${b.locked ? "disabled" : ""}>Sửa giờ công</button>` : ""}${access.permissions.canEditTerms ? `<button class="secondary" data-terms="${i},${j}" ${b.locked ? "disabled" : ""}>Mức lương</button>` : ""}<button class="secondary" data-detail="${i},${j}">Chi tiết</button><button class="secondary" data-history="${i},${j}">Lịch sử lương</button><button class="secondary" data-retention="${i},${j}">Tiền đang giữ</button></div></td></tr>`).join("")}</tbody></table></div></section>`,
           )
           .join("");
+        dqUpdatePayrollKpis();
+        if (ovRevenueCache === null && (access.isGlobal || access.branches.includes("NVK"))) {
+          api("/api/admin/revenue", {})
+            .then((r) => {
+              ovRevenueCache = r || { daily: [], weekly: [] };
+              dqUpdatePayrollKpis();
+            })
+            .catch(() => {});
+        }
         document.querySelectorAll("[data-open-reconcile]").forEach(
           (btn) => (btn.onclick = () => switchTab("reconcile")),
         );
@@ -10879,7 +11477,7 @@
           {
             label: "Đã khóa / Chưa phân team",
             value: lockedCount + " / " + untypedCount,
-            sub: "khóa · chưa phân FT/PT",
+            sub: "khóa · chưa phân FT/PT/OL",
             cls: untypedCount ? "warn" : "",
           },
         ]);
@@ -11051,7 +11649,7 @@
               listHost.innerHTML = '<div class="empty">Không có tài khoản nào khớp bộ lọc hiện tại.</div>';
               return;
             }
-            const headRow = "<thead><tr><th>Đăng nhập</th><th>Họ tên</th><th>Nhóm quyền &amp; Chi nhánh</th><th>Team / FT–PT</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>";
+            const headRow = "<thead><tr><th>Đăng nhập</th><th>Họ tên</th><th>Nhóm quyền &amp; Chi nhánh</th><th>Team / FT–PT–OL</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>";
             if (!accGroupMode) {
               listHost.innerHTML = `<div class="table" style="margin-top:12px"><table>${headRow}<tbody>${baseList.map(renderAccountRow).join("")}</tbody></table></div>`;
               bindAccRowHandlers();
@@ -11816,7 +12414,70 @@
         };
       }
       /* ===== Bảng điều khiển doanh thu (Trung tâm quản lý) ===== */
-      const hubC = { g: "#2f9e77", g2: "#8fd3b6", y: "#e0b84c", b: "#5b8def" };
+      const hubC = { g: "#059669", g2: "#6ee7b7", y: "#f59e0b", b: "#3b82f6" };
+      let hubRevState = { range: "month", month: "" };
+      function dqSkelGridHtml() {
+        return (
+          '<div class="dq-skel-grid">' +
+          [1, 2, 3, 4]
+            .map(
+              () =>
+                '<div class="dq-skel-card"><div class="dq-skel dq-skel-line sm"></div><div class="dq-skel dq-skel-line lg"></div><div class="dq-skel dq-skel-line"></div></div>',
+            )
+            .join("") +
+          "</div>"
+        );
+      }
+      function dqEnsureChartTip() {
+        let tip = document.getElementById("dqChartTip");
+        if (!tip) {
+          tip = document.createElement("div");
+          tip.id = "dqChartTip";
+          tip.className = "dq-chart-tip";
+          tip.setAttribute("role", "status");
+          document.body.appendChild(tip);
+        }
+        return tip;
+      }
+      function dqBindChartTooltips(root) {
+        if (!root || root.__dqTipBound) return;
+        root.__dqTipBound = true;
+        const showTip = (el, clientX, clientY) => {
+          const text = el && el.getAttribute("data-tip");
+          if (!text) return;
+          const tip = dqEnsureChartTip();
+          tip.textContent = text;
+          const rect = el.getBoundingClientRect();
+          const x = Number.isFinite(clientX) && clientX > 0 ? clientX : rect.left + rect.width / 2;
+          const y = Number.isFinite(clientY) && clientY > 0 ? clientY : rect.top;
+          tip.style.left = Math.max(80, Math.min(window.innerWidth - 80, x)) + "px";
+          tip.style.top = Math.max(40, y - 6) + "px";
+          tip.classList.add("show");
+        };
+        const hideTip = () => {
+          const tip = document.getElementById("dqChartTip");
+          if (tip) tip.classList.remove("show");
+        };
+        root.addEventListener("mousemove", (ev) => {
+          const el = ev.target;
+          const target =
+            el && el.hasAttribute && el.hasAttribute("data-tip")
+              ? el
+              : el && el.closest && el.closest("[data-tip]");
+          if (target) showTip(target, ev.clientX, ev.clientY);
+          else hideTip();
+        });
+        root.addEventListener("mouseleave", hideTip);
+        root.addEventListener("focusin", (ev) => {
+          const el = ev.target;
+          const target =
+            el && el.hasAttribute && el.hasAttribute("data-tip")
+              ? el
+              : el && el.closest && el.closest("[data-tip]");
+          if (target) showTip(target);
+        });
+        root.addEventListener("focusout", hideTip);
+      }
       const hubShort = (n) => {
         const a = Math.abs(n),
           f = (x, d) => x.toFixed(d).replace(".", ",").replace(/,0$/, "");
@@ -11875,7 +12536,9 @@
           s +=
             '<g><title>' +
             esc(it.tip) +
-            '</title><rect x="' +
+            '</title><rect tabindex="0" data-tip="' +
+            esc(it.tip) +
+            '" x="' +
             x +
             '" y="' +
             y +
@@ -11886,7 +12549,7 @@
             '" rx="5" fill="' +
             (on ? hubC.g : hubC.g2) +
             '" opacity="' +
-            (on ? 1 : 0.62) +
+            (on ? 1 : 0.72) +
             '"/>';
           if (items.length <= 9 || i === peak || on)
             s +=
@@ -11962,16 +12625,24 @@
           hubC.g +
           '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
         items.forEach((it, i) => {
+          const cx = X(i),
+            cy = Y(it.value);
           s +=
             '<circle cx="' +
-            X(i) +
+            cx +
             '" cy="' +
-            Y(it.value) +
+            cy +
             '" r="' +
-            (i === items.length - 1 ? 5 : 3) +
+            (i === items.length - 1 ? 5.5 : 3.5) +
             '" fill="' +
             (i === items.length - 1 ? hubC.y : hubC.g) +
-            '"><title>' +
+            '"/><circle class="dq-hit" tabindex="0" data-tip="' +
+            esc(it.tip) +
+            '" cx="' +
+            cx +
+            '" cy="' +
+            cy +
+            '" r="12" fill="transparent" style="cursor:pointer"><title>' +
             esc(it.tip) +
             "</title></circle>";
           if (i % 5 === 0 || i === items.length - 1)
@@ -11998,7 +12669,9 @@
         parts.forEach((p) => {
           const len = (C * p.value) / total;
           s +=
-            '<circle cx="70" cy="70" r="' +
+            '<circle tabindex="0" data-tip="' +
+            esc(p.label + ": " + money(p.value)) +
+            '" cx="70" cy="70" r="' +
             r +
             '" fill="none" stroke="' +
             p.color +
@@ -12019,6 +12692,363 @@
           hubShort(total) +
           "</text></svg>"
         );
+      }
+      function renderHubRevenueView(data) {
+        const box = $("#hubDash");
+        if (!box || tab !== "hub" || document.body.classList.contains("attendance-mode")) return;
+        const daily = Array.isArray(data?.daily) ? data.daily : [];
+        if (!daily.length) {
+          box.innerHTML =
+            '<section class="card"><h2>Doanh thu</h2><p class="muted">Bảng chưa có dòng doanh thu theo ngày.</p></section>';
+          return;
+        }
+        const sum = (a, k = "total") => a.reduce((x, y) => x + (Number(y[k]) || 0), 0);
+        const allMonths = [...new Set(daily.map((d) => d.date.slice(0, 7)))].sort();
+        const latestMonth = allMonths.at(-1);
+        if (!hubRevState.month || !allMonths.includes(hubRevState.month)) {
+          hubRevState.month = latestMonth;
+        }
+        const month = hubRevState.month;
+        const pm = prevPeriodOf(month);
+        const monthRows = daily.filter((d) => d.date.startsWith(month));
+        const lastInMonth = monthRows.at(-1) || daily.at(-1);
+        const dayNo = Number(lastInMonth.date.slice(8));
+        const prevMonthRows = daily.filter(
+          (d) => d.date.startsWith(pm) && Number(d.date.slice(8)) <= dayNo,
+        );
+        const rangeRows =
+          hubRevState.range === "7d"
+            ? daily.slice(-7)
+            : hubRevState.range === "14d"
+              ? daily.slice(-14)
+              : hubRevState.range === "30d"
+                ? daily.slice(-30)
+                : hubRevState.range === "all"
+                  ? daily
+                  : monthRows;
+        const activeRows = rangeRows.length ? rangeRows : monthRows;
+        const curTotal = sum(activeRows);
+        const avgDay = Math.round(curTotal / Math.max(activeRows.length, 1));
+        const best = activeRows.reduce((b, d) => (d.total > b.total ? d : b), activeRows[0]);
+        const weeks = Array.isArray(data.weekly) ? data.weekly : [];
+        const wLast = weeks.at(-1);
+        const wPrev = weeks.at(-2);
+        const months = {};
+        daily.forEach((d) => {
+          const m = d.date.slice(0, 7);
+          months[m] = (months[m] || 0) + d.total;
+        });
+        const monthItems = Object.keys(months)
+          .sort()
+          .slice(-12)
+          .map((m) => ({
+            label: m.slice(5) + "/" + m.slice(2, 4),
+            value: months[m],
+            tip: "Tháng " + m + ": " + money(months[m]),
+          }));
+        const weekItems = weeks.slice(-12).map((w) => ({
+          label: hubDM(w.start) + "–" + hubDM(w.end),
+          value: w.total,
+          tip: "Tuần " + hubDM(w.start) + " – " + hubDM(w.end) + ": " + money(w.total),
+        }));
+        const lineRows = hubRevState.range === "all" ? daily.slice(-60) : activeRows;
+        const dayItems = lineRows.map((d) => ({
+          label: hubDM(d.date),
+          value: d.total,
+          tip: hubDM(d.date) + ": " + money(d.total),
+        }));
+        const wd = [1, 2, 3, 4, 5, 6, 0],
+          wdName = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"],
+          recent = daily.slice(-56),
+          wdItems = wd.map((g) => {
+            const r = recent.filter((d) => new Date(d.date + "T00:00:00").getDay() === g);
+            const v = r.length ? Math.round(sum(r) / r.length) : 0;
+            return {
+              label: wdName[g],
+              value: v,
+              tip: wdName[g] + " trung bình: " + money(v),
+            };
+          });
+        const wdHi = wdItems.reduce((b, x, i, a) => (x.value > a[b].value ? i : b), 0);
+        const pay = [
+          { label: "Tiền mặt", value: sum(activeRows, "cash"), color: hubC.g },
+          { label: "CK TK HKD", value: sum(activeRows, "hkd"), color: hubC.y },
+          { label: "Chuyển khoản", value: sum(activeRows, "transfer"), color: hubC.b },
+        ];
+        const payTotal = pay.reduce((a, p) => a + p.value, 0) || 1;
+        const payLead = pay.reduce((a, b) => (b.value > a.value ? b : a), pay[0]);
+        const nvk = adminData.batches.find((b) => b.branch === "NVK" && b.period === month);
+        const labor = nvk
+          ? nvk.employees.filter((e) => Number.isFinite(e.estimate)).reduce((a, e) => a + e.estimate, 0)
+          : null;
+        const monthTotal = sum(monthRows);
+        const rangeLabel =
+          hubRevState.range === "7d"
+            ? "7 ngày gần nhất"
+            : hubRevState.range === "14d"
+              ? "14 ngày gần nhất"
+              : hubRevState.range === "30d"
+                ? "30 ngày gần nhất"
+                : hubRevState.range === "all"
+                  ? "Toàn bộ dữ liệu (" + daily.length + " ngày)"
+                  : "Tháng " + month.slice(5) + "/" + month.slice(0, 4);
+        const access = userAccess();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const cogsMonth = ovCogsCache[month] || null;
+        const branchCompareHtml = scopeBranches
+          .map((br) => {
+            const batch = adminData.batches.find((b) => b.branch === br && b.period === month);
+            const st = calcBatchStats(batch ? [batch] : []);
+            const cRows = (cogsMonth?.[br] || []);
+            let revBr = cRows.reduce((s, r) => s + r.revenue, 0);
+            if (!revBr && br === "NVK") revBr = monthTotal;
+            const costBr = st.grossCost || st.estimate || cRows.reduce((s, r) => s + r.cost, 0);
+            const ratioBr = revBr > 0 && costBr > 0 ? ((costBr / revBr) * 100).toFixed(1).replace(".", ",") + "%" : "—";
+            return (
+              '<div class="dq-branch-mini">' +
+              '<div class="dq-branch-mini-head"><b>' +
+              esc(DQ_BRANCH_NAMES[br] || br) +
+              "</b>" +
+              (batch ? statusBadge(batch) : '<span class="st-badge st-draft">Chưa có công</span>') +
+              "</div>" +
+              '<div class="dq-branch-mini-kv">' +
+              "<div><span>Doanh thu kỳ</span><strong>" +
+              (revBr > 0 ? money(revBr) : "Chưa có nguồn DT") +
+              "</strong></div>" +
+              "<div><span>Quỹ lương DK</span><strong>" +
+              (st.estimate > 0 ? money(st.estimate) : "—") +
+              "</strong></div>" +
+              "<div><span>Nhân sự / Giờ</span><strong>" +
+              st.count +
+              " NV · " +
+              st.hours +
+              "h</strong></div>" +
+              "<div><span>NS / Doanh thu</span><strong>" +
+              ratioBr +
+              "</strong></div>" +
+              "</div></div>"
+            );
+          })
+          .join("");
+        const kpi = (cls, label, value, sub) =>
+          '<div class="dq-kpi ' +
+          cls +
+          '"><small>' +
+          label +
+          "</small><strong>" +
+          value +
+          "</strong><span>" +
+          sub +
+          "</span></div>";
+        const card = (title, sub, body, wide) =>
+          '<section class="card dq-chart' +
+          (wide ? " wide" : "") +
+          '"><div class="dq-head"><h2>' +
+          title +
+          "</h2><small>" +
+          sub +
+          "</small></div>" +
+          body +
+          "</section>";
+        const rangeBtns = [
+          ["7d", "7 ngày"],
+          ["14d", "14 ngày"],
+          ["30d", "30 ngày"],
+          ["month", "Theo tháng"],
+          ["all", "Tất cả"],
+        ]
+          .map(
+            ([id, label]) =>
+              '<button type="button" data-rev-range="' +
+              id +
+              '" class="' +
+              (hubRevState.range === id ? "active" : "") +
+              '">' +
+              label +
+              "</button>",
+          )
+          .join("");
+        box.innerHTML =
+          '<div class="dq-banner"><div><span class="eyebrow">TRUNG TÂM QUẢN LÝ · CÂY TRÂM</span><h2>Doanh thu · ' +
+          esc(rangeLabel) +
+          '</h2><p>Dữ liệu thực tế từ "nguồn doanh thu CT" · cập nhật đến ngày ' +
+          hubDM(daily.at(-1).date) +
+          '</p></div><a class="button light" href="' +
+          esc(data.sheetUrl) +
+          '" target="_blank" rel="noopener">Mở bảng nguồn ↗</a></div>' +
+          '<div class="dq-rev-toolbar"><div class="dq-seg-pills" role="group" aria-label="Khoảng thời gian doanh thu">' +
+          rangeBtns +
+          '</div><div class="dq-rev-controls"><label for="hubRevMonth" style="margin:0;font-size:12px;color:var(--text-2)">Kỳ tháng:</label><select id="hubRevMonth">' +
+          allMonths
+            .slice()
+            .reverse()
+            .map(
+              (m) =>
+                '<option value="' +
+                esc(m) +
+                '"' +
+                (m === month ? " selected" : "") +
+                ">Tháng " +
+                esc(m.slice(5) + "/" + m.slice(0, 4)) +
+                "</option>",
+            )
+            .join("") +
+          "</select></div></div>" +
+          '<div class="dq-kpis">' +
+          kpi(
+            "main",
+            "Tổng doanh thu (" + esc(rangeLabel) + ")",
+            money(curTotal),
+            hubRevState.range === "month"
+              ? hubDelta(monthTotal, sum(prevMonthRows)) +
+                (prevMonthRows.length
+                  ? " so với cùng kỳ tháng trước"
+                  : " · chưa có tháng trước để so")
+              : activeRows.length + " ngày có dữ liệu",
+          ) +
+          kpi(
+            "",
+            "Tuần gần nhất đã chốt",
+            wLast ? money(wLast.total) : "—",
+            wLast
+              ? hubDM(wLast.start) +
+                "–" +
+                hubDM(wLast.end) +
+                " " +
+                (wPrev ? hubDelta(wLast.total, wPrev.total) : "")
+              : "Chưa có dòng tổng tuần",
+          ) +
+          kpi(
+            "",
+            "Trung bình mỗi ngày",
+            money(avgDay),
+            activeRows.length + " ngày trong khoảng lọc",
+          ) +
+          kpi(
+            "",
+            "Ngày cao nhất",
+            money(best.total),
+            hubDM(best.date) +
+              (labor != null && monthTotal > 0
+                ? " · Lương NVK/DT " +
+                  ((labor / monthTotal) * 100).toFixed(1).replace(".", ",") +
+                  "%"
+                : ""),
+          ) +
+          '</div><div class="dq-charts">' +
+          card(
+            "Xu hướng doanh thu theo ngày",
+            esc(rangeLabel) + " · Rê chuột lên điểm để xem chi tiết",
+            hubLineChart(dayItems),
+            true,
+          ) +
+          card(
+            "Doanh thu theo tuần",
+            weekItems.length ? "Tổng từng tuần · " + weekItems.length + " tuần gần nhất" : "",
+            weekItems.length ? hubBarChart(weekItems) : '<p class="muted">Chưa có dòng tổng tuần.</p>',
+            true,
+          ) +
+          card(
+            "Cơ cấu thanh toán · " + esc(rangeLabel),
+            "Tiền mặt / CK HKD / Chuyển khoản",
+            '<div class="dq-donut-wrap">' +
+              hubDonut(pay) +
+              '<ul class="dq-legend">' +
+              pay
+                .map(
+                  (p) =>
+                    '<li><i style="background:' +
+                    p.color +
+                    '"></i><b>' +
+                    esc(p.label) +
+                    "</b><span>" +
+                    money(p.value) +
+                    " · " +
+                    ((p.value / payTotal) * 100).toFixed(1).replace(".", ",") +
+                    "%</span></li>",
+                )
+                .join("") +
+              "</ul></div>",
+          ) +
+          card(
+            "Trung bình theo thứ",
+            "8 tuần gần nhất · Ngày mạnh nhất: " + wdItems[wdHi].label,
+            hubBarChart(wdItems, wdHi),
+          ) +
+          card(
+            "Doanh thu theo tháng",
+            monthItems.length + " tháng",
+            hubBarChart(monthItems),
+            true,
+          ) +
+          "</div>" +
+          '<section class="card" style="margin-bottom:18px"><div class="dq-head"><h2>So sánh chi nhánh · kỳ ' +
+          esc(month) +
+          '</h2><small>Tổng hợp từ bảng doanh thu, COGS &amp; kỳ lương đã nhập</small></div><div class="dq-branch-comp-grid">' +
+          branchCompareHtml +
+          "</div></section>" +
+          '<section class="card" style="margin-bottom:18px"><div class="dq-head"><h2>Báo cáo phân tích nhanh</h2><small>Tự động rút trích từ dữ liệu thực tế</small></div><div class="dq-insights-grid">' +
+          '<div class="dq-insight-item"><small>Ngày bán tốt nhất</small><b>' +
+          esc(hubDM(best.date)) +
+          " · " +
+          money(best.total) +
+          "</b><span>Cao hơn " +
+          (avgDay > 0 ? Math.round(((best.total - avgDay) / avgDay) * 100) : 0) +
+          "% so với trung bình ngày</span></div>" +
+          '<div class="dq-insight-item"><small>Thứ đông khách nhất</small><b>' +
+          esc(wdItems[wdHi].label) +
+          " · TB " +
+          money(wdItems[wdHi].value) +
+          "</b><span>Tính trên 8 tuần gần nhất</span></div>" +
+          '<div class="dq-insight-item"><small>Kênh thanh toán chính</small><b>' +
+          esc(payLead.label) +
+          " (" +
+          ((payLead.value / payTotal) * 100).toFixed(1).replace(".", ",") +
+          "%)</b><span>" +
+          money(payLead.value) +
+          " trong tổng thu</span></div>" +
+          '<div class="dq-insight-item"><small>Tỷ lệ Lương NVK / Doanh thu</small><b>' +
+          (labor != null && monthTotal > 0
+            ? ((labor / monthTotal) * 100).toFixed(1).replace(".", ",") + "%"
+            : "Chưa đủ dữ liệu") +
+          "</b><span>" +
+          (labor != null ? "Quỹ lương NVK: " + money(labor) : "Cần nhập bảng lương tháng " + esc(month)) +
+          "</span></div></div></section>";
+        box.querySelectorAll("[data-rev-range]").forEach((btn) => {
+          btn.onclick = () => {
+            hubRevState.range = btn.dataset.revRange;
+            renderHubRevenueView(data);
+          };
+        });
+        const mSel = box.querySelector("#hubRevMonth");
+        if (mSel) {
+          mSel.onchange = () => {
+            hubRevState.month = mSel.value;
+            hubRevState.range = "month";
+            renderHubRevenueView(data);
+            dqHydrateHubCogs(data);
+          };
+        }
+        dqBindChartTooltips(box);
+      }
+      const _hubCogsPending = new Set();
+      function dqHydrateHubCogs(data) {
+        const m = hubRevState.month;
+        if (!m || ovCogsCache[m] || _hubCogsPending.has(m)) return;
+        const access = userAccess();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const canSeeCogs = access.isGlobal || scopeBranches.includes("NVK") || scopeBranches.includes("LVT");
+        if (!canSeeCogs) return;
+        _hubCogsPending.add(m);
+        api("/api/admin/sheets/table", { source: "CHUNG", sheetId: -1, month: m })
+          .then((rep) => {
+            ovCogsCache[m] = parseCogsReport(rep);
+            if (tab === "hub" && hubRevState.month === m && $("#hubDash")) {
+              renderHubRevenueView(data);
+            }
+          })
+          .catch(() => {})
+          .finally(() => _hubCogsPending.delete(m));
       }
       async function hubRevenueDashboard() {
         const box = $("#hubDash");
@@ -12052,220 +13082,8 @@
           !$("#hubDash")
         )
           return;
-        const daily = data.daily;
-        if (!daily.length) {
-          $("#hubDash").innerHTML =
-            '<section class="card"><h2>Doanh thu</h2><p class="muted">Bảng chưa có dòng doanh thu theo ngày.</p></section>';
-          return;
-        }
-        const sum = (a, k = "total") => a.reduce((x, y) => x + y[k], 0),
-          last = daily.at(-1),
-          month = last.date.slice(0, 7),
-          dayNo = Number(last.date.slice(8)),
-          pm = (() => {
-            const [y, m] = month.split("-").map(Number);
-            return m === 1
-              ? y - 1 + "-12"
-              : y + "-" + String(m - 1).padStart(2, "0");
-          })(),
-          cur = daily.filter((d) => d.date.startsWith(month)),
-          prev = daily.filter(
-            (d) => d.date.startsWith(pm) && Number(d.date.slice(8)) <= dayNo,
-          ),
-          weeks = data.weekly.length
-            ? data.weekly
-            : [],
-          wLast = weeks.at(-1),
-          wPrev = weeks.at(-2),
-          monthTotal = sum(cur),
-          avgDay = Math.round(monthTotal / cur.length);
-        const months = {};
-        daily.forEach((d) => {
-          const m = d.date.slice(0, 7);
-          months[m] = (months[m] || 0) + d.total;
-        });
-        const monthItems = Object.keys(months)
-          .sort()
-          .slice(-12)
-          .map((m) => ({
-            label: m.slice(5) + "/" + m.slice(2, 4),
-            value: months[m],
-            tip: "Tháng " + m + ": " + money(months[m]),
-          }));
-        const weekItems = weeks.slice(-12).map((w) => ({
-          label: hubDM(w.start) + "–" + hubDM(w.end),
-          value: w.total,
-          tip:
-            "Tuần " +
-            hubDM(w.start) +
-            " – " +
-            hubDM(w.end) +
-            ": " +
-            money(w.total),
-        }));
-        const dayItems = daily.slice(-30).map((d) => ({
-          label: hubDM(d.date),
-          value: d.total,
-          tip: hubDM(d.date) + ": " + money(d.total),
-        }));
-        const wd = [1, 2, 3, 4, 5, 6, 0],
-          wdName = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"],
-          recent = daily.slice(-56),
-          wdItems = wd.map((g) => {
-            const r = recent.filter(
-              (d) => new Date(d.date + "T00:00:00").getDay() === g,
-            );
-            const v = r.length ? Math.round(sum(r) / r.length) : 0;
-            return {
-              label: wdName[g],
-              value: v,
-              tip: wdName[g] + " trung bình: " + money(v),
-            };
-          });
-        const wdHi = wdItems.reduce(
-          (b, x, i, a) => (x.value > a[b].value ? i : b),
-          0,
-        );
-        const pay = [
-          { label: "Tiền mặt", value: sum(cur, "cash"), color: hubC.g },
-          { label: "CK TK HKD", value: sum(cur, "hkd"), color: hubC.y },
-          { label: "Chuyển khoản", value: sum(cur, "transfer"), color: hubC.b },
-        ];
-        const payTotal = pay.reduce((a, p) => a + p.value, 0) || 1;
-        const nvk = adminData.batches.find(
-            (b) => b.branch === "NVK" && b.period === month,
-          ),
-          labor = nvk
-            ? nvk.employees
-                .filter((e) => Number.isFinite(e.estimate))
-                .reduce((a, e) => a + e.estimate, 0)
-            : null,
-          best = cur.reduce((b, d) => (d.total > b.total ? d : b), cur[0]);
-        const kpi = (cls, label, value, sub) =>
-          '<div class="dq-kpi ' +
-          cls +
-          '"><small>' +
-          label +
-          "</small><strong>" +
-          value +
-          "</strong><span>" +
-          sub +
-          "</span></div>";
-        const card = (title, sub, body, wide) =>
-          '<section class="card dq-chart' +
-          (wide ? " wide" : "") +
-          '"><div class="dq-head"><h2>' +
-          title +
-          "</h2><small>" +
-          sub +
-          "</small></div>" +
-          body +
-          "</section>";
-        if (
-          tab !== "hub" ||
-          document.body.classList.contains("attendance-mode") ||
-          !$("#hubDash")
-        )
-          return;
-        $("#hubDash").innerHTML =
-          '<div class="dq-banner"><div><span class="eyebrow">TRUNG TÂM QUẢN LÝ · CÂY TRÂM</span><h2>Doanh thu tháng ' +
-          month.slice(5) +
-          "/" +
-          month.slice(0, 4) +
-          '</h2><p>Dữ liệu từ bảng "nguồn doanh thu CT" · cập nhật đến ngày ' +
-          hubDM(last.date) +
-          '</p></div><a class="button light" href="' +
-          esc(data.sheetUrl) +
-          '" target="_blank" rel="noopener">Mở bảng nguồn ↗</a></div><div class="dq-kpis">' +
-          kpi(
-            "main",
-            "Doanh thu tháng " + month.slice(5),
-            money(monthTotal),
-            hubDelta(monthTotal, sum(prev)) +
-              (prev.length
-                ? " so với cùng kỳ tháng trước"
-                : " · chưa có tháng trước để so"),
-          ) +
-          kpi(
-            "",
-            "Tuần gần nhất đã chốt",
-            wLast ? money(wLast.total) : "—",
-            wLast
-              ? hubDM(wLast.start) +
-                  "–" +
-                  hubDM(wLast.end) +
-                  " " +
-                  (wPrev ? hubDelta(wLast.total, wPrev.total) : "")
-              : "Chưa có dòng tổng tuần",
-          ) +
-          kpi(
-            "",
-            "Trung bình mỗi ngày",
-            money(avgDay),
-            cur.length + " ngày có dữ liệu",
-          ) +
-          kpi(
-            "",
-            "Ngày cao nhất tháng",
-            money(best.total),
-            hubDM(best.date) +
-              (labor != null
-                ? " · Lương NVK/Doanh thu " +
-                  ((labor / monthTotal) * 100).toFixed(1).replace(".", ",") +
-                  "%"
-                : ""),
-          ) +
-          '</div><div class="dq-charts">' +
-          card(
-            "Doanh thu theo tuần",
-            weekItems.length
-              ? "Tổng từng tuần · " + weekItems.length + " tuần gần nhất"
-              : "",
-            weekItems.length
-              ? hubBarChart(weekItems)
-              : '<p class="muted">Chưa có dòng tổng tuần.</p>',
-            true,
-          ) +
-          card(
-            "Doanh thu 30 ngày gần nhất",
-            "Mỗi ngày",
-            hubLineChart(dayItems),
-            true,
-          ) +
-          card(
-            "Cơ cấu thanh toán · tháng " + month.slice(5),
-            "Tiền mặt / CK",
-            '<div class="dq-donut-wrap">' +
-              hubDonut(pay) +
-              '<ul class="dq-legend">' +
-              pay
-                .map(
-                  (p) =>
-                    '<li><i style="background:' +
-                    p.color +
-                    '"></i><b>' +
-                    esc(p.label) +
-                    "</b><span>" +
-                    money(p.value) +
-                    " · " +
-                    ((p.value / payTotal) * 100).toFixed(1).replace(".", ",") +
-                    "%</span></li>",
-                )
-                .join("") +
-              "</ul></div>",
-          ) +
-          card(
-            "Trung bình theo thứ",
-            "8 tuần gần nhất",
-            hubBarChart(wdItems, wdHi),
-          ) +
-          card(
-            "Doanh thu theo tháng",
-            monthItems.length + " tháng",
-            hubBarChart(monthItems),
-            true,
-          ) +
-          "</div>";
+        renderHubRevenueView(data);
+        dqHydrateHubCogs(data);
       }
       async function managementHub() {
         const access = userAccess();
@@ -12282,11 +13100,9 @@
           .map(([id, label]) => '<button data-hub-tab="' + id + '">' + label + "</button>")
           .join("");
         $("#content").innerHTML =
-          '<div id="hubDash" class="dq-dash"><div class="dq-loading">' +
-          (canSeeRev
-            ? 'Đang đọc doanh thu từ bảng "nguồn doanh thu CT"…'
-            : "Đang tải tổng hợp chi nhánh…") +
-          '</div></div><section class="card"><h2>Quản lý theo phạm vi · ' +
+          '<div id="hubDash" class="dq-dash">' +
+          (canSeeRev ? dqSkelGridHtml() : '<div class="dq-loading">Đang tải tổng hợp chi nhánh…</div>') +
+          '</div><section class="card"><h2>Quản lý theo phạm vi · ' +
           esc((access.branches.length ? access.branches : DQ_BRANCHES).join(", ")) +
           '</h2><p>Chọn chức năng trên web hoặc mở bảng nguồn ngay trong mục Dữ liệu các quán.</p><div class="row">' +
           hubActions +
@@ -12398,10 +13214,11 @@
             )
               return;
             if (!$("#hubSearch") || !$("#hubSources")) return;
-            const rows = catalog.sources.flatMap((source) =>
+            const sourcesList = Array.isArray(catalog?.sources) ? catalog.sources : [];
+            const rows = sourcesList.flatMap((source) =>
               source.error
                 ? [{ source, error: source.error }]
-                : source.sheets.map((sheet) => ({ source, sheet })),
+                : (Array.isArray(source.sheets) ? source.sheets : []).map((sheet) => ({ source, sheet })),
             );
             const render = () => {
               if (
@@ -13356,8 +14173,14 @@
       function groupRank(key) {
         const p = employeeGroup(key);
         return (
-          (p.team === "inside" ? 0 : p.team === "outside" ? 3 : 6) +
-          (p.employment === "FT" ? 0 : p.employment === "PT" ? 1 : 2)
+          (p.team === "inside" ? 0 : p.team === "outside" ? 4 : 8) +
+          (p.employment === "FT"
+            ? 0
+            : p.employment === "PT"
+              ? 1
+              : p.employment === "OL"
+                ? 2
+                : 3)
         );
       }
       function groupTitle(p) {
@@ -13368,7 +14191,7 @@
               ? "Team ngoài"
               : "Chưa phân team") +
           " · " +
-          (p.employment || "Chưa phân FT/PT")
+          (p.employment || "Chưa phân FT/PT/OL")
         );
       }
       function groupBadge(key) {
@@ -13382,7 +14205,7 @@
         );
       }
       function groupOptions() {
-        return '<label>Team<select data-staff-team><option value="">Tất cả team</option><option value="inside">Team trong</option><option value="outside">Team ngoài</option><option value="unknown">Chưa phân team</option></select></label><label>Hình thức<select data-staff-kind><option value="">FT & PT</option><option value="FT">FT · Full Time</option><option value="PT">PT · Part Time</option><option value="unknown">Chưa phân FT/PT</option></select></label>';
+        return '<label>Team<select data-staff-team><option value="">Tất cả team</option><option value="inside">Team trong</option><option value="outside">Team ngoài</option><option value="unknown">Chưa phân team</option></select></label><label>Hình thức<select data-staff-kind><option value="">Tất cả FT / PT / OL</option><option value="FT">FT · Full Time</option><option value="PT">PT · Part Time</option><option value="OL">OL · Ở lại</option><option value="unknown">Chưa phân FT/PT/OL</option></select></label>';
       }
       function groupMatches(p, team, kind) {
         return (
@@ -13400,7 +14223,7 @@
                 '<div class="staff-team"><h3>' +
                 groupTitle({ team, employment: "" }).split(" · ")[0] +
                 '</h3><div class="row">' +
-                ["FT", "PT"]
+                ["FT", "PT", "OL"]
                   .map((kind) => {
                     const r = rows.filter((e) => {
                       const p = employeeGroup(e.key);
@@ -13954,6 +14777,625 @@
           notify(parts.join(" "), "success");
         });
       }
+      function dqFindUnmergedEntries(groups, aliasesByTarget, usersByKey, statsByKey, candidateKeys) {
+        const out = [];
+        for (const g of groups || []) {
+          if (!g || !g.key) continue;
+          const aliases = aliasesByTarget && aliasesByTarget.get(g.key);
+          if (aliases && aliases.length > 0) continue;
+          const u = usersByKey ? usersByKey.get(g.key) || null : null;
+          const st = statsByKey
+            ? statsByKey.get(g.key) || { periods: 0, rows: 0, hasTerms: false, hasProfile: false }
+            : { periods: 0, rows: 0, hasTerms: false, hasProfile: false };
+          const isCandidate = !!(candidateKeys && candidateKeys.has(g.key));
+          const hasData = st.periods > 0 || !!st.hasProfile;
+          const category = !u && hasData
+            ? "payroll_no_acc"
+            : u && !hasData
+              ? "acc_no_payroll"
+              : u && hasData
+                ? "matched_single"
+                : "empty";
+          out.push({
+            entry: g,
+            user: u,
+            periods: st.periods || 0,
+            rows: st.rows || 0,
+            hasTerms: !!st.hasTerms,
+            hasProfile: !!st.hasProfile,
+            isCandidate,
+            category,
+          });
+        }
+        return out;
+      }
+      function dqBuildStaffStatsMap() {
+        const statsByKey = new Map();
+        for (const b of adminData?.batches || []) {
+          for (const emp of b.employees || []) {
+            if (!emp || !emp.key) continue;
+            const cur = statsByKey.get(emp.key) || { periods: 0, rows: 0, hasTerms: false, hasProfile: false };
+            cur.periods += 1;
+            cur.rows += (emp.rows || []).length;
+            if (emp.terms && Number(emp.terms.rate || 0) > 0) cur.hasTerms = true;
+            statsByKey.set(emp.key, cur);
+          }
+        }
+        const profList = Array.isArray(adminData?.salaryProfiles)
+          ? adminData.salaryProfiles
+          : Object.values(adminData?.salaryProfiles || {});
+        for (const sp of profList) {
+          if (!sp || !sp.key) continue;
+          const cur = statsByKey.get(sp.key) || { periods: 0, rows: 0, hasTerms: false, hasProfile: false };
+          cur.hasProfile = true;
+          if (Number(sp.rate || 0) > 0) cur.hasTerms = true;
+          statsByKey.set(sp.key, cur);
+        }
+        return statsByKey;
+      }
+      function openBulkMergeModal(defaultBranch) {
+        const access = userAccess();
+        if (
+          !access.permissions.canEditGroups ||
+          !access.permissions.canManageAccounts
+        ) {
+          notify("Bạn không có quyền gộp nhân sự / tài khoản.", "error");
+          return;
+        }
+        const allGroups = employeeGroups();
+        const usersByKey = dqUsersByKeyMap(adminData?.users);
+        const statsByKey = dqBuildStaffStatsMap();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const initBranch =
+          defaultBranch && scopeBranches.includes(defaultBranch)
+            ? defaultBranch
+            : "";
+
+        const allCandidates = dqFindMergeCandidates(
+          allGroups,
+          usersByKey,
+          canBeMergeSource,
+        ).map((c, idx) => ({
+          id: "pair_" + idx,
+          branch: c.branch,
+          source: c.source,
+          target: c.target,
+          score: c.score,
+          displayName: dqPickBetterDisplayName(c.target.name, c.source.name),
+          selected: true,
+        }));
+
+        const d = modal(
+          '<h2>Gộp hàng loạt tài khoản / nhân sự</h2>' +
+            '<p class="muted" style="margin-top:0">Kiểm tra toàn bộ các cặp trùng, tích chọn hoặc đảo chiều từng cặp rồi bấm <b>Gộp hàng loạt</b> 1 lần duy nhất. Các bảng lương / giờ công nạp về sau sẽ tự động gộp theo mã đã lưu.</p>' +
+            '<div class="grid three" style="gap:8px;margin-bottom:10px">' +
+            '<label>Chi nhánh<select id="dqBulkMergeBranch">' +
+            (scopeBranches.length > 1 ? '<option value="">Tất cả chi nhánh</option>' : "") +
+            scopeBranches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("") +
+            "</select></label>" +
+            '<label>Tìm nhanh<input id="dqBulkMergeSearch" type="search" placeholder="Gõ tên hoặc ID…"></label>' +
+            '<label>Khi trùng ngày công cùng tháng<select id="dqBulkMergeStrategy">' +
+            '<option value="prefer_target">Giữ TK chính, bổ sung thiếu (khuyên dùng)</option>' +
+            '<option value="prefer_source">Ưu tiên dữ liệu từ bản bị gộp</option>' +
+            "</select></label>" +
+            "</div>" +
+            '<div class="row spread" style="margin-bottom:8px">' +
+            '<div id="dqBulkMergeCount" class="muted"></div>' +
+            '<div class="row">' +
+            '<button type="button" class="secondary" id="dqBulkMergeSelAll">Chọn tất cả</button>' +
+            '<button type="button" class="secondary" id="dqBulkMergeSelNone">Bỏ chọn hết</button>' +
+            '<button type="button" class="secondary" id="dqBulkMergeManual">+ Gộp thủ công 1 cặp</button>' +
+            "</div></div>" +
+            '<div id="dqBulkMergeBody" style="max-height:420px;overflow:auto;border:1px solid var(--line, #e2e8f0);border-radius:10px"></div>' +
+            '<div class="dq-modal-actions" style="margin-top:14px">' +
+            '<button type="button" id="dqBulkMergeSubmit">Xác nhận gộp hàng loạt</button>' +
+            '<button type="button" class="secondary" data-close>Đóng</button>' +
+            "</div>",
+        );
+        d.classList.add("bulk-dialog");
+        const branchEl = d.querySelector("#dqBulkMergeBranch");
+        const searchEl = d.querySelector("#dqBulkMergeSearch");
+        const stratEl = d.querySelector("#dqBulkMergeStrategy");
+        const countEl = d.querySelector("#dqBulkMergeCount");
+        const bodyEl = d.querySelector("#dqBulkMergeBody");
+        const submitBtn = d.querySelector("#dqBulkMergeSubmit");
+        if (initBranch && [...branchEl.options].some((o) => o.value === initBranch)) {
+          branchEl.value = initBranch;
+        }
+        const fmtAcc = (u) =>
+          u
+            ? u.pending
+              ? "Chờ duyệt"
+              : u.active
+                ? "TK: " + u.id
+                : "Khóa: " + u.id
+            : "Chưa có TK";
+
+        const getVisible = () => {
+          const br = branchEl.value;
+          const q = dqStaffFold(searchEl.value);
+          return allCandidates.filter((c) => {
+            if (br && c.branch !== br) return false;
+            if (
+              q &&
+              !dqStaffFold(
+                c.source.name + " " + c.source.key + " " + c.target.name + " " + c.target.key,
+              ).includes(q)
+            ) {
+              return false;
+            }
+            return true;
+          });
+        };
+
+        const renderList = () => {
+          const visible = getVisible();
+          const selectedVisible = visible.filter((c) => c.selected);
+          countEl.textContent = `Tìm thấy ${visible.length} cặp nghi trùng · Đang chọn gộp ${selectedVisible.length} cặp`;
+          submitBtn.disabled = selectedVisible.length === 0;
+          submitBtn.textContent =
+            selectedVisible.length > 0
+              ? `Xác nhận gộp hàng loạt (${selectedVisible.length} cặp)`
+              : "Xác nhận gộp hàng loạt";
+          if (!visible.length) {
+            bodyEl.innerHTML =
+              '<p class="muted" style="padding:16px;margin:0">Không phát hiện cặp nhân sự nghi trùng nào theo bộ lọc hiện tại. Bạn có thể bấm "+ Gộp thủ công 1 cặp" nếu muốn gộp hai mã khác tên.</p>';
+            return;
+          }
+          bodyEl.innerHTML =
+            '<div class="table"><table><thead><tr>' +
+            '<th style="width:32px"></th>' +
+            '<th>Bản bị gộp (Ẩn đi)</th>' +
+            '<th style="width:42px"></th>' +
+            '<th>Tài khoản chính (Giữ lại)</th>' +
+            '<th>Tên sau gộp</th>' +
+            "</tr></thead><tbody>" +
+            visible
+              .map((c) => {
+                const su = usersByKey.get(c.source.key);
+                const tu = usersByKey.get(c.target.key);
+                const sSt = statsByKey.get(c.source.key);
+                const tSt = statsByKey.get(c.target.key);
+                const canSwap = canBeMergeSource(c.target);
+                return (
+                  "<tr>" +
+                  `<td><input type="checkbox" data-bm-chk="${esc(c.id)}"${c.selected ? " checked" : ""}></td>` +
+                  `<td><b>${esc(c.source.name)}</b><br><small class="muted"><code>${esc(c.source.key)}</code> · ${esc(fmtAcc(su))}${sSt && sSt.periods ? " · " + sSt.periods + " kỳ" : ""}</small></td>` +
+                  `<td><button type="button" class="secondary" style="padding:4px 8px" data-bm-swap="${esc(c.id)}" title="Đảo chiều giữ lại ↔ bị gộp"${canSwap ? "" : " disabled"}>⇄</button></td>` +
+                  `<td><b>${esc(c.target.name)}</b><br><small class="muted"><code>${esc(c.target.key)}</code> · <b>${esc(fmtAcc(tu))}</b>${tSt && tSt.periods ? " · " + tSt.periods + " kỳ" : ""}</small></td>` +
+                  `<td><input type="text" data-bm-name="${esc(c.id)}" value="${esc(c.displayName)}" maxlength="120" style="min-width:150px"></td>` +
+                  "</tr>"
+                );
+              })
+              .join("") +
+            "</tbody></table></div>";
+          bodyEl.querySelectorAll("[data-bm-chk]").forEach((chk) => {
+            chk.onchange = () => {
+              const item = allCandidates.find((x) => x.id === chk.dataset.bmChk);
+              if (item) item.selected = chk.checked;
+              renderList();
+            };
+          });
+          bodyEl.querySelectorAll("[data-bm-swap]").forEach((btn) => {
+            btn.onclick = () => {
+              const item = allCandidates.find((x) => x.id === btn.dataset.bmSwap);
+              if (!item) return;
+              if (!canBeMergeSource(item.target)) {
+                notify("Không thể chuyển tài khoản quản trị hoặc tài khoản của chính bạn sang bên bị gộp.", "error");
+                return;
+              }
+              const tmp = item.source;
+              item.source = item.target;
+              item.target = tmp;
+              item.displayName = dqPickBetterDisplayName(item.target.name, item.source.name);
+              renderList();
+            };
+          });
+          bodyEl.querySelectorAll("[data-bm-name]").forEach((inp) => {
+            inp.oninput = () => {
+              const item = allCandidates.find((x) => x.id === inp.dataset.bmName);
+              if (item) item.displayName = inp.value;
+            };
+          });
+        };
+
+        branchEl.onchange = renderList;
+        searchEl.oninput = dqDebounce(renderList, 120);
+        d.querySelector("#dqBulkMergeSelAll").onclick = () => {
+          getVisible().forEach((c) => (c.selected = true));
+          renderList();
+        };
+        d.querySelector("#dqBulkMergeSelNone").onclick = () => {
+          getVisible().forEach((c) => (c.selected = false));
+          renderList();
+        };
+        d.querySelector("#dqBulkMergeManual").onclick = () => {
+          d.close();
+          openMergeEmployeeModal("", branchEl.value || defaultBranch || "");
+        };
+        submitBtn.onclick = async () => {
+          const chosen = getVisible().filter((c) => c.selected);
+          if (!chosen.length) return;
+          submitBtn.disabled = true;
+          submitBtn.textContent = `Đang gộp ${chosen.length} cặp…`;
+          try {
+            const res = await api("/api/admin/merge-employees-bulk", {
+              strategy: stratEl.value,
+              pairs: chosen.map((c) => ({
+                sourceKey: c.source.key,
+                targetKey: c.target.key,
+                displayName: String(c.displayName || "").trim(),
+              })),
+            });
+            d.close();
+            await admin();
+            const msgParts = [`Đã gộp hàng loạt thành công ${res.totalMerged || 0} cặp.`];
+            if (res.totalFailed > 0) {
+              const firstErr = (res.failed || [])[0]?.error || "";
+              msgParts.push(`Bỏ qua ${res.totalFailed} cặp${firstErr ? " (" + firstErr + ")" : ""}.`);
+            }
+            notify(msgParts.join(" "), res.totalFailed > 0 ? "warning" : "success");
+          } catch (e) {
+            notify(e.message || "Lỗi khi gộp hàng loạt.", "error");
+            renderList();
+          }
+        };
+        renderList();
+      }
+      function openUnmergedAccountsModal(defaultBranch) {
+        const access = userAccess();
+        const canMergeAny =
+          access.permissions.canEditGroups &&
+          access.permissions.canManageAccounts;
+        const allGroups = employeeGroups();
+        const usersByKey = dqUsersByKeyMap(adminData?.users);
+        const statsByKey = dqBuildStaffStatsMap();
+        const aliasesByTarget = new Map();
+        for (const [aliasKey, info] of Object.entries(adminData?.employeeAliases || {})) {
+          if (!info || !info.targetKey) continue;
+          const arr = aliasesByTarget.get(info.targetKey) || [];
+          arr.push(aliasKey);
+          aliasesByTarget.set(info.targetKey, arr);
+        }
+        const candidates = dqFindMergeCandidates(allGroups, usersByKey, canBeMergeSource);
+        const candidateKeys = new Set();
+        candidates.forEach((c) => {
+          candidateKeys.add(c.source.key);
+          candidateKeys.add(c.target.key);
+        });
+        const allUnmerged = dqFindUnmergedEntries(
+          allGroups,
+          aliasesByTarget,
+          usersByKey,
+          statsByKey,
+          candidateKeys,
+        );
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const initBranch =
+          defaultBranch && scopeBranches.includes(defaultBranch)
+            ? defaultBranch
+            : "";
+        let activeTab = "all";
+
+        const d = modal(
+          '<h2>Toàn bộ tài khoản / nhân sự chưa gộp</h2>' +
+            '<p class="muted" style="margin-top:0">Danh sách tất cả hồ sơ chưa có mã gộp nào. Lọc nhanh các bản có lương nhưng chưa có tài khoản đăng nhập hoặc các bản nghi trùng tên để gộp gọn.</p>' +
+            '<div class="grid two" style="gap:8px;margin-bottom:8px">' +
+            '<label>Chi nhánh<select id="dqUnmBranch">' +
+            (scopeBranches.length > 1 ? '<option value="">Tất cả chi nhánh</option>' : "") +
+            scopeBranches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("") +
+            "</select></label>" +
+            '<label>Tìm tên / ID<input id="dqUnmSearch" type="search" placeholder="Gõ tên hoặc Quán + ID…"></label>' +
+            "</div>" +
+            '<div class="row spread" style="margin-bottom:8px;gap:8px;flex-wrap:wrap">' +
+            '<div class="dq-chip-bar" id="dqUnmTabs"></div>' +
+            (canMergeAny && candidates.length
+              ? `<button type="button" id="dqUnmOpenBulkMerge">Gộp hàng loạt (${candidates.length} cặp)</button>`
+              : "") +
+            "</div>" +
+            '<div id="dqUnmBody" style="max-height:430px;overflow:auto;border:1px solid var(--line, #e2e8f0);border-radius:10px"></div>' +
+            '<div class="dq-modal-actions" style="margin-top:14px">' +
+            '<button type="button" class="secondary" data-close>Đóng</button>' +
+            "</div>",
+        );
+        d.classList.add("bulk-dialog");
+        const branchEl = d.querySelector("#dqUnmBranch");
+        const searchEl = d.querySelector("#dqUnmSearch");
+        const tabsEl = d.querySelector("#dqUnmTabs");
+        const bodyEl = d.querySelector("#dqUnmBody");
+        if (initBranch && [...branchEl.options].some((o) => o.value === initBranch)) {
+          branchEl.value = initBranch;
+        }
+        const bulkBtn = d.querySelector("#dqUnmOpenBulkMerge");
+        if (bulkBtn) {
+          bulkBtn.onclick = () => {
+            d.close();
+            openBulkMergeModal(branchEl.value || defaultBranch || "");
+          };
+        }
+
+        const renderList = () => {
+          const br = branchEl.value;
+          const q = dqStaffFold(searchEl.value);
+          const scoped = allUnmerged.filter((x) => {
+            if (br && x.entry.branch !== br) return false;
+            if (q && !dqStaffFold(x.entry.name + " " + x.entry.key).includes(q)) return false;
+            return true;
+          });
+          const counts = {
+            all: scoped.length,
+            payroll_no_acc: scoped.filter((x) => x.category === "payroll_no_acc").length,
+            acc_no_payroll: scoped.filter((x) => x.category === "acc_no_payroll").length,
+            candidates: scoped.filter((x) => x.isCandidate).length,
+          };
+          const tabs = [
+            { id: "all", label: `Tất cả chưa gộp (${counts.all})` },
+            { id: "payroll_no_acc", label: `Có lương · chưa có TK (${counts.payroll_no_acc})` },
+            { id: "acc_no_payroll", label: `Có TK · chưa có lương (${counts.acc_no_payroll})` },
+            { id: "candidates", label: `Nghi trùng tên (${counts.candidates})` },
+          ];
+          tabsEl.innerHTML = tabs
+            .map(
+              (t) =>
+                `<button type="button" class="dq-chip${activeTab === t.id ? " active" : ""}" data-unm-tab="${t.id}">${esc(t.label)}</button>`,
+            )
+            .join("");
+          tabsEl.querySelectorAll("[data-unm-tab]").forEach((btn) => {
+            btn.onclick = () => {
+              activeTab = btn.dataset.unmTab;
+              renderList();
+            };
+          });
+          const filtered = scoped
+            .filter((x) => {
+              if (activeTab === "payroll_no_acc") return x.category === "payroll_no_acc";
+              if (activeTab === "acc_no_payroll") return x.category === "acc_no_payroll";
+              if (activeTab === "candidates") return x.isCandidate;
+              return true;
+            })
+            .sort(
+              (a, b) =>
+                DQ_BRANCHES.indexOf(a.entry.branch) - DQ_BRANCHES.indexOf(b.entry.branch) ||
+                (b.isCandidate ? 1 : 0) - (a.isCandidate ? 1 : 0) ||
+                a.entry.name.localeCompare(b.entry.name, "vi"),
+            );
+          if (!filtered.length) {
+            bodyEl.innerHTML =
+              '<p class="muted" style="padding:16px;margin:0">0 tài khoản / nhân sự chưa gộp khớp bộ lọc.</p>';
+            return;
+          }
+          bodyEl.innerHTML =
+            '<div class="table"><table><thead><tr>' +
+            '<th>Nhân viên</th><th>Quán + ID</th><th>Team / FT–PT–OL</th><th>Tài khoản</th><th>Kỳ công/lương</th><th></th>' +
+            "</tr></thead><tbody>" +
+            filtered
+              .map((x) => {
+                const p = x.entry;
+                const u = x.user;
+                const accHtml = u
+                  ? u.pending
+                    ? '<span class="badge warning">Chờ duyệt</span>'
+                    : u.active
+                      ? `<span class="badge">${esc(u.id)}</span>`
+                      : '<span class="badge s5-err">Đã khóa</span>'
+                  : '<span class="muted">Chưa có TK</span>';
+                const periodHtml =
+                  x.periods > 0
+                    ? `<span${!u ? ' style="color:var(--warn, #b45309);font-weight:600"' : ""}>${x.periods} kỳ</span>`
+                    : x.hasProfile
+                      ? `<span${!u ? ' style="color:var(--warn, #b45309);font-weight:600"' : ""}>Có hồ sơ lương</span>`
+                      : '<span class="muted">0 kỳ</span>';
+                return (
+                  "<tr>" +
+                  `<td><b>${esc(p.name)}</b>${x.isCandidate ? ' <span class="badge warning">Nghi trùng</span>' : ""}</td>` +
+                  `<td><code>${esc(p.key)}</code></td>` +
+                  `<td>${groupBadge(p.key)}</td>` +
+                  `<td>${accHtml}</td>` +
+                  `<td>${periodHtml}</td>` +
+                  `<td>${canMergeEmployeeEntry(p) ? `<button type="button" class="secondary" data-unm-merge="${esc(p.key)}" data-unm-br="${esc(p.branch)}">Gộp</button>` : ""}</td>` +
+                  "</tr>"
+                );
+              })
+              .join("") +
+            "</tbody></table></div>";
+          bodyEl.querySelectorAll("[data-unm-merge]").forEach((btn) => {
+            btn.onclick = () => {
+              d.close();
+              openMergeEmployeeModal(btn.dataset.unmMerge, btn.dataset.unmBr);
+            };
+          });
+        };
+
+        branchEl.onchange = renderList;
+        searchEl.oninput = dqDebounce(renderList, 120);
+        renderList();
+      }
+      function openBulkTeamAssignModal(defaultBranch, preselectedKeys) {
+        const access = userAccess();
+        if (!access.permissions.canEditGroups) {
+          notify("Bạn không có quyền phân team nhân sự.", "error");
+          return;
+        }
+        const allGroups = employeeGroups();
+        const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const initBranch =
+          defaultBranch && scopeBranches.includes(defaultBranch)
+            ? defaultBranch
+            : "";
+        const selected = new Set(Array.isArray(preselectedKeys) ? preselectedKeys : []);
+        const isKitchenOnly = !access.isGlobal && access.teamScope === "inside";
+
+        const d = modal(
+          '<h2>Phân team hàng loạt (tích chọn từng ID)</h2>' +
+            '<p class="muted" style="margin-top:0">Tích chọn các nhân sự bên dưới rồi gán cùng lúc vào <b>Team trong</b> hoặc <b>Team ngoài</b> (có thể chọn kèm hình thức <b>FT / PT / OL</b> hoặc giữ nguyên hình thức sẵn có từ bảng lương / giờ công).</p>' +
+            '<div class="grid two" style="gap:8px;margin-bottom:10px;padding:10px 12px;border:1px solid var(--line, #e2e8f0);border-radius:10px;background:var(--surface-2, #f8fafc)">' +
+            '<label><b>Gán vào Team</b><select id="dqBulkTeamTarget">' +
+            (isKitchenOnly
+              ? '<option value="inside">Team trong (Bếp)</option>'
+              : '<option value="inside">Team trong (Bếp)</option><option value="outside">Team ngoài (Phục vụ / Quầy)</option><option value="">Bỏ phân team (Chưa phân team)</option><option value="__keep__">-- Giữ nguyên Team hiện tại --</option>') +
+            "</select></label>" +
+            '<label><b>Hình thức FT / PT / OL</b><select id="dqBulkEmpTarget">' +
+            '<option value="__keep__">-- Giữ nguyên FT / PT / OL hiện tại --</option>' +
+            '<option value="FT">FT · Full Time</option>' +
+            '<option value="PT">PT · Part Time</option>' +
+            '<option value="OL">OL · Ở lại</option>' +
+            '<option value="">Xóa hình thức (Chưa phân)</option>' +
+            "</select></label>" +
+            "</div>" +
+            '<div class="grid four" style="gap:8px;margin-bottom:8px">' +
+            '<label>Quán<select id="dqBtBranch">' +
+            (scopeBranches.length > 1 ? '<option value="">Tất cả quán</option>' : "") +
+            scopeBranches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("") +
+            "</select></label>" +
+            '<label>Lọc Team hiện tại<select id="dqBtTeamFilter">' +
+            '<option value="">Tất cả team</option>' +
+            '<option value="unknown">Chưa phân team</option>' +
+            '<option value="inside">Team trong</option>' +
+            '<option value="outside">Team ngoài</option>' +
+            "</select></label>" +
+            '<label>Lọc FT/PT/OL<select id="dqBtKindFilter">' +
+            '<option value="">Tất cả</option>' +
+            '<option value="FT">FT</option>' +
+            '<option value="PT">PT</option>' +
+            '<option value="OL">OL</option>' +
+            '<option value="unknown">Chưa phân</option>' +
+            "</select></label>" +
+            '<label>Tìm tên / ID<input id="dqBtSearch" type="search" placeholder="Tên hoặc ID…"></label>' +
+            "</div>" +
+            '<div class="row spread" style="margin-bottom:8px">' +
+            '<div id="dqBtCount" class="muted"></div>' +
+            '<div class="row">' +
+            '<button type="button" class="secondary" id="dqBtSelVisible">Chọn tất cả đang lọc</button>' +
+            '<button type="button" class="secondary" id="dqBtClearSel">Bỏ chọn hết</button>' +
+            "</div></div>" +
+            '<div id="dqBtBody" style="max-height:380px;overflow:auto;border:1px solid var(--line, #e2e8f0);border-radius:10px"></div>' +
+            '<div class="dq-modal-actions" style="margin-top:14px">' +
+            '<button type="button" id="dqBtSubmit">Gán team cho nhân sự đã chọn</button>' +
+            '<button type="button" class="secondary" data-close>Đóng</button>' +
+            "</div>",
+        );
+        d.classList.add("bulk-dialog");
+        const targetTeamEl = d.querySelector("#dqBulkTeamTarget");
+        const targetEmpEl = d.querySelector("#dqBulkEmpTarget");
+        const branchEl = d.querySelector("#dqBtBranch");
+        const teamFilterEl = d.querySelector("#dqBtTeamFilter");
+        const kindFilterEl = d.querySelector("#dqBtKindFilter");
+        const searchEl = d.querySelector("#dqBtSearch");
+        const countEl = d.querySelector("#dqBtCount");
+        const bodyEl = d.querySelector("#dqBtBody");
+        const submitBtn = d.querySelector("#dqBtSubmit");
+        if (initBranch && [...branchEl.options].some((o) => o.value === initBranch)) {
+          branchEl.value = initBranch;
+        }
+
+        const getVisible = () => {
+          const br = branchEl.value;
+          const tf = teamFilterEl.value;
+          const kf = kindFilterEl.value;
+          const q = dqStaffFold(searchEl.value);
+          return allGroups
+            .filter((p) => {
+              if (br && p.branch !== br) return false;
+              if (!groupMatches(p, tf, kf)) return false;
+              if (q && !dqStaffFold(p.name + " " + p.key).includes(q)) return false;
+              return true;
+            })
+            .sort(
+              (a, b) =>
+                DQ_BRANCHES.indexOf(a.branch) - DQ_BRANCHES.indexOf(b.branch) ||
+                groupRank(a.key) - groupRank(b.key) ||
+                a.name.localeCompare(b.name, "vi"),
+            );
+        };
+
+        const renderList = () => {
+          const visible = getVisible();
+          const selCount = selected.size;
+          const keepBoth =
+            targetTeamEl.value === "__keep__" && targetEmpEl.value === "__keep__";
+          countEl.textContent = `Hiển thị ${visible.length}/${allGroups.length} nhân sự · Đang tích chọn ${selCount} người`;
+          submitBtn.disabled = selCount === 0 || keepBoth;
+          submitBtn.textContent =
+            selCount > 0
+              ? `Gán cho ${selCount} nhân sự đã chọn`
+              : "Gán team cho nhân sự đã chọn";
+          if (!visible.length) {
+            bodyEl.innerHTML =
+              '<p class="muted" style="padding:16px;margin:0">0 nhân sự khớp bộ lọc.</p>';
+            return;
+          }
+          bodyEl.innerHTML =
+            '<div class="table"><table><thead><tr>' +
+            '<th style="width:32px"></th><th>Nhân viên</th><th>Quán + ID</th><th>Phân loại hiện tại</th>' +
+            "</tr></thead><tbody>" +
+            visible
+              .map(
+                (p) =>
+                  "<tr>" +
+                  `<td><input type="checkbox" data-bt-chk="${esc(p.key)}"${selected.has(p.key) ? " checked" : ""}></td>` +
+                  `<td><b>${esc(p.name)}</b></td>` +
+                  `<td><code>${esc(p.key)}</code></td>` +
+                  `<td>${groupBadge(p.key)}</td>` +
+                  "</tr>",
+              )
+              .join("") +
+            "</tbody></table></div>";
+          bodyEl.querySelectorAll("[data-bt-chk]").forEach((chk) => {
+            chk.onchange = () => {
+              if (chk.checked) selected.add(chk.dataset.btChk);
+              else selected.delete(chk.dataset.btChk);
+              renderList();
+            };
+          });
+        };
+
+        targetTeamEl.onchange = renderList;
+        targetEmpEl.onchange = renderList;
+        branchEl.onchange = renderList;
+        teamFilterEl.onchange = renderList;
+        kindFilterEl.onchange = renderList;
+        searchEl.oninput = dqDebounce(renderList, 120);
+        d.querySelector("#dqBtSelVisible").onclick = () => {
+          getVisible().forEach((p) => selected.add(p.key));
+          renderList();
+        };
+        d.querySelector("#dqBtClearSel").onclick = () => {
+          selected.clear();
+          renderList();
+        };
+        submitBtn.onclick = async () => {
+          const keys = [...selected];
+          if (!keys.length) return;
+          const payload = { keys };
+          if (targetTeamEl.value !== "__keep__") {
+            payload.team = targetTeamEl.value;
+            payload.updateTeam = true;
+          } else {
+            payload.updateTeam = false;
+          }
+          if (targetEmpEl.value !== "__keep__") {
+            payload.employment = targetEmpEl.value;
+            payload.updateEmployment = true;
+          } else {
+            payload.updateEmployment = false;
+          }
+          submitBtn.disabled = true;
+          submitBtn.textContent = `Đang lưu ${keys.length} nhân sự…`;
+          try {
+            const res = await api("/api/admin/employee-groups-bulk", payload);
+            d.close();
+            await admin();
+            notify(
+              `Đã phân loại thành công ${res.updatedCount || keys.length} nhân sự.`,
+              "success",
+            );
+          } catch (e) {
+            notify(e.message || "Lỗi khi phân team hàng loạt.", "error");
+            renderList();
+          }
+        };
+        renderList();
+      }
       function canDeleteEmployeeEntry(p) {
         if (!p || !p.key) return false;
         const access = userAccess();
@@ -14028,7 +15470,7 @@
               .replace("data-staff-team", 'name="team"')
               .replace("data-staff-kind", 'name="employment"')
               .replace("Tất cả team", "Chưa phân team")
-              .replace("FT & PT", "Chưa phân FT/PT")
+              .replace("Tất cả FT / PT / OL", "Chưa phân FT/PT/OL")
               .replace(/<option value="unknown">[^<]*<\/option>/g, "") +
             '<p class="muted">' +
             esc(p.source || "Chưa có căn cứ phân loại") +
@@ -14069,23 +15511,30 @@
           arr.push(aliasKey);
           aliasesByTarget.set(info.targetKey, arr);
         }
-        const statsByKey = new Map();
-        for (const b of adminData?.batches || []) {
-          for (const emp of b.employees || []) {
-            if (!emp || !emp.key) continue;
-            const cur = statsByKey.get(emp.key) || { periods: 0, rows: 0, hasTerms: false };
-            cur.periods += 1;
-            cur.rows += (emp.rows || []).length;
-            if (emp.terms && Number(emp.terms.rate || 0) > 0) cur.hasTerms = true;
-            statsByKey.set(emp.key, cur);
-          }
-        }
+        const statsByKey = dqBuildStaffStatsMap();
         const selectedMergeKeys = new Set();
         const scopeBranches = access.branches.length ? access.branches : DQ_BRANCHES;
+        const initCandidatesCount = canMergeAny
+          ? dqFindMergeCandidates(groups, usersByKey, canBeMergeSource).length
+          : 0;
+        const initUnmergedCount = groups.filter(
+          (g) => !(aliasesByTarget.get(g.key) || []).length,
+        ).length;
+        const canSelectRows = canMergeAny || canEditGroups;
+        const isKitchenOnly = !access.isGlobal && access.teamScope === "inside";
         const section = document.createElement("section");
         section.className = "card staff-directory";
         section.innerHTML =
-          '<div class="row spread"><div><h2>Nhân viên theo team</h2><p class="muted" style="margin:0">Gom nhóm theo Quán &amp; Team trong / Team ngoài để xem nhanh, không cần cuộn dài.</p></div><div class="row">' +
+          '<div class="row spread"><div><h2>Nhân viên theo team</h2><p class="muted" style="margin:0">Gom nhóm theo Quán &amp; Team trong / Team ngoài · Thống nhất hình thức FT / PT / OL.</p></div><div class="row" style="flex-wrap:wrap">' +
+          (canMergeAny
+            ? `<button type="button" id="staffBulkMergeBtn"${initCandidatesCount ? "" : ' class="secondary"'}>Gộp hàng loạt${initCandidatesCount ? " (" + initCandidatesCount + ")" : ""}</button>`
+            : "") +
+          (canMergeAny
+            ? `<button type="button" id="staffUnmergedBtn" class="secondary">Xem TK chưa gộp (${initUnmergedCount})</button>`
+            : "") +
+          (canEditGroups
+            ? '<button type="button" id="staffBulkTeamBtn" class="secondary">Phân team hàng loạt</button>'
+            : "") +
           (canMergeAny
             ? '<button type="button" id="staffMergeEmpBtn" class="secondary">Gộp tài khoản / NV</button>'
             : "") +
@@ -14130,6 +15579,21 @@
         accEl.value = staffFilters.accStatus || "";
         queryEl.value = staffFilters.query || "";
 
+        const staffBulkMergeBtn = section.querySelector("#staffBulkMergeBtn");
+        if (staffBulkMergeBtn) {
+          staffBulkMergeBtn.onclick = () =>
+            openBulkMergeModal(staffFilters.branch || "");
+        }
+        const staffUnmergedBtn = section.querySelector("#staffUnmergedBtn");
+        if (staffUnmergedBtn) {
+          staffUnmergedBtn.onclick = () =>
+            openUnmergedAccountsModal(staffFilters.branch || "");
+        }
+        const staffBulkTeamBtn = section.querySelector("#staffBulkTeamBtn");
+        if (staffBulkTeamBtn) {
+          staffBulkTeamBtn.onclick = () =>
+            openBulkTeamAssignModal(staffFilters.branch || "", [...selectedMergeKeys]);
+        }
         const staffMergeBtn = section.querySelector("#staffMergeEmpBtn");
         if (staffMergeBtn) {
           staffMergeBtn.onclick = () =>
@@ -14142,14 +15606,14 @@
         }
         section.querySelector("#s5StaffCsv").onclick = () =>
           s5Csv("Danh-ba-nhan-su-hai-quan.csv", [
-            ["Quán", "ID", "Quán + ID", "Họ tên", "Team", "FT/PT", "Nguồn phân loại"],
+            ["Quán", "ID", "Quán + ID", "Họ tên", "Team", "FT/PT/OL", "Nguồn phân loại"],
             ...groups.map((p) => [
               p.branch,
               (p.key || "").split("|")[1] || "",
               p.key,
               p.name,
               p.team === "inside" ? "Team trong" : p.team === "outside" ? "Team ngoài" : "Chưa phân team",
-              p.employment || "Chưa phân FT/PT",
+              p.employment || "Chưa phân FT/PT/OL",
               p.source || "",
             ]),
           ]);
@@ -14157,7 +15621,7 @@
         const renderMergeSelectionBar = () => {
           const bar = section.querySelector("#staffMergeSelectionBar");
           if (!bar) return;
-          if (!canMergeAny) {
+          if (!canSelectRows) {
             bar.innerHTML = "";
             return;
           }
@@ -14168,48 +15632,96 @@
             bar.innerHTML = "";
             return;
           }
-          if (validEntries.length === 1) {
-            const e1 = validEntries[0];
-            bar.innerHTML =
-              '<div class="dq-merge-bar">' +
-              `<div><b>Đang chọn 1 dòng:</b> ${esc(e1.name)} (<code>${esc(e1.key)}</code>) · <span class="muted">Tick thêm 1 dòng cùng chi nhánh ${esc(e1.branch)} để gộp nhanh.</span></div>` +
-              '<div class="row"><button type="button" class="secondary" id="staffClearMergeSel">Bỏ chọn</button></div>' +
-              "</div>";
-            bar.querySelector("#staffClearMergeSel").onclick = () => {
-              selectedMergeKeys.clear();
-              section.querySelectorAll("[data-merge-chk]").forEach((c) => (c.checked = false));
-              renderMergeSelectionBar();
-            };
-            return;
+          let mergeControls = "";
+          let warnMsg = "";
+          if (canMergeAny && validEntries.length === 2) {
+            const [e1, e2] = validEntries;
+            const sameBranch = e1.branch === e2.branch;
+            const picked = sameBranch
+              ? dqPickMergeOrder(e1, e2, usersByKey, canBeMergeSource)
+              : { targetKey: "", sourceKey: "" };
+            const canQuick = sameBranch && !!picked.targetKey && !!picked.sourceKey;
+            warnMsg = !sameBranch
+              ? `Chỉ gộp được 2 nhân sự cùng chi nhánh (${e1.branch} ≠ ${e2.branch}).`
+              : !canQuick
+                ? "Không thể gộp 2 tài khoản quản trị / tài khoản của chính bạn."
+                : "";
+            mergeControls = `<button type="button" id="staffQuickMergePair"${canQuick ? "" : " disabled"}>Gộp 2 dòng đã chọn</button>`;
           }
-          const [e1, e2] = validEntries;
-          const sameBranch = e1.branch === e2.branch;
-          const picked = sameBranch
-            ? dqPickMergeOrder(e1, e2, usersByKey, canBeMergeSource)
-            : { targetKey: "", sourceKey: "" };
-          const canQuick = sameBranch && !!picked.targetKey && !!picked.sourceKey;
-          const warnMsg = !sameBranch
-            ? `Chỉ gộp được 2 nhân sự cùng chi nhánh (${e1.branch} ≠ ${e2.branch}).`
-            : !canQuick
-              ? "Không thể gộp 2 tài khoản quản trị / tài khoản của chính bạn."
-              : "";
+          const teamControls = canEditGroups
+            ? '<select id="staffQuickTeamVal" aria-label="Chọn team gán hàng loạt" style="width:auto;min-width:140px">' +
+              (isKitchenOnly
+                ? '<option value="inside">Team trong (Bếp)</option>'
+                : '<option value="inside">Team trong (Bếp)</option><option value="outside">Team ngoài (PV/Quầy)</option><option value="">Bỏ phân team</option><option value="__keep__">Giữ nguyên Team</option>') +
+              "</select>" +
+              '<select id="staffQuickEmpVal" aria-label="Chọn FT/PT/OL" style="width:auto;min-width:130px">' +
+              '<option value="__keep__">Giữ FT/PT/OL</option><option value="FT">FT</option><option value="PT">PT</option><option value="OL">OL</option><option value="">Xóa FT/PT/OL</option>' +
+              "</select>" +
+              `<button type="button" id="staffQuickAssignTeam">Gán team (${validEntries.length})</button>`
+            : "";
+          const summaryTxt =
+            validEntries.length <= 2
+              ? validEntries.map((e) => `${esc(e.name)} (<code>${esc(e.key)}</code>)`).join(" + ")
+              : `${validEntries
+                  .slice(0, 3)
+                  .map((e) => esc(e.name))
+                  .join(", ")} và ${validEntries.length - 3} người khác`;
           bar.innerHTML =
             '<div class="dq-merge-bar">' +
-            `<div><b>Đã chọn 2 dòng để gộp:</b> ${esc(e1.name)} (<code>${esc(e1.key)}</code>) + ${esc(e2.name)} (<code>${esc(e2.key)}</code>)` +
+            `<div><b>Đang chọn ${validEntries.length} nhân sự:</b> ${summaryTxt}` +
+            (validEntries.length === 1 && canMergeAny
+              ? ' · <span class="muted">Tick thêm để gán team hàng loạt hoặc chọn đúng 2 dòng cùng quán để gộp nhanh.</span>'
+              : "") +
             (warnMsg ? `<div style="color:var(--warn, #b45309);font-size:13px;margin-top:2px">${esc(warnMsg)}</div>` : "") +
             "</div>" +
-            '<div class="row">' +
-            `<button type="button" id="staffQuickMergePair"${canQuick ? "" : " disabled"}>Gộp 2 dòng đã chọn</button>` +
+            '<div class="row" style="flex-wrap:wrap">' +
+            teamControls +
+            mergeControls +
             '<button type="button" class="secondary" id="staffClearMergeSel">Bỏ chọn</button>' +
             "</div></div>";
           const mergePairBtn = bar.querySelector("#staffQuickMergePair");
-          if (mergePairBtn && canQuick) {
+          if (mergePairBtn && !mergePairBtn.disabled && validEntries.length === 2) {
             mergePairBtn.onclick = () =>
-              openMergeEmployeeModal(e1.key, e1.branch, e2.key);
+              openMergeEmployeeModal(
+                validEntries[0].key,
+                validEntries[0].branch,
+                validEntries[1].key,
+              );
+          }
+          const assignBtn = bar.querySelector("#staffQuickAssignTeam");
+          if (assignBtn) {
+            assignBtn.onclick = async () => {
+              const tv = bar.querySelector("#staffQuickTeamVal").value;
+              const ev = bar.querySelector("#staffQuickEmpVal").value;
+              if (tv === "__keep__" && ev === "__keep__") {
+                notify("Chọn ít nhất Team hoặc hình thức FT/PT/OL để gán.", "warning");
+                return;
+              }
+              assignBtn.disabled = true;
+              try {
+                const payload = {
+                  keys: validEntries.map((e) => e.key),
+                  updateTeam: tv !== "__keep__",
+                  ...(tv !== "__keep__" ? { team: tv } : {}),
+                  updateEmployment: ev !== "__keep__",
+                  ...(ev !== "__keep__" ? { employment: ev } : {}),
+                };
+                const res = await api("/api/admin/employee-groups-bulk", payload);
+                selectedMergeKeys.clear();
+                await admin();
+                notify(
+                  `Đã gán phân loại cho ${res.updatedCount || validEntries.length} nhân sự.`,
+                  "success",
+                );
+              } catch (e) {
+                notify(e.message || "Lỗi khi gán team hàng loạt.", "error");
+                assignBtn.disabled = false;
+              }
+            };
           }
           bar.querySelector("#staffClearMergeSel").onclick = () => {
             selectedMergeKeys.clear();
-            section.querySelectorAll("[data-merge-chk]").forEach((c) => (c.checked = false));
+            section.querySelectorAll("[data-merge-chk],[data-grp-chk]").forEach((c) => (c.checked = false));
             renderMergeSelectionBar();
           };
         };
@@ -14242,7 +15754,7 @@
               : "Chưa có TK";
           hostBanner.innerHTML =
             '<div class="dq-dup-banner">' +
-            `<div class="row spread"><div><b>Phát hiện ${candidates.length} cặp nhân sự nghi trùng cần gộp</b><span class="muted" style="margin-left:6px">Bấm "Gộp ngay" để gom công &amp; lương về đúng tài khoản.</span></div></div>` +
+            `<div class="row spread" style="gap:8px;flex-wrap:wrap"><div><b>Phát hiện ${candidates.length} cặp nhân sự nghi trùng cần gộp</b><span class="muted" style="margin-left:6px">Xem hết rồi bấm Gộp hàng loạt 1 lần cho nhanh.</span></div><button type="button" id="staffDupBulkMergeBtn">Xem &amp; Gộp hàng loạt (${candidates.length} cặp)</button></div>` +
             '<div class="dq-dup-list">' +
             shown
               .map((c) => {
@@ -14261,9 +15773,14 @@
               })
               .join("") +
             (extra > 0
-              ? `<div class="muted" style="font-size:12.5px">… và ${extra} cặp khác (lọc theo chi nhánh hoặc tick trực tiếp trên bảng để gộp).</div>`
+              ? `<div class="muted" style="font-size:12.5px">… và ${extra} cặp khác — bấm <b>Xem &amp; Gộp hàng loạt (${candidates.length} cặp)</b> để xem hết và gộp 1 lần.</div>`
               : "") +
             "</div></div>";
+          const dupBulkBtn = hostBanner.querySelector("#staffDupBulkMergeBtn");
+          if (dupBulkBtn) {
+            dupBulkBtn.onclick = () =>
+              openBulkMergeModal(staffFilters.branch || "");
+          }
           hostBanner.querySelectorAll("[data-quick-merge-src]").forEach((btn) => {
             btn.onclick = () =>
               openMergeEmployeeModal(
@@ -14336,21 +15853,31 @@
           if (!staffOpenGroups.size && orderedBuckets.length) {
             staffOpenGroups.add(orderedBuckets[0].bKey);
           }
-          const headRow =
-            "<thead><tr>" +
-            (canMergeAny ? '<th style="width:32px" title="Tick 2 dòng để gộp nhanh"></th>' : "") +
-            "<th>Nhân viên</th><th>Quán + ID</th><th>Team / FT–PT</th><th>Tài khoản</th><th></th></tr></thead>";
           listBox.innerHTML =
-            `<p class="muted" style="margin:8px 0 0">Hiển thị ${rows.length}/${groups.length} nhân viên · ${orderedBuckets.length} nhóm${canMergeAny ? " · Tick 2 dòng bất kỳ hoặc bấm nút Gộp trên từng dòng để gộp tài khoản thủ công" : ""}</p>` +
+            `<p class="muted" style="margin:8px 0 0">Hiển thị ${rows.length}/${groups.length} nhân viên · ${orderedBuckets.length} nhóm${canSelectRows ? " · Tick từng ID để phân team hàng loạt hoặc tick 2 dòng cùng quán để gộp nhanh" : ""}</p>` +
             '<div class="dq-group-stack">' +
             orderedBuckets
               .map((grp) => {
                 const ftCount = grp.items.filter((x) => x.employment === "FT").length;
                 const ptCount = grp.items.filter((x) => x.employment === "PT").length;
+                const olCount = grp.items.filter((x) => x.employment === "OL").length;
+                const metaParts = [];
+                if (ftCount) metaParts.push(ftCount + " FT");
+                if (ptCount) metaParts.push(ptCount + " PT");
+                if (olCount) metaParts.push(olCount + " OL");
+                const allGrpSelected =
+                  grp.items.length > 0 &&
+                  grp.items.every((x) => selectedMergeKeys.has(x.key));
+                const headRow =
+                  "<thead><tr>" +
+                  (canSelectRows
+                    ? `<th style="width:32px" title="Chọn tất cả nhóm này"><input type="checkbox" data-grp-chk="${esc(grp.bKey)}" aria-label="Chọn tất cả nhóm ${esc(grp.title)}"${allGrpSelected ? " checked" : ""}></th>`
+                    : "") +
+                  "<th>Nhân viên</th><th>Quán + ID</th><th>Team / FT–PT–OL</th><th>Tài khoản</th><th></th></tr></thead>";
                 const open = staffGroupExpandAll || hasFilter || staffOpenGroups.has(grp.bKey);
                 return (
                   `<details class="dq-group-card" data-staff-grp="${esc(grp.bKey)}"${open ? " open" : ""}>` +
-                  `<summary><span class="dq-group-title"><span class="dq-group-chevron">▶</span>${esc(grp.title)} <span class="badge secondary">${grp.items.length} người</span></span><span class="dq-group-meta">${ftCount ? ftCount + " FT" : ""}${ftCount && ptCount ? " · " : ""}${ptCount ? ptCount + " PT" : ""}</span></summary>` +
+                  `<summary><span class="dq-group-title"><span class="dq-group-chevron">▶</span>${esc(grp.title)} <span class="badge secondary">${grp.items.length} người</span></span><span class="dq-group-meta">${esc(metaParts.join(" · "))}</span></summary>` +
                   `<div class="dq-group-body"><div class="table"><table>${headRow}<tbody>` +
                   grp.items
                     .map((p) => {
@@ -14372,8 +15899,8 @@
                       const aliasList = aliasesByTarget.get(p.key) || [];
                       return (
                         "<tr>" +
-                        (canMergeAny
-                          ? `<td><input type="checkbox" class="dq-staff-chk" data-merge-chk="${esc(p.key)}" aria-label="Chọn gộp ${esc(p.name)}"${selectedMergeKeys.has(p.key) ? " checked" : ""}></td>`
+                        (canSelectRows
+                          ? `<td><input type="checkbox" class="dq-staff-chk" data-merge-chk="${esc(p.key)}" data-grp-key="${esc(grp.bKey)}" aria-label="Chọn ${esc(p.name)}"${selectedMergeKeys.has(p.key) ? " checked" : ""}></td>`
                           : "") +
                         "<td><b>" +
                         esc(p.name) +
@@ -14415,18 +15942,27 @@
               else staffOpenGroups.delete(det.dataset.staffGrp);
             };
           });
+          section.querySelectorAll("[data-grp-chk]").forEach((gChk) => {
+            gChk.onchange = () => {
+              const gk = gChk.dataset.grpChk;
+              section.querySelectorAll(`[data-merge-chk][data-grp-key="${CSS.escape(gk)}"]`).forEach((c) => {
+                c.checked = gChk.checked;
+                if (gChk.checked) selectedMergeKeys.add(c.dataset.mergeChk);
+                else selectedMergeKeys.delete(c.dataset.mergeChk);
+              });
+              renderMergeSelectionBar();
+            };
+          });
           section.querySelectorAll("[data-merge-chk]").forEach((chk) => {
             chk.onchange = () => {
               const key = chk.dataset.mergeChk;
-              if (chk.checked) {
-                if (selectedMergeKeys.size >= 2 && !selectedMergeKeys.has(key)) {
-                  chk.checked = false;
-                  notify("Chỉ chọn tối đa 2 dòng để gộp mỗi lần.", "warning");
-                  return;
-                }
-                selectedMergeKeys.add(key);
-              } else {
-                selectedMergeKeys.delete(key);
+              if (chk.checked) selectedMergeKeys.add(key);
+              else selectedMergeKeys.delete(key);
+              const gk = chk.dataset.grpKey;
+              if (gk) {
+                const grpBoxes = [...section.querySelectorAll(`[data-merge-chk][data-grp-key="${CSS.escape(gk)}"]`)];
+                const gHeader = section.querySelector(`[data-grp-chk="${CSS.escape(gk)}"]`);
+                if (gHeader) gHeader.checked = grpBoxes.length > 0 && grpBoxes.every((c) => c.checked);
               }
               renderMergeSelectionBar();
             };
@@ -14523,6 +16059,7 @@
             total += count;
           });
           $("#filterCount").textContent = total + " kết quả";
+          if (typeof dqUpdatePayrollKpis === "function") dqUpdatePayrollKpis();
         };
         bar.addEventListener("dq-payroll-filtered", apply);
         bar
@@ -15968,7 +17505,8 @@
                   group: dTeam === "inside" ? "TEAM TRONG" : dTeam === "outside" ? "TEAM NGOÀI" : "",
                   team: dTeam,
                   type: isHourly ? "hourly" : "monthly",
-                  employment: isHourly ? "PT" : "FT",
+                  employment: isHourly ? "PT" : (stdH >= 12 || posCode === "OL") ? "OL" : "FT",
+                  positionCode: posCode || (isHourly ? "PT" : (stdH >= 12 ? "OL" : "FT")),
                   hoursPerDay: isHourly ? 0 : (stdH || (posCode === "OL" ? 12 : 9)),
                   ftKind: !isHourly && (stdH >= 12 || posCode === "OL") ? "stay" : "normal",
                   rate: rVal,
@@ -16207,7 +17745,7 @@
                 group: bObj.team === "inside" ? "TEAM TRONG" : bObj.team === "outside" ? "TEAM NGOÀI" : "",
                 team: bObj.team,
                 type: isPtRow ? "hourly" : "monthly",
-                employment: isPtRow ? "PT" : "FT",
+                employment: isPtRow ? "PT" : stdHrsPerDay >= 12 ? "OL" : "FT",
                 hoursPerDay: isPtRow ? 0 : stdHrsPerDay,
                 ftKind: !isPtRow && stdHrsPerDay >= 12 ? "stay" : "normal",
                 rate: rate,
@@ -16800,7 +18338,7 @@
                 group: rowTeam === "inside" ? "TEAM TRONG" : rowTeam === "outside" ? "TEAM NGOÀI" : "",
                 team: rowTeam,
                 type: isHourly ? "hourly" : "monthly",
-                employment: isHourly ? "PT" : "FT",
+                employment: isHourly ? "PT" : hrs >= 12 ? "OL" : "FT",
                 hoursPerDay: isHourly ? 0 : hrs || 9,
                 ftKind: !isHourly && hrs >= 12 ? "stay" : "normal",
                 rate: rate,
@@ -21407,7 +22945,7 @@
                   group: r.team === "inside" ? "TEAM TRONG" : r.team === "outside" ? "TEAM NGOÀI" : "",
                   team: r.team || "",
                   type: r.payType,
-                  employment: r.payType === "hourly" ? "PT" : "FT",
+                  employment: r.payType === "hourly" ? "PT" : r.positionCode === "OL" || Number(r.standardHoursPerDay) >= 12 ? "OL" : "FT",
                   positionCode: r.positionCode,
                   hoursPerDay: r.payType === "monthly" ? (r.standardHoursPerDay || 9) : 0,
                   ftKind: r.positionCode === "OL" ? "stay" : "normal",

@@ -512,6 +512,7 @@ function handleRpc(action, data = {}) {
       };
 
       const knownByBranchName = new Map();
+      const knownKeysSet = new Set();
       const pushDir = (br, keyVal, nm) => {
         const f = dqGroupFold(nm);
         if (!br || !f) return;
@@ -520,7 +521,34 @@ function handleRpc(action, data = {}) {
         if (!arr.includes(keyVal)) arr.push(keyVal);
         knownByBranchName.set(dk, arr);
       };
-      (db.employeeGroups || []).forEach((g) => pushDir(g.branch || String(g.key || "").split("|")[0], g.key, g.name));
+      (db.employeeGroups || []).forEach((g) => {
+        knownKeysSet.add(g.key);
+        pushDir(g.branch || String(g.key || "").split("|")[0], g.key, g.name);
+      });
+      const resolveAlias = (k) => {
+        const aliases = db.employeeAliases || {};
+        let cur = String(k || "");
+        const seen = new Set([cur]);
+        for (let i = 0; i < 10; i++) {
+          const next = aliases[cur]?.targetKey;
+          if (!next || seen.has(next)) break;
+          seen.add(next);
+          cur = next;
+        }
+        return cur;
+      };
+      const aliasTargetByBranchName = new Map();
+      for (const [aliasKey, info] of Object.entries(db.employeeAliases || {})) {
+        if (!info || !info.targetKey) continue;
+        const aBr = String(aliasKey).split("|")[0];
+        const resolved = resolveAlias(info.targetKey);
+        if (aBr && info.sourceNameFold && resolved) {
+          const dk = aBr + "|" + info.sourceNameFold;
+          const arr = aliasTargetByBranchName.get(dk) || [];
+          if (!arr.includes(resolved)) arr.push(resolved);
+          aliasTargetByBranchName.set(dk, arr);
+        }
+      }
       (db.batches || []).forEach((bt) => {
         (bt.rows || []).forEach((rw) => pushDir(bt.branch, rw.key, rw.name));
       });
@@ -534,13 +562,25 @@ function handleRpc(action, data = {}) {
         const dirKey = rowBranch + "|" + dqGroupFold(r.name);
         if (!rawEmpId) {
           const cands = knownByBranchName.get(dirKey) || [];
-          rawEmpId =
-            rowBranch !== "CTDM" && cands.length === 1
-              ? cands[0].split("|").slice(1).join("|")
-              : slugIdLocal(r.name);
+          if (rowBranch !== "CTDM" && cands.length === 1) {
+            rawEmpId = cands[0].split("|").slice(1).join("|");
+          } else {
+            const aliasCands = aliasTargetByBranchName.get(dirKey) || [];
+            rawEmpId =
+              aliasCands.length === 1
+                ? aliasCands[0].split("|").slice(1).join("|")
+                : slugIdLocal(r.name);
+          }
         }
-        const key = `${rowBranch}|${rawEmpId}`;
-        const idPart = rawEmpId;
+        let key = resolveAlias(`${rowBranch}|${rawEmpId}`);
+        if (!knownKeysSet.has(key)) {
+          const curIdPart = key.split("|").slice(1).join("|");
+          if (!/^\d+$/.test(curIdPart)) {
+            const aliasCands = aliasTargetByBranchName.get(dirKey) || [];
+            if (aliasCands.length === 1) key = aliasCands[0];
+          }
+        }
+        const idPart = key.split("|").slice(1).join("|");
         const empName = String(r.name || idPart).trim().slice(0, 120);
         const rawGroup = String(r.group || r.team || "").trim().toUpperCase();
         const prevProfile = db.salaryProfiles.find((p) => p.key === key) || null;
@@ -566,13 +606,18 @@ function handleRpc(action, data = {}) {
           String(r.employment || "").toUpperCase() === "PT"
             ? "hourly"
             : "monthly";
-        const employment = type === "monthly" ? "FT" : "PT";
         const rate = nonNegNum(r.rate, 0);
         const hoursPerDay = type === "monthly" ? nonNegNum(r.hoursPerDay ?? 9, 9, 24) : 0;
         const ftKind =
-          type === "monthly" && (r.ftKind === "stay" || rawPos === "OL" || hoursPerDay >= 12)
+          type === "monthly" &&
+          (r.ftKind === "stay" ||
+            rawPos === "OL" ||
+            String(r.employment || "").trim().toUpperCase() === "OL" ||
+            hoursPerDay >= 12)
             ? "stay"
             : "normal";
+        const employment =
+          type === "hourly" ? "PT" : ftKind === "stay" ? "OL" : "FT";
         const positionCode =
           rawPos || (type === "hourly" ? "PT" : ftKind === "stay" ? "OL" : "FT");
 
@@ -600,15 +645,27 @@ function handleRpc(action, data = {}) {
         else db.salaryProfiles.push(profile);
         profileCount++;
 
-        if (team) {
+        if (team || employment) {
+          const prevIsManual = !!(
+            prevGroupEntry &&
+            (prevGroupEntry.manual === true ||
+              prevGroupEntry.source === "Quản trị cập nhật trên web")
+          );
           const gEntry = {
             key,
             branch: rowBranch,
-            name: empName,
-            team,
-            employment,
+            name: prevGroupEntry?.name || empName,
+            team: prevIsManual
+              ? prevGroupEntry.team || team || ""
+              : team || prevGroupEntry?.team || "",
+            employment: prevIsManual
+              ? prevGroupEntry.employment || employment || ""
+              : employment || prevGroupEntry?.employment || "",
+            ...(prevIsManual ? { manual: true } : {}),
             positionCode,
-            source: sourceName,
+            source: prevIsManual
+              ? prevGroupEntry.source || "Quản trị cập nhật trên web"
+              : sourceName,
             sourcePeriod: month,
             updatedAt: nowIso,
             updatedBy: db.user.id,
@@ -1081,17 +1138,190 @@ function handleRpc(action, data = {}) {
       db.audit.push({ at: nowIso, actor: db.user.id, action: "merge-employee", detail: JSON.stringify(result) });
       return result;
     }
+    case "/api/admin/merge-employees-bulk": {
+      const pairs = Array.isArray(data.pairs) ? data.pairs : [];
+      if (!pairs.length) {
+        throw Object.assign(new Error("Cần ít nhất 1 cặp để gộp hàng loạt."), { status: 400 });
+      }
+      const merged = [];
+      const failed = [];
+      for (const item of pairs) {
+        try {
+          const res = handleRpc("/api/admin/merge-employee", {
+            sourceKey: item?.sourceKey,
+            targetKey: item?.targetKey,
+            displayName: item?.displayName,
+            strategy: item?.strategy || data.strategy || "prefer_target",
+          });
+          merged.push(res);
+        } catch (e) {
+          failed.push({
+            sourceKey: String(item?.sourceKey || ""),
+            targetKey: String(item?.targetKey || ""),
+            error: e.message || String(e),
+          });
+        }
+      }
+      if (!merged.length) {
+        throw Object.assign(new Error(failed[0]?.error || "Không có cặp nào hợp lệ."), { status: 400 });
+      }
+      return {
+        ok: true,
+        totalMerged: merged.length,
+        totalFailed: failed.length,
+        merged,
+        failed,
+      };
+    }
+    case "/api/admin/employee-group": {
+      const key = String(data.key || "").trim();
+      const g = db.employeeGroups.find((x) => x.key === key);
+      if (!g) throw Object.assign(new Error("Không tìm thấy Quán + ID nhân viên."), { status: 400 });
+      if (!["", "inside", "outside"].includes(data.team || "") || !["", "FT", "PT", "OL"].includes(data.employment || "")) {
+        throw Object.assign(new Error("Phân loại không hợp lệ."), { status: 400 });
+      }
+      g.team = data.team || "";
+      g.employment = data.employment || "";
+      g.manual = true;
+      g.source = "Quản trị cập nhật trên web";
+      const spSingle = (db.salaryProfiles || []).find((p) => p.key === key);
+      if (spSingle) {
+        if (g.team) {
+          spSingle.team = g.team;
+          spSingle.group = g.team === "inside" ? "TEAM TRONG" : "TEAM NGOÀI";
+        } else {
+          delete spSingle.team;
+        }
+        if (g.employment) spSingle.employment = g.employment;
+      }
+      return { ok: true };
+    }
+    case "/api/admin/employee-groups-bulk": {
+      const keys = [...new Set((Array.isArray(data.keys) ? data.keys : []).map((k) => String(k || "").trim()).filter(Boolean))];
+      if (!keys.length) throw Object.assign(new Error("Chọn ít nhất 1 nhân sự."), { status: 400 });
+      const updateTeam = data.updateTeam !== false && data.team !== undefined;
+      const updateEmployment = data.updateEmployment !== false && data.employment !== undefined;
+      if (!updateTeam && !updateEmployment) {
+        throw Object.assign(new Error("Chọn ít nhất Team hoặc hình thức FT/PT/OL."), { status: 400 });
+      }
+      const nextTeam = updateTeam ? String(data.team || "").trim() : "";
+      const nextEmp = updateEmployment ? String(data.employment || "").trim().toUpperCase() : "";
+      if (updateTeam && !["", "inside", "outside"].includes(nextTeam)) {
+        throw Object.assign(new Error("Team không hợp lệ."), { status: 400 });
+      }
+      if (updateEmployment && !["", "FT", "PT", "OL"].includes(nextEmp)) {
+        throw Object.assign(new Error("Hình thức FT/PT/OL không hợp lệ."), { status: 400 });
+      }
+      const updatedKeys = [];
+      for (const k of keys) {
+        const g = db.employeeGroups.find((x) => x.key === k);
+        if (!g) continue;
+        if (updateTeam) g.team = nextTeam;
+        if (updateEmployment) g.employment = nextEmp;
+        g.manual = true;
+        g.source = "Quản trị cập nhật trên web";
+        const spBulk = (db.salaryProfiles || []).find((p) => p.key === k);
+        if (spBulk) {
+          if (g.team) {
+            spBulk.team = g.team;
+            spBulk.group = g.team === "inside" ? "TEAM TRONG" : "TEAM NGOÀI";
+          } else {
+            delete spBulk.team;
+          }
+          if (g.employment) spBulk.employment = g.employment;
+        }
+        updatedKeys.push(k);
+      }
+      if (!updatedKeys.length) {
+        throw Object.assign(new Error("Không tìm thấy nhân sự hợp lệ."), { status: 400 });
+      }
+      return {
+        ok: true,
+        updatedCount: updatedKeys.length,
+        updatedKeys,
+        ...(updateTeam ? { team: nextTeam } : {}),
+        ...(updateEmployment ? { employment: nextEmp } : {}),
+      };
+    }
     case "/api/admin/backup":
       return { ...db, exportedAt: new Date().toISOString() };
-    case "/api/admin/sheets":
-    case "/api/admin/sheets-catalog":
-      return { sheets: [], rows: [] };
-    case "/api/admin/sheets/table":
-      return { rows: [], hourly: null };
-    case "/api/admin/revenue":
-      return { daily: [], weekly: [] };
     case "/api/admin/overview":
       return { revenue: [], cogs: [] };
+    case "/api/admin/revenue": {
+      const daily = [];
+      for (let m = 10; m <= 11; m++) {
+        const maxD = m === 11 ? 30 : 31;
+        for (let d = 1; d <= maxD; d++) {
+          const dt = `2026-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+          const base = 18000000 + ((d * 1370000 + m * 900000) % 9500000);
+          const cash = Math.round(base * 0.44);
+          const hkd = Math.round(base * 0.31);
+          const transfer = base - cash - hkd;
+          daily.push({ date: dt, total: base, cash, hkd, transfer });
+        }
+      }
+      const weekly = [];
+      for (let i = 0; i < daily.length; i += 7) {
+        const chunk = daily.slice(i, i + 7);
+        weekly.push({
+          start: chunk[0].date,
+          end: chunk[chunk.length - 1].date,
+          total: chunk.reduce((s, x) => s + x.total, 0),
+        });
+      }
+      return {
+        sheetUrl: "https://docs.google.com/spreadsheets/d/local-mock-revenue",
+        daily,
+        weekly,
+      };
+    }
+    case "/api/admin/sheets":
+    case "/api/admin/sheets-catalog":
+    case "/api/admin/sheets/catalog":
+      return {
+        sources: [
+          {
+            key: "NVK",
+            label: "Cây Trâm (NVK)",
+            title: "Bảng nguồn Cây Trâm (Local Mock)",
+            url: "https://docs.google.com/spreadsheets/d/local-mock-nvk",
+            sheets: [{ id: 1, name: "Nguồn doanh thu CT", rows: 61, columns: 6, hidden: false }],
+          },
+          {
+            key: "CHUNG",
+            label: "File chung Đồng Quê",
+            title: "File chung COGS & Tổng hợp (Local Mock)",
+            url: "https://docs.google.com/spreadsheets/d/local-mock-chung",
+            sheets: [{ id: 2, name: "COGS ngày", rows: 20, columns: 5, hidden: false }],
+          },
+        ],
+      };
+    case "/api/admin/sheets/table": {
+      const month = String((data && data.month) || "2026-11");
+      const [yy, mm] = month.split("-");
+      const rows = [["Ngày", "Chi nhánh", "Doanh thu", "CP Dự kiến", "CP Thực tế"]];
+      ["NVK", "LVT", "CLT", "CTDM"].forEach((br, idx) => {
+        for (let d = 1; d <= 5; d++) {
+          const rev = (14 + idx * 2 + d) * 1000000;
+          const cost = Math.round(rev * (0.21 + idx * 0.01));
+          rows.push([`${String(d).padStart(2, "0")}/${mm}/${yy}`, br, rev, cost, cost]);
+        }
+      });
+      const srcKey = String((data && data.source) || "CHUNG");
+      return {
+        source: srcKey,
+        label: srcKey === "NVK" ? "Cây Trâm (NVK)" : "File chung Đồng Quê",
+        title: "Dữ liệu nguồn (Local Mock)",
+        url: "https://docs.google.com/spreadsheets/d/local-mock",
+        checkedAt: new Date().toISOString(),
+        start: 1,
+        end: rows.length,
+        head: rows.slice(0, 1),
+        sheet: { id: Number(data?.sheetId ?? -1), name: "Báo cáo tháng hiện tại", rows: rows.length, columns: 5 },
+        rows,
+        hourly: { status: "ok", message: "Local mock COGS" },
+      };
+    }
     case "/api/admin/zalo":
       return { templates: [], logs: [], employees: [] };
     case "/api/employee/payroll":

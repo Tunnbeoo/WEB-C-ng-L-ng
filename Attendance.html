@@ -5001,12 +5001,12 @@
         const posNorm = normalizeProfileName(posText || "");
         const shNorm = normalizeProfileName(sheetName || "");
         if (/\bTC\b/.test(posNorm) || /\bTC\b/.test(clean)) return "TC";
-        if (/\bOL\b|O LAI/.test(posNorm) || /\bOL\b|O LAI/.test(clean)) return "OL";
+        if (/\bOL\b|O LAI/.test(posNorm) || /\bOL\b|O LAI/.test(clean) || /\bOL\b|O LAI/.test(shNorm)) return "OL";
         const fb = String(fallbackWorkType || "").trim().toUpperCase();
         if (DQ_POSITION_CODES.includes(fb)) return fb;
-        if (/\bPT\b/.test(shNorm)) return "PT";
+        if (/\bPT\b|PART\s*TIME/.test(shNorm)) return "PT";
         if (Number(stdHours) >= 12) return "OL";
-        if (/\bFT\b/.test(shNorm) || Number(stdHours) > 0) return "FT";
+        if (/\bFT\b|FULL\s*TIME/.test(shNorm) || Number(stdHours) > 0) return "FT";
         return "";
       }
 
@@ -6358,7 +6358,11 @@
               id: finalId,
               name,
               team: rowTeam,
-              employment: isHourly ? "PT" : "FT",
+              employment: isHourly
+                ? "PT"
+                : positionCode === "OL" || hrsNum >= 12
+                  ? "OL"
+                  : "FT",
               positionCode,
               type: isHourly ? "hourly" : "monthly",
               hoursPerDay: isHourly ? 0 : hrsNum || 9,
@@ -6611,11 +6615,11 @@
                 : 0;
             const fallbackType =
               sectionType ||
-              (hasHourlyRateCol || /\bPT\b/.test(shNorm)
+              (hasHourlyRateCol || /\bPT\b|PART\s*TIME/.test(shNorm)
                 ? "PT"
-                : rowStd >= 12 || /\bOL\b|O LAI/.test(normalizeProfileName(posText))
+                : rowStd >= 12 || /\bOL\b|O LAI/.test(normalizeProfileName(posText)) || /\bOL\b|O LAI/.test(shNorm)
                   ? "OL"
-                  : /\bFT\b/.test(shNorm) || rowStd > 0
+                  : /\bFT\b|FULL\s*TIME/.test(shNorm) || rowStd > 0
                     ? "FT"
                     : "");
             const positionCode = normalizePositionCode(
