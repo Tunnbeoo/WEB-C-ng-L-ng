@@ -1207,6 +1207,168 @@
       .btn:hover:not(:disabled) {
         filter: brightness(0.96);
       }
+      .side,
+      .main,
+      .card,
+      .tablewrap,
+      .tabs,
+      .dailybar,
+      .over12-bar,
+      .holidaybar {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .holidaybar {
+        display: none;
+        flex-direction: column;
+        gap: 8px;
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+      }
+      .holidaybar.show {
+        display: flex;
+      }
+      .holidaybar-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+      }
+      .holidaybar-title {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .holiday-meta {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .holiday-dedouble-lbl {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text);
+        cursor: pointer;
+      }
+      .holiday-dedouble-lbl input {
+        width: auto;
+        margin: 0;
+      }
+      .holiday-days {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .holiday-chip {
+        appearance: none;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 8px;
+        padding: 4px 8px;
+        min-width: 34px;
+        min-height: 30px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        font-variant-numeric: tabular-nums;
+      }
+      .holiday-chip.is-auto {
+        border-color: var(--warn);
+      }
+      .holiday-chip.is-active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      #tableArea th,
+      #tableArea td {
+        vertical-align: middle;
+      }
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .dailybar .field,
+        .over12-bar .f {
+          min-width: 0;
+          flex: 1 1 100%;
+          width: 100%;
+        }
+        .holiday-chip {
+          min-height: 36px;
+          min-width: 36px;
+        }
+      }
+      @media (max-width: 768px) {
+        .wrap {
+          padding: 8px;
+        }
+        .main,
+        .side {
+          padding: 10px;
+        }
+        .tablewrap {
+          height: 52vh;
+          min-height: 300px;
+        }
+        #tableArea table.calendar-view th:nth-child(1),
+        #tableArea table.calendar-view td:nth-child(1) {
+          min-width: 64px;
+          width: 64px;
+          max-width: 64px;
+          padding: 7px 5px;
+        }
+        #tableArea table.calendar-view th:nth-child(2),
+        #tableArea table.calendar-view td:nth-child(2) {
+          left: 64px;
+          min-width: 140px;
+          width: 140px;
+          max-width: 140px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      }
+      @media (max-width: 480px) {
+        .metrics {
+          grid-template-columns: 1fr 1fr;
+          gap: 6px;
+        }
+        .metric {
+          padding: 8px 10px;
+        }
+        .metric .v {
+          font-size: 18px;
+        }
+        #tableArea table.calendar-view th:nth-child(1),
+        #tableArea table.calendar-view td:nth-child(1) {
+          min-width: 54px;
+          width: 54px;
+          max-width: 54px;
+        }
+        #tableArea table.calendar-view th:nth-child(2),
+        #tableArea table.calendar-view td:nth-child(2) {
+          left: 54px;
+          min-width: 118px;
+          width: 118px;
+          max-width: 118px;
+          padding: 7px 6px;
+        }
+      }
       #attToastHost {
         position: fixed;
         right: 16px;
@@ -1589,6 +1751,8 @@
             </div>
           </div>
 
+          <div id="holidayBar" class="holidaybar" aria-live="polite"></div>
+
           <div id="tableArea" class="tablewrap">
             <div class="empty">Chọn file chấm công để bắt đầu</div>
           </div>
@@ -1626,10 +1790,15 @@
           over12: [],
           boostReport: [],
           warnings: [],
+          holidayDates: [],
           month: null,
           year: null,
         },
-        activeTab = "calendar";
+        activeTab = "calendar",
+        selectedHolidayDates = new Set(),
+        autoDetectedHolidays = new Map(),
+        holidayAlreadyMultipliedOverride = new Map(),
+        lastHolidaySeedKey = "";
       const OVERRIDE_STORAGE_KEY = "dq-actual-overrides-v1";
       const CUSTOM_PROFILE_STORAGE_KEY = "dq-custom-payroll-profiles-v1";
       let actualHourOverrides = loadActualHourOverrides();
@@ -4822,6 +4991,25 @@
         }
       }
 
+      const DQ_POSITION_CODES = ["PT", "PT1", "PT2", "PT3", "PT4", "TC", "FT", "OL"];
+      function normalizePositionCode(rawVal, fallbackWorkType = "", stdHours = 0, posText = "", sheetName = "") {
+        const clean = String(rawVal ?? "")
+          .trim()
+          .toUpperCase()
+          .replace(/^(PT)\s*-?\s*([1-4])$/, "$1$2");
+        if (DQ_POSITION_CODES.includes(clean)) return clean;
+        const posNorm = normalizeProfileName(posText || "");
+        const shNorm = normalizeProfileName(sheetName || "");
+        if (/\bTC\b/.test(posNorm) || /\bTC\b/.test(clean)) return "TC";
+        if (/\bOL\b|O LAI/.test(posNorm) || /\bOL\b|O LAI/.test(clean)) return "OL";
+        const fb = String(fallbackWorkType || "").trim().toUpperCase();
+        if (DQ_POSITION_CODES.includes(fb)) return fb;
+        if (/\bPT\b/.test(shNorm)) return "PT";
+        if (Number(stdHours) >= 12) return "OL";
+        if (/\bFT\b/.test(shNorm) || Number(stdHours) > 0) return "FT";
+        return "";
+      }
+
       function mergePayrollProfiles(list, sourceLabel = "", persist = false) {
         if (!Array.isArray(list) || !list.length) return 0;
         let count = 0;
@@ -4829,14 +5017,21 @@
           const br = dqNormalizeBranch(item.branch || String(item.key || "").split("|")[0]);
           const id = normalizeEmpId(item.id ?? String(item.key || "").split("|").slice(1).join("|"));
           if (!DQ_BRANCHES.includes(br) || !id) continue;
+          const posCode = normalizePositionCode(
+            item.positionCode || item.level || "",
+            item.workType || item.employment || "",
+            item.hoursPerDay ?? item.standardHours ?? 0,
+          );
+          const isPtPos = ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(posCode);
           const workType =
             item.workType ||
-            item.employment ||
-            (item.type === "hourly"
+            (isPtPos
               ? "PT"
-              : Number(item.hoursPerDay ?? item.standardHours) >= 12 || item.ftKind === "stay"
+              : posCode === "OL" || Number(item.hoursPerDay ?? item.standardHours) >= 12 || item.ftKind === "stay"
                 ? "OL"
-                : "FT");
+                : item.type === "hourly"
+                  ? "PT"
+                  : "FT");
           const std =
             item.type === "hourly" || workType === "PT"
               ? null
@@ -4852,6 +5047,7 @@
                   ? "TEAM NGOÀI"
                   : item.group || item.team || "",
             workType: workType === "OL" ? "OL" : workType === "PT" ? "PT" : "FT",
+            positionCode: posCode || (workType === "OL" ? "OL" : workType === "PT" ? "PT" : "FT"),
             standardHours: std,
             ftKind: item.ftKind || (std >= 12 ? "stay" : "normal"),
             name: String(item.name || id).trim(),
@@ -5105,7 +5301,13 @@
         const t = String(type || "").toUpperCase();
         if (!t) return '<span class="type-badge auto">—</span>';
         const cls =
-          t === "PT" ? "pt" : t === "FT" ? "ft" : t === "OL" ? "ol" : "auto";
+          t === "PT" || /^PT[1-4]$/.test(t) || t === "TC"
+            ? "pt"
+            : t === "FT"
+              ? "ft"
+              : t === "OL"
+                ? "ol"
+                : "auto";
         return `<span class="type-badge ${cls}" title="${manual ? "Đã gán thủ công" : "Tự nhận"}">${esc(t)}</span>`;
       }
 
@@ -6025,6 +6227,13 @@
                   c === "BO PHAN" ||
                   c === "CHUC VU",
               );
+              let cl = line.findIndex(
+                (c) =>
+                  c === "LEVEL" ||
+                  c === "BAC" ||
+                  c === "CAP BAC" ||
+                  c === "MA VI TRI",
+              );
               let ch = line.findIndex(
                 (c) =>
                   c.includes("GIO CONG CHUAN") ||
@@ -6041,6 +6250,7 @@
                 cId: ci,
                 cName: cn,
                 cType: ct,
+                cLevel: cl,
                 cHours: ch,
                 cRate: finalRate,
                 rateHdrRaw: finalRate >= 0 ? String(grid[rIdx]?.[finalRate] ?? "") : "",
@@ -6054,7 +6264,7 @@
             if (hdr) break;
           }
           if (!hdr) continue;
-          let { hdrIdx, cId, cName, cType, cHours, cRate, rateHdrRaw } = hdr;
+          let { hdrIdx, cId, cName, cType, cLevel, cHours, cRate, rateHdrRaw } = hdr;
           let sectionTyp = /\$\s*\/\s*h|[dđ]\s*\/\s*h/i.test(rateHdrRaw)
             ? "hourly"
             : /\$\s*\/\s*mth|\$\s*\/\s*th[aá]ng|[dđ]\s*\/\s*th[aá]ng/i.test(rateHdrRaw)
@@ -6067,6 +6277,7 @@
               cId = nextHdr.cId;
               cName = nextHdr.cName;
               cType = nextHdr.cType;
+              cLevel = nextHdr.cLevel;
               cHours = nextHdr.cHours;
               cRate = nextHdr.cRate;
               rateHdrRaw = nextHdr.rateHdrRaw;
@@ -6125,13 +6336,19 @@
                 : typeText.includes("TRONG") || typeText.includes("BEP") || typeText.includes("TAP VU")
                   ? "inside"
                   : "");
+            const levelRaw = cLevel >= 0 ? String(row[cLevel] ?? "").trim() : "";
+            const levelPos = normalizePositionCode(levelRaw, "", hrsNum, typeText, sh.name);
             const isHourly =
+              ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(levelPos) ||
               typeText.includes("PT") ||
               typeText.includes("PART") ||
               typeText.includes("GIO") ||
               /\$\s*\/\s*H/i.test(rateHdrRaw) ||
               (sectionTyp === "hourly" && !typeText) ||
               (rateNum > 0 && rateNum < 500000);
+            const positionCode =
+              levelPos ||
+              (isHourly ? "PT" : hrsNum >= 12 ? "OL" : "FT");
             const finalId = id || slugEmpId(name);
             const dedupeKey = (defaultBranch || "") + "|" + finalId;
             if (seenKeys.has(dedupeKey)) continue;
@@ -6142,9 +6359,10 @@
               name,
               team: rowTeam,
               employment: isHourly ? "PT" : "FT",
+              positionCode,
               type: isHourly ? "hourly" : "monthly",
               hoursPerDay: isHourly ? 0 : hrsNum || 9,
-              ftKind: !isHourly && hrsNum >= 12 ? "stay" : "normal",
+              ftKind: !isHourly && (positionCode === "OL" || hrsNum >= 12) ? "stay" : "normal",
               rate: rateNum,
               source: `${fileName || "Excel"} / ${sh.name || "Sheet"}`,
             });
@@ -6187,6 +6405,9 @@
             cName = -1,
             cId = -1,
             cPos = -1,
+            cLevel = -1,
+            cStdHours = -1,
+            hasHourlyRateCol = false,
             dateCols = [];
           for (let r = 0; r < Math.min(grid.length, 25); r++) {
             const rawLine = Array.from(grid[r] || []);
@@ -6268,11 +6489,86 @@
                   c.includes("HINH THUC") ||
                   c === "LOAI",
               );
+              cLevel = line.findIndex(
+                (c) =>
+                  c === "LEVEL" ||
+                  c === "BAC" ||
+                  c === "CAP BAC" ||
+                  c === "MA VI TRI",
+              );
+              cStdHours = line.findIndex(
+                (c) =>
+                  c.includes("HRS CONG CHUAN") ||
+                  c.includes("GIO CONG CHUAN") ||
+                  c.includes("GIO CHUAN"),
+              );
+              hasHourlyRateCol = rawLine.some((c) => /\$\s*\/\s*h|[dđ]\s*\/\s*h/i.test(String(c ?? "")));
               dateCols = cols;
               break;
             }
           }
           if (hdrIdx < 0 || !dateCols.length) continue;
+
+          // Detect holiday metadata rows above header (e.g. Row 3="Lễ", Row 4=2) and check if cells are already doubled
+          const nonHolidayVals = [];
+          for (const dc of dateCols) {
+            dc.isHoliday = false;
+            dc.holidayMultiplier = 2;
+            dc.alreadyMultiplied = false;
+            for (let hr = 0; hr < hdrIdx; hr++) {
+              const hCell = normalizeProfileName(grid[hr]?.[dc.col] ?? "");
+              if (/^(LE|NGAY LE|HOLIDAY|PH|X2)$/.test(hCell)) {
+                dc.isHoliday = true;
+                const multRaw = Number(String(grid[hr + 1]?.[dc.col] ?? "").replace(",", "."));
+                if (hr + 1 < hdrIdx && Number.isFinite(multRaw) && multRaw > 1 && multRaw <= 4) {
+                  dc.holidayMultiplier = multRaw;
+                }
+                break;
+              }
+            }
+          }
+          for (let r = hdrIdx + 1; r < grid.length; r++) {
+            const row = grid[r] || [];
+            const rn = normalizeProfileName(row[cName] ?? "");
+            if (!rn || /TONG CONG|GHI CHU|^TONG$|^TOTAL$|^STT$|^NO$/.test(rn)) continue;
+            for (const dc of dateCols) {
+              if (dc.isHoliday) continue;
+              const v = Number(String(row[dc.col] ?? "").trim().replace(",", "."));
+              if (Number.isFinite(v) && v > 0 && v <= 24) nonHolidayVals.push(v);
+            }
+          }
+          nonHolidayVals.sort((a, b) => a - b);
+          const medianNonHol = nonHolidayVals.length
+            ? nonHolidayVals[Math.floor(nonHolidayVals.length / 2)]
+            : 0;
+          for (const dc of dateCols) {
+            if (!dc.isHoliday) continue;
+            let hasGt24 = false,
+              hasFtGtStd = false,
+              hasPtSpike = false;
+            for (let r = hdrIdx + 1; r < grid.length; r++) {
+              const row = grid[r] || [];
+              const rn = normalizeProfileName(row[cName] ?? "");
+              if (!rn || /TONG CONG|GHI CHU|^TONG$|^TOTAL$|^STT$|^NO$/.test(rn)) continue;
+              const v = Number(String(row[dc.col] ?? "").trim().replace(",", "."));
+              if (!Number.isFinite(v) || v <= 0) continue;
+              const rStd =
+                cStdHours >= 0
+                  ? Number(String(row[cStdHours] ?? "").replace(/[^\d.]/g, "")) || 0
+                  : 0;
+              const rLv = cLevel >= 0 ? String(row[cLevel] ?? "").trim().toUpperCase() : "";
+              const isRowPt =
+                hasHourlyRateCol ||
+                /\bPT\b/.test(shNorm) ||
+                /^PT([1-4])?$|^TC$/.test(rLv);
+              if (v > 24) hasGt24 = true;
+              if (!isRowPt && v > Math.max(12, rStd || 12)) hasFtGtStd = true;
+              if (isRowPt && (v > 16 || (v > 12 && medianNonHol > 0 && v > 1.75 * medianNonHol))) {
+                hasPtSpike = true;
+              }
+            }
+            dc.alreadyMultiplied = hasGt24 || hasFtGtStd || hasPtSpike;
+          }
 
           const sheetOut = [];
           const sheetEmptyEmps = [];
@@ -6308,6 +6604,27 @@
                 ? normalizeEmpId(rawExplicit)
                 : "";
             const posText = cPos >= 0 ? String(row[cPos] ?? "").trim() : "";
+            const rawLevel = cLevel >= 0 ? String(row[cLevel] ?? "").trim() : "";
+            const rowStd =
+              cStdHours >= 0
+                ? Number(String(row[cStdHours] ?? "").replace(/[^\d.]/g, "")) || 0
+                : 0;
+            const fallbackType =
+              sectionType ||
+              (hasHourlyRateCol || /\bPT\b/.test(shNorm)
+                ? "PT"
+                : rowStd >= 12 || /\bOL\b|O LAI/.test(normalizeProfileName(posText))
+                  ? "OL"
+                  : /\bFT\b/.test(shNorm) || rowStd > 0
+                    ? "FT"
+                    : "");
+            const positionCode = normalizePositionCode(
+              rawLevel,
+              fallbackType,
+              rowStd,
+              posText,
+              sh.name,
+            );
             const deptHint = [posText, sh.name, bannerHint, fileName]
               .filter(Boolean)
               .join(" ");
@@ -6340,13 +6657,25 @@
               if (rawVal === null || rawVal === undefined || rawVal === "") continue;
               const sVal = String(rawVal).trim();
               if (!sVal || /^[-–—]+$/.test(sVal)) continue;
-              const hrs = Number(sVal.replace(",", "."));
-              if (Number.isFinite(hrs) && hrs > 0 && hrs <= 24) {
+              const literalHrs = Number(sVal.replace(",", "."));
+              const maxAllowed =
+                dc.isHoliday && dc.alreadyMultiplied
+                  ? 24 * (dc.holidayMultiplier || 2)
+                  : 24;
+              if (!Number.isFinite(literalHrs) || literalHrs <= 0 || literalHrs > maxAllowed)
+                continue;
+              const baseHrs =
+                dc.isHoliday && dc.alreadyMultiplied
+                  ? num(literalHrs / (dc.holidayMultiplier || 2))
+                  : num(literalHrs);
+              if (Number.isFinite(baseHrs) && baseHrs > 0 && baseHrs <= 24) {
                 sheetOut.push({
                   id: empId,
                   name: rawName,
                   dept: posText || "Củi",
                   deptHint,
+                  positionCode,
+                  standardHours: rowStd > 0 && rowStd <= 24 ? rowStd : null,
                   time: new Date(
                     dc.date.getFullYear(),
                     dc.date.getMonth(),
@@ -6356,7 +6685,11 @@
                     0,
                   ),
                   source: "daily-hours-matrix",
-                  matrixHours: hrs,
+                  matrixHours: baseHrs,
+                  literalMatrixHours: literalHrs,
+                  holidayAutoDetected: !!dc.isHoliday,
+                  holidayMultiplier: dc.isHoliday ? dc.holidayMultiplier || 2 : 1,
+                  alreadyMultipliedInCells: !!(dc.isHoliday && dc.alreadyMultiplied),
                   shiftHint: posText || sectionType,
                 });
                 rowCount++;
@@ -6368,6 +6701,8 @@
                 name: rawName,
                 dept: posText || "Củi",
                 deptHint,
+                positionCode,
+                standardHours: rowStd > 0 && rowStd <= 24 ? rowStd : null,
                 time: new Date(
                   dateCols[0].date.getFullYear(),
                   dateCols[0].date.getMonth(),
@@ -6736,6 +7071,7 @@
         const relsXml = entries["xl/_rels/workbook.xml.rels"] || "";
         const sheetsOut = [];
         const is1904 = /date1904\s*=\s*["']1["']/i.test(wbXml);
+        let parsedWorkbookSheets = false;
         if (wbXml && relsXml) {
           const wbDoc = new DOMParser().parseFromString(wbXml, "application/xml");
           const relDoc = new DOMParser().parseFromString(relsXml, "application/xml");
@@ -6746,7 +7082,11 @@
             if (!target.startsWith("xl/")) target = "xl/" + target.replace(/^\/+/, "");
             relMap.set(id, target);
           }
-          for (const sh of [...wbDoc.getElementsByTagName("sheet")]) {
+          const wbSheetNodes = [...wbDoc.getElementsByTagName("sheet")];
+          parsedWorkbookSheets = wbSheetNodes.length > 0;
+          for (const sh of wbSheetNodes) {
+            const state = (sh.getAttribute("state") || "").trim().toLowerCase();
+            if (state === "hidden" || state === "veryhidden") continue;
             const name = sh.getAttribute("name") || "Sheet";
             const rId = sh.getAttribute("r:id") || sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || "";
             const path = relMap.get(rId);
@@ -6755,7 +7095,7 @@
             }
           }
         }
-        if (!sheetsOut.length) {
+        if (!sheetsOut.length && !parsedWorkbookSheets) {
           for (const [k, xmlText] of Object.entries(entries)) {
             if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(k)) {
               sheetsOut.push({ name: k.split("/").pop(), xml: xmlText });
@@ -7332,6 +7672,8 @@
               name: empName,
               dept: p.dept,
               deptHint: p.deptHint || p.dept || "",
+              positionCode: p.positionCode || "",
+              standardHours: p.standardHours ?? null,
               day,
               punches: [],
               records: [],
@@ -7343,6 +7685,8 @@
               unassignedShiftInMachine: !!p.unassignedShiftInMachine,
             });
           const gg = groups.get(key);
+          if (!gg.positionCode && p.positionCode) gg.positionCode = p.positionCode;
+          if (gg.standardHours == null && p.standardHours != null) gg.standardHours = p.standardHours;
           if (p.noPunchPlaceholder) {
             gg.noPunchPlaceholder = true;
             if (!gg.deptHint && p.deptHint) gg.deptHint = p.deptHint;
@@ -7486,6 +7830,38 @@
             : ".") +
           droppedTrailingDayNote;
         $("#monthFilterNote").textContent = monthNote;
+        autoDetectedHolidays = new Map();
+        for (const g of groups.values()) {
+          const dIso = `${g.day.getFullYear()}-${pad(g.day.getMonth() + 1)}-${pad(g.day.getDate())}`;
+          for (const r of g.records || []) {
+            if (r && r.holidayAutoDetected) {
+              const prev = autoDetectedHolidays.get(dIso) || {
+                multiplier: r.holidayMultiplier || 2,
+                alreadyMultiplied: false,
+                hasGt24: false,
+              };
+              prev.multiplier = r.holidayMultiplier || prev.multiplier || 2;
+              if (r.alreadyMultipliedInCells) prev.alreadyMultiplied = true;
+              if (Number(r.literalMatrixHours || 0) > 24) prev.hasGt24 = true;
+              autoDetectedHolidays.set(dIso, prev);
+            }
+          }
+        }
+        const holidaySeedKey = `${rawFileName}|${monthFilter.chosen}`;
+        if (lastHolidaySeedKey !== holidaySeedKey) {
+          lastHolidaySeedKey = holidaySeedKey;
+          selectedHolidayDates = new Set();
+          holidayAlreadyMultipliedOverride = new Map();
+          for (const [dIso, meta] of autoDetectedHolidays.entries()) {
+            selectedHolidayDates.add(dIso);
+            holidayAlreadyMultipliedOverride.set(dIso, !!meta.alreadyMultiplied);
+          }
+        }
+        const activeHolidaySet = new Set(
+          [...selectedHolidayDates].filter((d) =>
+            d.startsWith(monthFilter.chosen + "-"),
+          ),
+        );
         const detail = [];
         const over12 = [];
         const boostReport = [];
@@ -7493,18 +7869,40 @@
           g.punches.sort((a, b) => a - b);
           const detectedShift = detectOutsideShiftForDay(g.punches);
           const dayProfile = getPayrollProfile(g.id, g.name, g.deptHint || g.dept);
-          const workTypeUpper = String(dayProfile?.workType || "").toUpperCase();
           const profileStd =
             dayProfile && Number.isFinite(Number(dayProfile.standardHours))
               ? Number(dayProfile.standardHours)
               : null;
-          const isPTProfile = workTypeUpper === "PT";
+          const effectiveStd =
+            profileStd ??
+            (Number.isFinite(Number(g.standardHours)) ? Number(g.standardHours) : null);
+          const gPosCode = normalizePositionCode(
+            g.positionCode || dayProfile?.positionCode || "",
+            dayProfile?.workType || "",
+            effectiveStd || 0,
+            g.dept,
+            g.deptHint,
+          );
+          const workTypeUpper = String(
+            dayProfile?.workType ||
+              (["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(gPosCode)
+                ? "PT"
+                : gPosCode === "OL"
+                  ? "OL"
+                  : gPosCode === "FT"
+                    ? "FT"
+                    : ""),
+          ).toUpperCase();
+          const isPTProfile =
+            workTypeUpper === "PT" ||
+            ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(gPosCode);
           const isFT12Profile =
             workTypeUpper === "OL" ||
+            gPosCode === "OL" ||
             dayProfile?.ftKind === "stay" ||
-            (workTypeUpper === "FT" && profileStd >= 12);
+            (workTypeUpper === "FT" && effectiveStd >= 12);
           const isFTRegularProfile =
-            workTypeUpper === "FT" && profileStd > 0 && profileStd < 12;
+            workTypeUpper === "FT" && effectiveStd > 0 && effectiveStd < 12;
           const isCui2Col = g.source === "cui-start-end";
           // PT & FT thường (vd 9h) không bao giờ bị ép qua quy tắc ca gãy 12h.
           const is12 = isFT12Profile
@@ -7516,7 +7914,26 @@
           let rawActual = 0;
           const pairs = [];
           if (g.matrixHours != null) {
-            rawActual = Math.max(0, Math.min(24, Number(g.matrixHours) || 0));
+            const dIso = `${g.day.getFullYear()}-${pad(g.day.getMonth() + 1)}-${pad(g.day.getDate())}`;
+            const holMeta = autoDetectedHolidays.get(dIso);
+            const hasMatrixLiteral = g.records.some(
+              (r) => r && r.literalMatrixHours != null,
+            );
+            if (hasMatrixLiteral && holMeta) {
+              const useDedouble = holidayAlreadyMultipliedOverride.has(dIso)
+                ? !!holidayAlreadyMultipliedOverride.get(dIso)
+                : !!holMeta.alreadyMultiplied;
+              const mult = holMeta.multiplier || 2;
+              const sumH = g.records.reduce((acc, r) => {
+                if (!r || r.matrixHours == null) return acc;
+                const lit = Number(r.literalMatrixHours ?? r.matrixHours) || 0;
+                const base = useDedouble ? num(lit / mult) : num(lit);
+                return acc + Math.max(0, Math.min(24, base));
+              }, 0);
+              rawActual = Math.max(0, Math.min(24, num(sumH)));
+            } else {
+              rawActual = Math.max(0, Math.min(24, Number(g.matrixHours) || 0));
+            }
           } else if (g.punches.length >= 2) {
             const first = g.punches[0];
             const last = g.punches[g.punches.length - 1];
@@ -7567,7 +7984,7 @@
           const teamTrong = payrollProfile
             ? payrollProfile.team === "TEAM TRONG"
             : isTeamTrong(g.dept);
-          const standardHours = profileStd;
+          const standardHours = effectiveStd;
           const effectiveShift = detectedShift;
           const teamLabel = teamNgoai
             ? "TEAM NGOÀI"
@@ -7804,7 +8221,23 @@
               ? lateMinutesForAssignedShift(pairs[0][0], effectiveShift)
               : { minutes: 0, label: "-" };
 
-          const workType = getWorkType(g.id, dateText, effectiveShift, g.name);
+          const rawWorkType = getWorkType(g.id, dateText, effectiveShift, g.name);
+          const workType =
+            rawWorkType && rawWorkType !== "CHƯA CÓ HS"
+              ? rawWorkType
+              : isPTProfile
+                ? "PT"
+                : isFT12Profile
+                  ? "OL"
+                  : isFTRegularProfile
+                    ? "FT"
+                    : "CHƯA CÓ HS";
+          const positionCode =
+            gPosCode ||
+            (workType !== "CHƯA CÓ HS" ? workType : "");
+          const dateIso = `${g.day.getFullYear()}-${pad(g.day.getMonth() + 1)}-${pad(g.day.getDate())}`;
+          const isHolidayDay = activeHolidaySet.has(dateIso);
+          const holidayBonusHours = isHolidayDay ? num(counted) : 0;
           const boostReportText = adjusted
             ? `Đã đổi: ${num(rawActual)}h -> ${num(effectiveActual)}h (${adjustmentNote})`
             : rawActual > 12
@@ -7820,6 +8253,7 @@
               ? payrollProfile.branch
               : "CHƯA XÁC ĐỊNH",
             "Hình thức": workType,
+            "Mã vị trí": positionCode,
             "Giờ công chuẩn hồ sơ": standardHours ?? "",
             "Hồ sơ lương": payrollProfile
               ? payrollProfile.source +
@@ -7828,6 +8262,7 @@
                   : "")
               : "CHƯA CÓ HỒ SƠ",
             Ngày: dateText,
+            "Ngày lễ x2": isHolidayDay ? "CÓ" : "",
             "Loại ca": caLabel,
             "Giờ vào": pairs.length ? fmtTime(pairs[0][0]) : "",
             "Giờ ra": pairs.length ? fmtTime(pairs[pairs.length - 1][1]) : "",
@@ -7839,6 +8274,8 @@
             "Giờ thường": num(regularHours),
             "Giờ OT": num(otHours),
             "Giờ tính công (đã gồm OT)": num(counted),
+            "Giờ lễ x2": holidayBonusHours,
+            "Giờ tính lương": num(counted + holidayBonusHours),
             "Đã đổi giờ thực tế": adjusted ? "CÓ" : "",
             "Báo cáo tăng cường / Thay đổi": boostReportText,
             "Mốc bắt đầu OT": otStartLabel,
@@ -7937,6 +8374,7 @@
               "Chi nhánh hồ sơ": r["Chi nhánh hồ sơ"],
               Team: r["Team"],
               "Hình thức": r["Hình thức"],
+              "Mã vị trí": r["Mã vị trí"] || "",
               "Giờ công chuẩn hồ sơ": r["Giờ công chuẩn hồ sơ"],
               "Hồ sơ lương": r["Hồ sơ lương"],
               "Số ngày": 0,
@@ -7946,10 +8384,13 @@
               "Tổng giờ tính công (đã gồm OT)": 0,
               "Tổng giờ thường": 0,
               "Tổng giờ OT": 0,
+              "Giờ lễ x2": 0,
+              "Tổng giờ tính lương": 0,
               _shiftCounts: {},
               _boostNotes: [],
             });
           const x = map.get(k);
+          if (!x["Mã vị trí"] && r["Mã vị trí"]) x["Mã vị trí"] = r["Mã vị trí"];
           if (!r["Không có quẹt trong file"]) {
             x["Số ngày"]++;
             const sn = compactShiftName(r["Loại ca"]);
@@ -7966,6 +8407,8 @@
           x["Tổng giờ tính công (đã gồm OT)"] += r["Giờ tính công (đã gồm OT)"];
           x["Tổng giờ thường"] += r["Giờ thường"];
           x["Tổng giờ OT"] += r["Giờ OT"];
+          x["Giờ lễ x2"] += r["Giờ lễ x2"] || 0;
+          x["Tổng giờ tính lương"] += r["Giờ tính lương"] || r["Giờ tính công (đã gồm OT)"];
         }
         const summary = [...map.values()]
           .map((x) => {
@@ -7974,6 +8417,8 @@
               "Tổng giờ tính công (đã gồm OT)",
               "Tổng giờ thường",
               "Tổng giờ OT",
+              "Giờ lễ x2",
+              "Tổng giờ tính lương",
             ])
               x[k] = num(x[k]);
 
@@ -8079,6 +8524,7 @@
             "ID Người": r["ID Người"],
             Tên: r["Tên"],
             "Bộ phận": r["Bộ phận"],
+            "Mã vị trí": r["Mã vị trí"] || r["Hình thức"] || "",
             "Các ca đã đi": r["Các ca đã đi"],
           };
           let total = 0;
@@ -8088,6 +8534,8 @@
             total += v;
           }
           x["Tổng giờ"] = num(total);
+          x["Giờ lễ x2"] = num(r["Giờ lễ x2"] || 0);
+          x["Tổng giờ tính lương"] = num(total + (r["Giờ lễ x2"] || 0));
           return x;
         });
         // Dữ liệu theo ngày: luôn giữ nguyên thứ tự nhân viên và có cả người nghỉ = 0.00,
@@ -8118,6 +8566,7 @@
                 sample?.["Chi nhánh hồ sơ"] || r["Chi nhánh hồ sơ"] || "",
               Team: sample?.["Team"] || r["Team"] || "",
               "Hình thức": sample?.["Hình thức"] || r["Hình thức"] || "",
+              "Mã vị trí": sample?.["Mã vị trí"] || r["Mã vị trí"] || "",
               "Giờ công chuẩn hồ sơ": r["Giờ công chuẩn hồ sơ"] ?? "",
               "Loại ca": sample?.["Loại ca"] || "",
               "Giờ công": h,
@@ -8125,6 +8574,7 @@
             });
           }
         }
+        const holidayDates = [...activeHolidaySet].sort();
         result = {
           calendar,
           daily,
@@ -8133,6 +8583,7 @@
           over12,
           boostReport,
           warnings,
+          holidayDates,
           month,
           year,
         };
@@ -8153,6 +8604,7 @@
             warnings.length > 0 ? `Cảnh báo (${warnings.length})` : "Cảnh báo";
         }
         fillDailyDates(daysInMonth, month, year);
+        renderHolidayBar(daysInMonth, month, year);
         const activeDetailCount = detail.filter(
           (r) => !r["Không có quẹt trong file"],
         ).length;
@@ -8213,6 +8665,70 @@
         $("#copyHoursBtn").disabled = false;
         $("#copyOTBtn").disabled = false;
         $("#copyDailyTableBtn").disabled = false;
+      }
+
+      function renderHolidayBar(days, month, year) {
+        const bar = $("#holidayBar");
+        if (!bar) return;
+        if (!days || !month || !year) {
+          bar.classList.remove("show");
+          bar.innerHTML = "";
+          return;
+        }
+        bar.classList.add("show");
+        const periodPrefix = `${year}-${pad(month)}-`;
+        const activeDates = (result.holidayDates || []).filter((d) =>
+          d.startsWith(periodPrefix),
+        );
+        const totalHolBonus = num(
+          (result.detail || []).reduce((s, r) => s + Number(r["Giờ lễ x2"] || 0), 0),
+        );
+        const autoEntries = [...autoDetectedHolidays.entries()].filter(([d]) =>
+          d.startsWith(periodPrefix),
+        );
+        const anyGt24 = autoEntries.some(([, m]) => m.hasGt24);
+        const anyDedoubleChecked =
+          autoEntries.length > 0 &&
+          autoEntries.some(([d, m]) =>
+            holidayAlreadyMultipliedOverride.has(d)
+              ? !!holidayAlreadyMultipliedOverride.get(d)
+              : !!m.alreadyMultiplied,
+          );
+        const dedoubleToggleHtml = autoEntries.length
+          ? `<label class="holiday-dedouble-lbl" title="${
+              anyGt24
+                ? "File có ô > 24h nên bắt buộc tách x2 về giờ gốc (<= 24h/ngày)"
+                : "Bật nếu cột Lễ trong file Excel đã nhân 2 sẵn"
+            }"><input type="checkbox" id="holDedoubleToggle" ${anyDedoubleChecked ? "checked" : ""} ${anyGt24 ? "disabled" : ""} /> Ô Excel đã nhân 2 sẵn${anyGt24 ? " (bắt buộc)" : ""}</label>`
+          : "";
+        const activeSummary = activeDates.length
+          ? `Đang bật ${activeDates.length} ngày lễ x2 (${activeDates.map((d) => d.slice(8) + "/" + d.slice(5, 7)).join(", ")}) · +${totalHolBonus.toFixed(2)}h lễ`
+          : "Chưa chọn ngày lễ x2 (bấm ngày bên dưới để bật/tắt)";
+        let chips = "";
+        for (let d = 1; d <= days; d++) {
+          const dIso = `${year}-${pad(month)}-${pad(d)}`;
+          const isAct = selectedHolidayDates.has(dIso);
+          const isAuto = autoDetectedHolidays.has(dIso);
+          chips += `<button type="button" class="holiday-chip${isAct ? " is-active" : ""}${isAuto ? " is-auto" : ""}" data-hol-date="${dIso}" aria-pressed="${isAct ? "true" : "false"}" title="${isAuto ? "Tự nhận diện từ Excel · " : ""}Bật/tắt Lễ x2 ngày ${pad(d)}/${pad(month)}">${pad(d)}</button>`;
+        }
+        bar.innerHTML = `<div class="holidaybar-top"><div class="holidaybar-title">Ngày lễ x2</div><div class="holiday-meta"><span>${esc(activeSummary)}</span>${dedoubleToggleHtml}</div></div><div class="holiday-days">${chips}</div>`;
+        bar.querySelectorAll("[data-hol-date]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const dIso = btn.dataset.holDate;
+            if (selectedHolidayDates.has(dIso)) selectedHolidayDates.delete(dIso);
+            else selectedHolidayDates.add(dIso);
+            calculate();
+          });
+        });
+        const dedChk = bar.querySelector("#holDedoubleToggle");
+        if (dedChk && !anyGt24) {
+          dedChk.addEventListener("change", () => {
+            for (const [d] of autoEntries) {
+              holidayAlreadyMultipliedOverride.set(d, dedChk.checked);
+            }
+            calculate();
+          });
+        }
       }
 
       function currentDailyRows() {
@@ -8730,13 +9246,16 @@
         let cols;
         let tableClass = "";
         if (activeTab === "calendar") {
-          // Chỉ hiện đúng thứ tự cần chấm: ID | Tên | ngày 1..31 | Tổng giờ
+          // Chỉ hiện đúng thứ tự cần chấm: ID | Tên | ngày 1..31 | Tổng giờ (+ Lễ x2 nếu có)
           const days = new Date(result.year, result.month, 0).getDate();
+          const hasHol = (result.holidayDates || []).length > 0;
           cols = [
             "ID Người",
             "Tên",
+            ...(hasHol ? ["Mã vị trí"] : []),
             ...Array.from({ length: days }, (_, i) => String(i + 1)),
             "Tổng giờ",
+            ...(hasHol ? ["Giờ lễ x2", "Tổng giờ tính lương"] : []),
           ];
           tableClass = "calendar-view";
         } else if (activeTab === "daily") {
@@ -8747,6 +9266,7 @@
             "Chi nhánh hồ sơ",
             "Team",
             "Hình thức",
+            "Mã vị trí",
             "Giờ công chuẩn hồ sơ",
             "Giờ công",
             "Giờ OT",
@@ -8783,12 +9303,16 @@
                 let v = r[c] ?? "";
                 if (c === "Cảnh báo" && v)
                   v = `<span class="pill warn">${esc(v)}</span>`;
-                else if (c === "Hình thức" && v) v = workTypeBadge(v, false);
+                else if ((c === "Hình thức" || c === "Mã vị trí") && v)
+                  v = workTypeBadge(v, false);
                 else if (
                   ((c === "Giờ công" || c === "Giờ OT") &&
                     activeTab === "daily") ||
                   (activeTab === "calendar" &&
-                    (/^\d+$/.test(c) || c === "Tổng giờ"))
+                    (/^\d+$/.test(c) ||
+                      c === "Tổng giờ" ||
+                      c === "Giờ lễ x2" ||
+                      c === "Tổng giờ tính lương"))
                 )
                   v = Number(v || 0).toFixed(2);
                 else v = esc(v);
@@ -8902,6 +9426,10 @@
       async function loadFile(file) {
         try {
           rawFileName = file.name || "";
+          selectedHolidayDates = new Set();
+          autoDetectedHolidays = new Map();
+          holidayAlreadyMultipliedOverride = new Map();
+          lastHolidaySeedKey = "";
           const ab = await readFileAsArrayBufferCompat(file);
           let punches = [];
           if (/\.xlsx$/i.test(rawFileName)) {
@@ -9285,11 +9813,19 @@
           '"/></worksheet>';
         return x;
       }
-      function calendarSheetXml(rows, month, year) {
+      function calendarSheetXml(rows, month, year, holidayDates = []) {
         if (!rows.length) return sheetXml([]);
-        const days = new Date(year, month, 0).getDate(),
-          lastCol = colName(6 + days),
-          totalCol = colName(6 + days);
+        const days = new Date(year, month, 0).getDate();
+        const periodPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+        const holDaySet = new Set(
+          (Array.isArray(holidayDates) ? holidayDates : [])
+            .filter((d) => String(d).startsWith(periodPrefix))
+            .map((d) => Number(String(d).slice(8, 10)))
+            .filter((d) => Number.isInteger(d) && d >= 1 && d <= days),
+        );
+        const hasHol = holDaySet.size > 0;
+        const endColIdx = hasHol ? 8 + days : 6 + days;
+        const lastCol = colName(endColIdx);
         const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         let x =
           xmlDeclSa +
@@ -9297,10 +9833,10 @@
         x +=
           '<sheetViews><sheetView workbookViewId="0"><pane xSplit="5" ySplit="4" topLeftCell="F5" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>';
         x +=
-          '<cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="9" customWidth="1"/><col min="3" max="3" width="25" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="20" customWidth="1"/><col min="6" max="37" width="7" customWidth="1"/><col min="38" max="38" width="11" customWidth="1"/></cols>';
+          '<cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="9" customWidth="1"/><col min="3" max="3" width="25" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="20" customWidth="1"/><col min="6" max="37" width="7" customWidth="1"/><col min="38" max="40" width="13" customWidth="1"/></cols>';
         x += "<sheetData>";
         x += `<row r="1" ht="24" customHeight="1">${cellXml("A1", `BẢNG GIỜ CÔNG THÁNG ${String(month).padStart(2, "0")}/${year}`, 2)}</row>`;
-        x += `<row r="2">${cellXml("A2", "Giờ công theo từng nhân viên và từng ngày", 10)}</row>`;
+        x += `<row r="2">${cellXml("A2", hasHol ? "Giờ công theo từng nhân viên và từng ngày (đã gồm thông tin Ngày lễ x2)" : "Giờ công theo từng nhân viên và từng ngày", 10)}</row>`;
         x +=
           '<row r="3">' +
           cellXml("A3", "STT", 3) +
@@ -9310,10 +9846,16 @@
           cellXml("E3", "Loại ca", 3);
         for (let d = 1; d <= days; d++) {
           const dt = new Date(year, month - 1, d),
-            st = dt.getDay() === 0 || dt.getDay() === 6 ? 9 : 4;
-          x += cellXml(colName(5 + d) + `3`, wd[dt.getDay()], st);
+            isHol = holDaySet.has(d),
+            st = isHol || dt.getDay() === 0 || dt.getDay() === 6 ? 9 : 4;
+          x += cellXml(colName(5 + d) + "3", isHol ? wd[dt.getDay()] + " (Lễ)" : wd[dt.getDay()], st);
         }
-        x += cellXml(colName(6 + days) + "3", "TOTAL", 3) + "</row>";
+        x += cellXml(colName(6 + days) + "3", "TOTAL", 3);
+        if (hasHol) {
+          x += cellXml(colName(7 + days) + "3", "LE x2", 9);
+          x += cellXml(colName(8 + days) + "3", "TONG LUONG", 3);
+        }
+        x += "</row>";
         x +=
           '<row r="4">' +
           cellXml("A4", "", 3) +
@@ -9323,10 +9865,16 @@
           cellXml("E4", "", 3);
         for (let d = 1; d <= days; d++) {
           const dt = new Date(year, month - 1, d),
-            st = dt.getDay() === 0 || dt.getDay() === 6 ? 9 : 4;
-          x += cellXml(colName(5 + d) + "4", d, st);
+            isHol = holDaySet.has(d),
+            st = isHol || dt.getDay() === 0 || dt.getDay() === 6 ? 9 : 4;
+          x += cellXml(colName(5 + d) + "4", isHol ? `${d} (x2)` : d, st);
         }
-        x += cellXml(colName(6 + days) + "4", "Giờ", 3) + "</row>";
+        x += cellXml(colName(6 + days) + "4", "Giờ gốc", 3);
+        if (hasHol) {
+          x += cellXml(colName(7 + days) + "4", "Giờ Lễ x2", 9);
+          x += cellXml(colName(8 + days) + "4", "Tổng tính lương", 3);
+        }
+        x += "</row>";
         rows.forEach((r, idx) => {
           const rr = 5 + idx;
           x += `<row r="${rr}">`;
@@ -9335,14 +9883,17 @@
             cellXml("B" + rr, r["ID Người"], 7) +
             cellXml("C" + rr, r["Tên"], 7) +
             cellXml("D" + rr, r["Bộ phận"], 7) +
-            cellXml("E" + rr, r["Loại ca"], 7);
+            cellXml("E" + rr, r["Các ca đã đi"] || r["Loại ca"] || "", 7);
           for (let d = 1; d <= days; d++) {
             const v = Number(r[String(d)] || 0);
             x += cellXml(colName(5 + d) + rr, v, v === 0 ? 5 : 6);
           }
-          x +=
-            cellXml(colName(6 + days) + rr, Number(r["Tổng giờ"] || 0), 8) +
-            "</row>";
+          x += cellXml(colName(6 + days) + rr, Number(r["Tổng giờ"] || 0), 8);
+          if (hasHol) {
+            x += cellXml(colName(7 + days) + rr, Number(r["Giờ lễ x2"] || 0), 6);
+            x += cellXml(colName(8 + days) + rr, Number(r["Tổng giờ tính lương"] || r["Tổng giờ"] || 0), 8);
+          }
+          x += "</row>";
         });
         const tr = 5 + rows.length;
         x +=
@@ -9358,20 +9909,32 @@
           );
           x += cellXml(colName(5 + d) + tr, sum, 8);
         }
-        x +=
-          cellXml(
-            colName(6 + days) + tr,
-            num(rows.reduce((a, r) => a + Number(r["Tổng giờ"] || 0), 0)),
+        x += cellXml(
+          colName(6 + days) + tr,
+          num(rows.reduce((a, r) => a + Number(r["Tổng giờ"] || 0), 0)),
+          8,
+        );
+        if (hasHol) {
+          x += cellXml(
+            colName(7 + days) + tr,
+            num(rows.reduce((a, r) => a + Number(r["Giờ lễ x2"] || 0), 0)),
             8,
-          ) + "</row>";
+          );
+          x += cellXml(
+            colName(8 + days) + tr,
+            num(rows.reduce((a, r) => a + Number(r["Tổng giờ tính lương"] || r["Tổng giờ"] || 0), 0)),
+            8,
+          );
+        }
+        x += "</row>";
         x +=
           '</sheetData><autoFilter ref="A4:' +
-          colName(6 + days) +
+          lastCol +
           (tr - 1) +
           '"/><mergeCells count="2"><mergeCell ref="A1:' +
-          colName(6 + days) +
+          lastCol +
           '1"/><mergeCell ref="A2:' +
-          colName(6 + days) +
+          lastCol +
           '2"/></mergeCells></worksheet>';
         return x;
       }
@@ -9420,7 +9983,7 @@
             name: `xl/worksheets/sheet${i + 1}.xml`,
             data:
               s[2] === "calendar"
-                ? calendarSheetXml(s[1], result.month, result.year)
+                ? calendarSheetXml(s[1], result.month, result.year, result.holidayDates || [])
                 : sheetXml(s[1]),
           }),
         );
@@ -9434,9 +9997,9 @@
       (() => {
         const bar = document.createElement("div");
         bar.style.cssText =
-          "position:sticky;top:0;padding:16px;background:#164e40;color:white;z-index:10000";
+          "position:sticky;top:0;padding:12px 14px;background:#164e40;color:white;z-index:10000;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px";
         bar.innerHTML =
-          '<button id="gasSend">Gửi công vào bảng lương</button> <span id="gasStatus" role="status">Chọn đúng quán (NVK, LVT, CLT, CTDM) trước khi gửi.</span>';
+          '<button id="gasSend" style="min-height:40px">Gửi công vào bảng lương</button> <span id="gasStatus" role="status" style="font-size:13px;line-height:1.4">Chọn đúng quán (NVK, LVT, CLT, CTDM) trước khi gửi.</span>';
         document.body.prepend(bar);
         let pending = null,
           canImportAttendance = true,
@@ -9508,6 +10071,9 @@
                 period:
                   result.year + "-" + String(result.month).padStart(2, "0"),
                 detail: result.detail,
+                holidayDates: Array.isArray(result.holidayDates)
+                  ? result.holidayDates
+                  : [],
                 replace: true,
               },
             },

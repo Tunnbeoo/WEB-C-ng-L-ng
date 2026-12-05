@@ -250,6 +250,7 @@ function dqResolveUserAccess_(u) {
         "hub",
         "overview",
         "payroll",
+        "reconcile",
         "payments",
         "requests",
         "attendance",
@@ -264,6 +265,7 @@ function dqResolveUserAccess_(u) {
           "hub",
           "overview",
           "payroll",
+          "reconcile",
           "payments",
           "requests",
           "attendance",
@@ -276,6 +278,7 @@ function dqResolveUserAccess_(u) {
             "hub",
             "overview",
             "payroll",
+            "reconcile",
             "requests",
             "attendance",
             "accounts",
@@ -289,6 +292,7 @@ function dqResolveUserAccess_(u) {
             ? [
                 "overview",
                 "payroll",
+                "reconcile",
                 "requests",
                 "attendance",
                 "accounts",
@@ -311,6 +315,7 @@ function dqResolveUserAccess_(u) {
       canViewHub: isOwner || isAccountant || isManager,
       canViewOverview: isOwner || isAccountant || isManager || isSupervisor,
       canViewPayroll: isPortalUser,
+      canReconcile: isOwner || isAccountant || isManager || isSupervisor,
       canViewPayments: isOwner || isAccountant,
       canEditTerms: isOwner || isAccountant || isManager || isSupervisor,
       canImportSalary: isOwner || isAccountant || isManager || isSupervisor,
@@ -738,6 +743,61 @@ const DQWEB = (() => {
     const total = new Date(Date.UTC(y, m, 0)).getUTCDate();
     return mode === "full" ? total : total - 2;
   }
+  const DQ_POSITION_CODES = ["PT", "PT1", "PT2", "PT3", "PT4", "TC", "FT", "OL"];
+  function dqNormalizePositionCode_(v) {
+    const raw = String(v ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/^(PT)\s*-?\s*([1-4])$/, "$1$2");
+    return DQ_POSITION_CODES.includes(raw) ? raw : "";
+  }
+  function dqNormalizeHolidayDates_(rawList, month) {
+    if (!Array.isArray(rawList)) return [];
+    const maxDay = month ? standardDays(month, "full") : 31;
+    const out = [];
+    const seen = new Set();
+    for (const item of rawList) {
+      const dStr = String(item || "").trim();
+      if (!/^20\d{2}-\d{2}-\d{2}$/.test(dStr)) continue;
+      if (month && !dStr.startsWith(month + "-")) continue;
+      const dayNum = Number(dStr.slice(8, 10));
+      if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > maxDay) continue;
+      if (!seen.has(dStr)) {
+        seen.add(dStr);
+        out.push(dStr);
+      }
+    }
+    return out.sort();
+  }
+  function dqSanitizeShifts_(rawShifts, fallbackShift) {
+    if (!Array.isArray(rawShifts) || !rawShifts.length) return [];
+    const fb = String(fallbackShift || "Ca").trim().slice(0, 120) || "Ca";
+    const out = [];
+    for (let i = 0; i < rawShifts.length; i++) {
+      const s = rawShifts[i];
+      if (!s || typeof s !== "object") continue;
+      if (s.hours == null || String(s.hours).trim() === "") continue;
+      const hVal = Number(s.hours);
+      if (!Number.isFinite(hVal) || hVal < 0 || hVal > 24) continue;
+      const hours = Math.round(hVal * 100) / 100;
+      let ot = 0;
+      if (s.ot != null && String(s.ot).trim() !== "") {
+        const otNum = Number(s.ot);
+        if (Number.isFinite(otNum) && otNum >= 0 && otNum <= 24) {
+          ot = Math.round(Math.min(24 - hours, otNum) * 100) / 100;
+        }
+      }
+      const shift = String(s.shift ?? "").trim().slice(0, 120) || fb;
+      const inStr = String(s.in ?? "").trim().slice(0, 10);
+      const outStr = String(s.out ?? "").trim().slice(0, 10);
+      const entry = { shift, hours };
+      if (ot > 0) entry.ot = ot;
+      if (inStr) entry.in = inStr;
+      if (outStr) entry.out = outStr;
+      out.push(entry);
+    }
+    return out;
+  }
   function text(v, max = 120) {
     ensure(
       typeof v === "string" && v.trim().length > 0 && v.length <= max,
@@ -880,6 +940,9 @@ const DQWEB = (() => {
           : !adjusted
             ? warning
             : undefined;
+      const posCode = dqNormalizePositionCode_(
+        row["Mã vị trí"] ?? row.positionCode ?? "",
+      );
       return {
         key,
         id,
@@ -894,6 +957,7 @@ const DQWEB = (() => {
           ? { rawRegular, rawOt }
           : {}),
         ...(rawWarning !== undefined ? { rawWarning } : {}),
+        ...(posCode ? { positionCode: posCode } : {}),
         adjusted,
         adjustmentNote: adjNote,
         warning,
@@ -902,10 +966,12 @@ const DQWEB = (() => {
         out: String(row["Giờ ra"] || "").slice(0, 10),
       };
     });
+    const holidayDates = dqNormalizeHolidayDates_(input.holidayDates, month);
     return {
       branch,
       period: month,
       rows,
+      ...(holidayDates.length ? { holidayDates } : {}),
       importedAt: new Date().toISOString(),
       published: false,
     };
@@ -922,6 +988,27 @@ const DQWEB = (() => {
       "Công chuẩn phải là đủ tháng hoặc trừ 2 ngày.",
     );
     ensure(["normal", "stay"].includes(ftKind), "Loại FT không hợp lệ.");
+    const positionCode = dqNormalizePositionCode_(v.positionCode);
+    const holidayDates = Array.isArray(v.holidayDates)
+      ? dqNormalizeHolidayDates_(v.holidayDates, "")
+      : [];
+    const hasStdDays =
+      v.standardDays !== undefined &&
+      v.standardDays !== null &&
+      v.standardDays !== "";
+    const stdDaysVal = hasStdDays
+      ? Math.round(amount(Number(v.standardDays), "Ngày công chuẩn", 31) * 100) / 100
+      : null;
+    if (stdDaysVal !== null) {
+      ensure(stdDaysVal >= 1, "Ngày công chuẩn phải từ 1 đến 31 ngày.");
+    }
+    const hasOtherBonus =
+      v.otherBonus !== undefined &&
+      v.otherBonus !== null &&
+      v.otherBonus !== "";
+    const otherBonusVal = hasOtherBonus
+      ? amount(Number(v.otherBonus), "Thưởng / Bù khác")
+      : 0;
     return {
       type: v.type,
       ftKind,
@@ -936,6 +1023,10 @@ const DQWEB = (() => {
       tetReserve: amount(v.tetReserve ?? 0, "Lương giữ Tết tháng này"),
       socialInsurance: amount(v.socialInsurance ?? 0, "BHXH tháng này"),
       aiaInsurance: amount(v.aiaInsurance ?? 0, "Bảo hiểm AIA tháng này"),
+      ...(otherBonusVal > 0 ? { otherBonus: otherBonusVal } : {}),
+      ...(stdDaysVal !== null ? { standardDays: stdDaysVal } : {}),
+      ...(positionCode ? { positionCode } : {}),
+      ...(holidayDates.length ? { holidayDates } : {}),
       note: String(v.note || "").slice(0, 1000),
     };
   }
@@ -972,7 +1063,10 @@ const DQWEB = (() => {
     const rows = Array.isArray(pregroupedRows)
         ? pregroupedRows
         : batch.rows.filter((r) => r.key === key),
-      days = standardDays(batch.period, terms?.daysMode),
+      days =
+        Number(terms?.standardDays) > 0
+          ? Number(terms.standardDays)
+          : standardDays(batch.period, terms?.daysMode),
       regular = rows.reduce((a, r) => a + r.regular, 0),
       rawOt = rows.reduce((a, r) => a + r.ot, 0),
       adjustedOt = rows
@@ -1006,21 +1100,50 @@ const DQWEB = (() => {
         ? otRateForTerms(batch.period, terms, true)
         : 0
       : otRateForTerms(batch.period, terms, false);
+    const rawHolidayList =
+      Array.isArray(terms?.holidayDates) && terms.holidayDates.length
+        ? terms.holidayDates
+        : Array.isArray(batch?.holidayDates) && batch.holidayDates.length
+          ? batch.holidayDates
+          : [];
+    const holidayDates = dqNormalizeHolidayDates_(rawHolidayList, batch.period);
+    const holidaySet = holidayDates.length ? new Set(holidayDates) : null;
+    let holidayBonusHours = 0,
+      holidayBonusOtHours = 0;
+    if (holidaySet) {
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (r && holidaySet.has(r.date)) {
+          holidayBonusHours += Number(r.regular) || 0;
+          if (!isFT12 || r.adjusted) {
+            holidayBonusOtHours += Number(r.ot) || 0;
+          }
+        }
+      }
+    }
     let base = null,
       overtime = null,
+      holidayPay = 0,
       estimate = null;
     if (!problems.length) {
-      base = Math.round(
-        regular *
-          (terms.type === "hourly"
-            ? terms.rate
-            : terms.rate / days / terms.hoursPerDay),
-      );
+      const hourlyBaseRate =
+        terms.type === "hourly"
+          ? terms.rate
+          : terms.rate / days / terms.hoursPerDay;
+      base = Math.round(regular * hourlyBaseRate);
       overtime = isFT12 && !(ot > 0) ? 0 : Math.round(ot * effectiveOtRate);
+      holidayPay = holidaySet
+        ? Math.round(
+            holidayBonusHours * hourlyBaseRate +
+              holidayBonusOtHours * effectiveOtRate,
+          )
+        : 0;
       estimate =
         base +
         overtime +
-        terms.allowance -
+        holidayPay +
+        terms.allowance +
+        (terms.otherBonus ?? 0) -
         terms.advance -
         terms.adjustment -
         (terms.heldSalary ?? 0) -
@@ -1030,11 +1153,12 @@ const DQWEB = (() => {
     }
     if (
       !problems.length &&
-      ![base, overtime, estimate].every(Number.isFinite)
+      ![base, overtime, holidayPay, estimate].every(Number.isFinite)
     ) {
       problems.push("Chưa tính được lương từ dữ liệu hiện tại");
       base = null;
       overtime = null;
+      holidayPay = 0;
       estimate = null;
     }
     const batchHist = Array.isArray(batch.attendanceHistory)
@@ -1058,6 +1182,10 @@ const DQWEB = (() => {
       })
       .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
       .slice(0, 50);
+    const rowPosCode =
+      dqNormalizePositionCode_(terms?.positionCode) ||
+      rows.map((r) => dqNormalizePositionCode_(r?.positionCode)).find(Boolean) ||
+      null;
     return {
       key,
       name: rows[0]?.name,
@@ -1071,6 +1199,11 @@ const DQWEB = (() => {
       warnings,
       problems,
       terms: terms || null,
+      positionCode: rowPosCode,
+      holidayDates,
+      holidayBonusHours:
+        Math.round((holidayBonusHours + holidayBonusOtHours) * 100) / 100,
+      holidayPay,
       base,
       overtime,
       estimate,
@@ -1838,6 +1971,12 @@ const DQWEB = (() => {
       !Array.isArray(db.deletedEmployees)
         ? db.deletedEmployees
         : {};
+    db.employeeAliases =
+      db.employeeAliases &&
+      typeof db.employeeAliases === "object" &&
+      !Array.isArray(db.employeeAliases)
+        ? db.employeeAliases
+        : {};
     db.audit = Array.isArray(db.audit) ? db.audit : [];
     for (const [k, b] of Object.entries(seed.batches || {})) {
       if (!db.batches[k]) db.batches[k] = b;
@@ -1993,6 +2132,7 @@ const DQWEB = (() => {
           salaryProfiles: {},
           employeeGroups: {},
           deletedEmployees: {},
+          employeeAliases: {},
           audit: [],
         },
         false,
@@ -2321,6 +2461,7 @@ const DQWEB = (() => {
           "/api/admin/delete-user",
           "/api/admin/employee-group",
           "/api/admin/delete-employee",
+          "/api/admin/merge-employee",
           "/api/admin/import",
           "/api/admin/attendance-edit",
           "/api/admin/terms",
@@ -2707,6 +2848,73 @@ const DQWEB = (() => {
       write(d);
       return { ok: true, ...change };
     }
+    if (action === "/api/admin/merge-employee") {
+      requirePerm("canEditGroups", "Bạn không có quyền gộp nhân sự / tài khoản.");
+      requirePerm("canManageAccounts", "Bạn không có quyền gộp nhân sự / tài khoản.");
+      const rawSource = String(b.sourceKey || "").trim();
+      const rawTarget = String(b.targetKey || "").trim();
+      ensure(
+        rawSource && rawSource.includes("|") && rawTarget && rawTarget.includes("|"),
+        "Thiếu Quán + ID của nhân sự nguồn hoặc nhân sự đích.",
+      );
+      const sParts = rawSource.split("|");
+      const tParts = rawTarget.split("|");
+      const sBranch = ensureBranchAllowed(sParts[0]);
+      const tBranch = ensureBranchAllowed(tParts[0]);
+      ensure(
+        sBranch === tBranch,
+        "Chỉ được gộp hai nhân sự trong cùng một chi nhánh (" + sBranch + " ≠ " + tBranch + ").",
+      );
+      const sId = sParts.slice(1).join("|").trim();
+      const tId = tParts.slice(1).join("|").trim();
+      ensure(sId && tId, "Thiếu ID nhân viên.");
+      const sourceKey = sBranch + "|" + sId;
+      const targetKey = tBranch + "|" + tId;
+      ensure(sourceKey !== targetKey, "Không thể gộp một nhân sự với chính mình.");
+      const allGroups = dqEmployeeGroups_(d);
+      const sourceKnown = allGroups.find((p) => p.key === sourceKey);
+      const targetKnown = allGroups.find((p) => p.key === targetKey);
+      ensure(sourceKnown, "Không tìm thấy nhân sự bị gộp (" + sourceKey + ") trong danh sách.");
+      ensure(targetKnown, "Không tìm thấy nhân sự đích (" + targetKey + ") trong danh sách.");
+      if (!uAccess.isGlobal && uAccess.teamScope === "inside") {
+        ensure(
+          targetKnown.team === "inside" &&
+            (!sourceKnown.team || sourceKnown.team === "inside"),
+          "Quản lý bếp chỉ được gộp nhân viên thuộc Team trong (Bếp).",
+        );
+      }
+      const sourceUsers = (d.users || []).filter((x) => x && x.key === sourceKey);
+      for (const lu of sourceUsers) {
+        const la = dqResolveUserAccess_(lu);
+        ensure(
+          lu.id !== u.id,
+          "Không thể gộp đi nhân sự đang gắn với tài khoản của chính bạn. Hãy đảo chiều giữ tài khoản của bạn làm chính.",
+        );
+        ensure(
+          !la.isRootOwner,
+          "Không thể gộp đi nhân sự gắn với tài khoản chủ hệ thống.",
+        );
+        ensure(
+          !la.isPortalUser,
+          "Nhân sự bị gộp đang gắn với tài khoản quản trị (" +
+            lu.id +
+            "). Hãy chọn tài khoản quản trị làm tài khoản chính (đảo chiều).",
+        );
+      }
+      const strategy =
+        b.strategy === "prefer_source" ? "prefer_source" : "prefer_target";
+      const displayName = b.displayName ? text(b.displayName, 120) : "";
+      const change = dqMergeEmployee_(
+        d,
+        sourceKnown,
+        targetKnown,
+        { strategy, displayName },
+        u.id,
+      );
+      record(d, u.id, "merge-employee", JSON.stringify(change));
+      write(d);
+      return { ok: true, ...change };
+    }
     if (action === "/api/admin/state") {
       const allGroups = dqEmployeeGroups_(d);
       const teamByKey = new Map(allGroups.map((g) => [g.key, g.team]));
@@ -2780,8 +2988,17 @@ const DQWEB = (() => {
               })
               .slice(-100)
               .reverse();
+      const scopedAliases = {};
+      for (const [aliasKey, info] of Object.entries(d.employeeAliases || {})) {
+        if (!info || !info.targetKey) continue;
+        const br = String(info.targetKey || aliasKey).split("|")[0];
+        if (allowedSet.has(br) && inTeamScope(info.targetKey)) {
+          scopedAliases[aliasKey] = info;
+        }
+      }
       return {
         employeeGroups: scopedGroups,
+        employeeAliases: scopedAliases,
         users: scopedUsers,
         salaryProfiles: scopedProfiles,
         batches: scopedBatches,
@@ -2849,6 +3066,9 @@ const DQWEB = (() => {
         });
         if (d.deletedEmployees && d.deletedEmployees[r.key]) {
           delete d.deletedEmployees[r.key];
+        }
+        if (d.employeeAliases && d.employeeAliases[r.key]) {
+          delete d.employeeAliases[r.key];
         }
       }
       if (ready.length) {
@@ -2932,6 +3152,9 @@ const DQWEB = (() => {
       target.revision = random();
       if (d.deletedEmployees && d.deletedEmployees[target.key]) {
         delete d.deletedEmployees[target.key];
+      }
+      if (d.employeeAliases && d.employeeAliases[target.key]) {
+        delete d.employeeAliases[target.key];
       }
       record(
         d,
@@ -3044,6 +3267,9 @@ const DQWEB = (() => {
         userObj.key = key;
         if (d.deletedEmployees && d.deletedEmployees[key]) {
           delete d.deletedEmployees[key];
+        }
+        if (d.employeeAliases && d.employeeAliases[key]) {
+          delete d.employeeAliases[key];
         }
       }
       d.users.push(userObj);
@@ -3377,6 +3603,40 @@ const DQWEB = (() => {
         !d.batches[key] || b.replace === true,
         "Cần xác nhận thay công tháng này.",
       );
+      if (d.employeeAliases && Object.keys(d.employeeAliases).length) {
+        const canonicalNameByKey = new Map();
+        for (const r of batch.rows || []) {
+          if (r && r.key && !d.employeeAliases[r.key] && !canonicalNameByKey.has(r.key)) {
+            canonicalNameByKey.set(r.key, r.name);
+          }
+        }
+        const dedupRows = [];
+        const slotIdx = new Map();
+        for (const r of batch.rows || []) {
+          if (!r || !r.key) continue;
+          const resolvedKey = dqResolveEmployeeAlias_(d, r.key);
+          const isAliased = resolvedKey !== r.key;
+          const resolvedId = resolvedKey.split("|").slice(1).join("|");
+          const resolvedName =
+            (isAliased &&
+              (canonicalNameByKey.get(resolvedKey) ||
+                d.salaryProfiles?.[resolvedKey]?.name ||
+                d.employeeGroups?.[resolvedKey]?.name)) ||
+            r.name;
+          const nextRow = isAliased
+            ? { ...r, key: resolvedKey, id: resolvedId, name: resolvedName }
+            : r;
+          const slot = nextRow.key + "|" + nextRow.date;
+          if (slotIdx.has(slot)) {
+            const prevIdx = slotIdx.get(slot);
+            if (!isAliased) dedupRows[prevIdx] = nextRow;
+          } else {
+            slotIdx.set(slot, dedupRows.length);
+            dedupRows.push(nextRow);
+          }
+        }
+        batch.rows = dedupRows;
+      }
       d.batches[key] = batch;
       if (d.deletedEmployees) {
         const seenRowName = new Map();
@@ -3470,6 +3730,12 @@ const DQWEB = (() => {
             existing.ot = 0;
             existing.total = r2(rawH);
           }
+          if (Array.isArray(existing.rawShifts) && existing.rawShifts.length > 1) {
+            existing.shifts = existing.rawShifts;
+          } else {
+            delete existing.shifts;
+          }
+          delete existing.rawShifts;
           existing.adjusted = false;
           existing.adjustmentNote = "";
           delete existing.adjustedBy;
@@ -3526,11 +3792,20 @@ const DQWEB = (() => {
           item.in !== undefined ? String(item.in || "").slice(0, 10) : undefined;
         const outVal =
           item.out !== undefined ? String(item.out || "").slice(0, 10) : undefined;
+        const editedShifts = Array.isArray(item.shifts)
+          ? dqSanitizeShifts_(
+              item.shifts,
+              shiftVal !== undefined ? shiftVal : existing?.shift || "Điều chỉnh thủ công",
+            )
+          : null;
         if (existing) {
           if (existing.rawRegular == null) existing.rawRegular = existing.regular;
           if (existing.rawOt == null) existing.rawOt = existing.ot;
           if (existing.rawWarning == null) existing.rawWarning = existing.warning || "";
           if (existing.rawHours == null) existing.rawHours = existing.total;
+          if (existing.rawShifts == null && Array.isArray(existing.shifts)) {
+            existing.rawShifts = existing.shifts;
+          }
           const prevReg = existing.regular,
             prevOt = existing.ot,
             prevWarn = existing.warning || "";
@@ -3543,6 +3818,11 @@ const DQWEB = (() => {
           existing.adjustmentNote =
             note || existing.adjustmentNote || "Điều chỉnh giờ công trực tiếp";
           if (shiftVal !== undefined) existing.shift = shiftVal;
+          if (editedShifts && editedShifts.length > 1) {
+            existing.shifts = editedShifts;
+          } else {
+            delete existing.shifts;
+          }
           if (inVal !== undefined) existing.in = inVal;
           if (outVal !== undefined) existing.out = outVal;
           if (item.clearWarning !== false) existing.warning = "";
@@ -3607,6 +3887,7 @@ const DQWEB = (() => {
             adjustmentNote: addReason,
             warning: "",
             shift: shiftVal || "Điều chỉnh thủ công",
+            ...(editedShifts && editedShifts.length > 1 ? { shifts: editedShifts } : {}),
             in: inVal || "",
             out: outVal || "",
             history: [histEntry],
@@ -3675,7 +3956,46 @@ const DQWEB = (() => {
       }
       const oldTerms = d.terms[month + "|" + key] || null;
       const now = new Date().toISOString();
-      d.terms[month + "|" + key] = { ...validateTerms(b.terms), updatedAt: now };
+      const posCodeVal =
+        b.terms?.positionCode !== undefined
+          ? b.terms.positionCode
+          : b.positionCode !== undefined
+            ? b.positionCode
+            : oldTerms?.positionCode;
+      const holidayDatesVal =
+        b.terms?.holidayDates !== undefined
+          ? b.terms.holidayDates
+          : b.holidayDates !== undefined
+            ? b.holidayDates
+            : oldTerms?.holidayDates;
+      const nextDaysMode = b.terms?.daysMode ?? oldTerms?.daysMode ?? "minus2";
+      const stdDaysVal =
+        b.terms?.standardDays !== undefined
+          ? b.terms.standardDays
+          : b.standardDays !== undefined
+            ? b.standardDays
+            : oldTerms && nextDaysMode === (oldTerms.daysMode ?? "minus2")
+              ? oldTerms.standardDays
+              : undefined;
+      const otherBonusVal =
+        b.terms?.otherBonus !== undefined
+          ? b.terms.otherBonus
+          : b.otherBonus !== undefined
+            ? b.otherBonus
+            : oldTerms?.otherBonus;
+      const termsInput = {
+        ...(b.terms || {}),
+        ...(posCodeVal !== undefined ? { positionCode: posCodeVal } : {}),
+        ...(holidayDatesVal !== undefined ? { holidayDates: holidayDatesVal } : {}),
+        ...(stdDaysVal !== undefined ? { standardDays: stdDaysVal } : {}),
+        ...(otherBonusVal !== undefined ? { otherBonus: otherBonusVal } : {}),
+      };
+      d.terms[month + "|" + key] = { ...validateTerms(termsInput), updatedAt: now };
+      if (Array.isArray(b.holidayDates) && b.applyHolidayDatesToBatch === true) {
+        const nextBatchHol = dqNormalizeHolidayDates_(b.holidayDates, month);
+        if (nextBatchHol.length) batch.holidayDates = nextBatchHol;
+        else delete batch.holidayDates;
+      }
       batch.published = false;
       batch.publishedAt = null;
       batch.updatedAt = now;
@@ -3741,6 +4061,8 @@ const DQWEB = (() => {
       const applyToTerms = b.applyToTerms !== false,
         importDeductions = b.importDeductions === true,
         importAttendance = b.importAttendance === true,
+        batchHolidayDates = dqNormalizeHolidayDates_(b.holidayDates, month),
+        hasBatchHolidayProp = Array.isArray(b.holidayDates),
         sourceName = text(b.source || "Bảng lương tháng " + month, 120),
         now = new Date().toISOString();
       if (importAttendance) {
@@ -3758,7 +4080,20 @@ const DQWEB = (() => {
         termsCount = 0,
         batchRowsCount = 0;
       const touchedBatches = new Set(),
-        attendanceByBranch = {};
+        attendanceByBranch = {},
+        attendanceSlotIndex = new Map(),
+        attendanceHasKey = new Set();
+      const upsertAttendanceRow = (brKey, rowObj) => {
+        attendanceByBranch[brKey] = attendanceByBranch[brKey] || [];
+        const slotKey = brKey + "|" + rowObj.key + "|" + rowObj.date;
+        if (attendanceSlotIndex.has(slotKey)) {
+          attendanceByBranch[brKey][attendanceSlotIndex.get(slotKey)] = rowObj;
+        } else {
+          attendanceSlotIndex.set(slotKey, attendanceByBranch[brKey].length);
+          attendanceByBranch[brKey].push(rowObj);
+        }
+        attendanceHasKey.add(brKey + "|" + rowObj.key);
+      };
       const slugIdLocal = (nm) =>
         String(nm || "")
           .normalize("NFD")
@@ -3780,6 +4115,18 @@ const DQWEB = (() => {
         map.set(dk, arr);
       };
       dqEmployeeGroups_(d).forEach((g) => pushDir(knownByBranchName, g.branch, g.key, g.name));
+      const aliasTargetByBranchName = new Map();
+      for (const [aliasKey, info] of Object.entries(d.employeeAliases || {})) {
+        if (!info || !info.targetKey) continue;
+        const aBr = String(aliasKey).split("|")[0];
+        const resolved = dqResolveEmployeeAlias_(d, info.targetKey);
+        if (aBr && info.sourceNameFold && resolved) {
+          const dk = aBr + "|" + info.sourceNameFold;
+          const arr = aliasTargetByBranchName.get(dk) || [];
+          if (!arr.includes(resolved)) arr.push(resolved);
+          aliasTargetByBranchName.set(dk, arr);
+        }
+      }
       Object.values(d.batches || {}).forEach((bt) => {
         (bt.rows || []).forEach((rw) => {
           allBatchKeys.add(rw.key);
@@ -3809,7 +4156,12 @@ const DQWEB = (() => {
           if (rowBranch !== "CTDM" && cands.length === 1) {
             rawEmpId = cands[0].split("|").slice(1).join("|");
           } else {
-            rawEmpId = slugIdLocal(r.name);
+            const aliasCands = aliasTargetByBranchName.get(dirKey) || [];
+            if (aliasCands.length === 1) {
+              rawEmpId = aliasCands[0].split("|").slice(1).join("|");
+            } else {
+              rawEmpId = slugIdLocal(r.name);
+            }
           }
         }
         let key = employeeKey(rowBranch, rawEmpId);
@@ -3821,6 +4173,7 @@ const DQWEB = (() => {
             if (cands.length === 1) key = cands[0];
           }
         }
+        key = dqResolveEmployeeAlias_(d, key);
         const idPart = key.split("|").slice(1).join("|"),
           empName = text(r.name || idPart, 120),
           rawGroup = String(r.group || r.team || "").trim().toUpperCase(),
@@ -3840,8 +4193,12 @@ const DQWEB = (() => {
               : team === "outside"
                 ? "TEAM NGOÀI"
                 : String(r.group || prevProfile?.group || "").trim().slice(0, 40),
+          rawPos = dqNormalizePositionCode_(
+            r.positionCode || r.level || r.employment || "",
+          ),
           type =
             r.type === "hourly" ||
+            ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(rawPos) ||
             String(r.employment || "").toUpperCase() === "PT"
               ? "hourly"
               : "monthly",
@@ -3852,9 +4209,13 @@ const DQWEB = (() => {
               ? amount(Number(r.hoursPerDay ?? 9), "Giờ chuẩn/ngày", 24)
               : 0,
           ftKind =
-            type === "monthly" && (r.ftKind === "stay" || hoursPerDay >= 12)
+            type === "monthly" &&
+            (r.ftKind === "stay" || rawPos === "OL" || hoursPerDay >= 12)
               ? "stay"
-              : "normal";
+              : "normal",
+          positionCode =
+            rawPos ||
+            (type === "hourly" ? "PT" : ftKind === "stay" ? "OL" : "FT");
         d.salaryProfiles[key] = {
           key,
           branch: rowBranch,
@@ -3863,6 +4224,7 @@ const DQWEB = (() => {
           group: groupLabel,
           ...(team ? { team } : {}),
           employment,
+          positionCode,
           type,
           hoursPerDay,
           ftKind,
@@ -3883,6 +4245,7 @@ const DQWEB = (() => {
             name: empName,
             team,
             employment,
+            positionCode,
             source: sourceName,
             sourcePeriod: month,
             updatedAt: now,
@@ -3895,22 +4258,75 @@ const DQWEB = (() => {
             pickNum = (field) =>
               importDeductions && r[field] != null && r[field] !== ""
                 ? Number(r[field])
-                : Number(prev[field] ?? 0);
+                : Number(prev[field] ?? 0),
+            rowHolidayDates = dqNormalizeHolidayDates_(
+              Array.isArray(r.holidayDates)
+                ? r.holidayDates
+                : hasBatchHolidayProp
+                  ? batchHolidayDates
+                  : prev.holidayDates,
+              month,
+            ),
+            monthFullDays = standardDays(month, "full"),
+            rawStdDays =
+              r.standardDays !== undefined &&
+              r.standardDays !== null &&
+              r.standardDays !== ""
+                ? Number(r.standardDays)
+                : prev.standardDays !== undefined && prev.standardDays !== null
+                  ? Number(prev.standardDays)
+                  : null,
+            validStdDays =
+              rawStdDays !== null &&
+              Number.isFinite(rawStdDays) &&
+              rawStdDays >= 1 &&
+              rawStdDays <= 31
+                ? Math.round(rawStdDays * 100) / 100
+                : null,
+            daysModeVal =
+              r.daysMode === "full" || r.daysMode === "minus2"
+                ? r.daysMode
+                : validStdDays === monthFullDays
+                  ? "full"
+                  : validStdDays === monthFullDays - 2
+                    ? "minus2"
+                    : prev.daysMode || "minus2",
+            customStdDays =
+              validStdDays !== null &&
+              validStdDays !== standardDays(month, daysModeVal)
+                ? validStdDays
+                : null,
+            rawOtherBonus =
+              importDeductions && r.otherBonus != null && r.otherBonus !== ""
+                ? Number(r.otherBonus)
+                : Number(prev.otherBonus ?? 0),
+            otherBonusVal =
+              Number.isFinite(rawOtherBonus) && rawOtherBonus > 0
+                ? rawOtherBonus
+                : 0,
+            negBonusAdj =
+              Number.isFinite(rawOtherBonus) && rawOtherBonus < 0
+                ? Math.abs(rawOtherBonus)
+                : 0;
           d.terms[slot] = {
             ...validateTerms({
               type,
               ftKind,
-              daysMode: r.daysMode || prev.daysMode || "minus2",
+              daysMode: daysModeVal,
               rate,
               hoursPerDay,
               otRate: prev.otRate ?? null,
               allowance: pickNum("allowance"),
               advance: pickNum("advance"),
-              adjustment: pickNum("adjustment"),
+              adjustment: pickNum("adjustment") + negBonusAdj,
               heldSalary: pickNum("heldSalary"),
               tetReserve: pickNum("tetReserve"),
               socialInsurance: pickNum("socialInsurance"),
               aiaInsurance: pickNum("aiaInsurance"),
+              ...(otherBonusVal > 0 ? { otherBonus: otherBonusVal } : {}),
+              ...(customStdDays !== null ? { standardDays: customStdDays } : {}),
+              positionCode,
+              ...(rowHolidayDates.length ? { holidayDates: rowHolidayDates } : {}),
               note: text(
                 r.note ||
                   prev.note ||
@@ -3923,6 +4339,13 @@ const DQWEB = (() => {
           termsCount++;
           const batchKey = month + "|" + rowBranch;
           if (d.batches[batchKey] && !d.batches[batchKey].locked) {
+            if (hasBatchHolidayProp) {
+              if (batchHolidayDates.length) {
+                d.batches[batchKey].holidayDates = batchHolidayDates;
+              } else {
+                delete d.batches[batchKey].holidayDates;
+              }
+            }
             d.batches[batchKey].published = false;
             d.batches[batchKey].publishedAt = null;
             d.batches[batchKey].updatedAt = now;
@@ -3930,45 +4353,64 @@ const DQWEB = (() => {
           }
         }
         if (importAttendance && (Array.isArray(r.dailyHours) || Number(r.regularHours || 0) >= 0)) {
-          attendanceByBranch[rowBranch] = attendanceByBranch[rowBranch] || [];
           const shiftLabel =
             (team === "inside" ? "TEAM TRONG" : team === "outside" ? "TEAM NGOÀI" : "Củi") +
             " · " +
-            (type === "monthly" ? "FT " + hoursPerDay + "h" : "PT theo giờ");
+            (type === "monthly" ? positionCode + " " + hoursPerDay + "h" : positionCode + " theo giờ");
+          const maxMonthDays = standardDays(month, "full");
           let addedForPerson = 0;
           for (const dh of (Array.isArray(r.dailyHours) ? r.dailyHours : [])) {
             const dStr = String(dh?.date || "").trim();
-            const hVal = Number(dh?.hours || 0);
             if (
               !/^20\d{2}-\d{2}-\d{2}$/.test(dStr) ||
-              !dStr.startsWith(month + "-") ||
-              !Number.isFinite(hVal) ||
-              hVal <= 0 ||
-              hVal > 24
+              !dStr.startsWith(month + "-")
             )
               continue;
-            attendanceByBranch[rowBranch].push({
+            const dayNum = Number(dStr.slice(8, 10));
+            if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > maxMonthDays)
+              continue;
+            if (dh?.hours == null || dh?.hours === "" || String(dh.hours).trim() === "")
+              continue;
+            const hVal = Number(dh.hours);
+            if (!Number.isFinite(hVal) || hVal < 0 || hVal > 24)
+              continue;
+            const regVal = Math.round(hVal * 100) / 100;
+            let otVal = 0;
+            if (dh?.ot != null && dh?.ot !== "" && String(dh.ot).trim() !== "") {
+              const rawOt = Number(dh.ot);
+              if (Number.isFinite(rawOt) && rawOt >= 0 && rawOt <= 24) {
+                otVal = Math.round(Math.min(24 - regVal, rawOt) * 100) / 100;
+              }
+            }
+            const totalVal = Math.round((regVal + otVal) * 100) / 100;
+            const inStr = String(dh?.in ?? "").trim().slice(0, 10);
+            const outStr = String(dh?.out ?? "").trim().slice(0, 10);
+            const dhShift = String(dh?.shift ?? "").trim().slice(0, 200) || shiftLabel;
+            const shiftsArr = dqSanitizeShifts_(dh?.shifts, dhShift);
+            upsertAttendanceRow(rowBranch, {
               key,
               id: idPart,
               branch: rowBranch,
               name: empName,
               date: dStr,
-              regular: Math.round(hVal * 100) / 100,
-              ot: 0,
-              total: Math.round(hVal * 100) / 100,
-              rawHours: Math.round(hVal * 100) / 100,
+              regular: regVal,
+              ot: otVal,
+              total: totalVal,
+              rawHours: totalVal,
+              positionCode,
               adjusted: false,
               adjustmentNote: "",
               warning: "",
-              shift: shiftLabel,
-              in: "",
-              out: "",
+              shift: dhShift,
+              ...(shiftsArr.length > 1 ? { shifts: shiftsArr } : {}),
+              in: inStr,
+              out: outStr,
             });
             addedForPerson++;
           }
-          if (!addedForPerson) {
+          if (!addedForPerson && !attendanceHasKey.has(rowBranch + "|" + key)) {
             const summaryHrs = Math.max(0, Math.round(Number(r.regularHours || 0) * 100) / 100);
-            attendanceByBranch[rowBranch].push({
+            upsertAttendanceRow(rowBranch, {
               key,
               id: idPart,
               branch: rowBranch,
@@ -3978,6 +4420,7 @@ const DQWEB = (() => {
               ot: 0,
               total: summaryHrs,
               rawHours: summaryHrs,
+              positionCode,
               adjusted: false,
               adjustmentNote: "",
               warning: "",
@@ -3997,6 +4440,7 @@ const DQWEB = (() => {
             branch: brKey,
             period: month,
             rows: rowsList,
+            ...(batchHolidayDates.length ? { holidayDates: batchHolidayDates } : {}),
             importedAt: now,
             published: false,
             publishedAt: null,
@@ -4076,6 +4520,17 @@ const DQWEB = (() => {
           ? src.deletedEmployees
           : {};
       d.deletedEmployees = d.deletedEmployees || {};
+      d.employeeAliases = d.employeeAliases || {};
+      const srcAliases =
+        src.employeeAliases &&
+        typeof src.employeeAliases === "object" &&
+        !Array.isArray(src.employeeAliases)
+          ? src.employeeAliases
+          : {};
+      for (const [k, val] of Object.entries(srcAliases)) {
+        if (!val || typeof val !== "object" || !val.targetKey) continue;
+        if (!d.employeeAliases[k] || overwrite) d.employeeAliases[k] = val;
+      }
       for (const [k, val] of Object.entries(srcDeleted)) {
         if (!val || typeof val !== "object") continue;
         if (!d.deletedEmployees[k] || overwrite) d.deletedEmployees[k] = val;
@@ -43562,6 +44017,7 @@ function doPost(e) {
         "/api/admin/delete-user",
         "/api/admin/employee-group",
         "/api/admin/delete-employee",
+        "/api/admin/merge-employee",
         "/api/admin/import",
         "/api/admin/attendance-edit",
         "/api/admin/terms",
@@ -43695,9 +44151,16 @@ function dqEmployeeGroups_(db) {
     )
       sources.set(p.key, p);
   });
-  return Object.entries(names).map(([key, name]) => {
+  return Object.entries(names).map(([key, rawName]) => {
     const source = sources.get(key),
       override = db.employeeGroups?.[key];
+    const name =
+      override &&
+      override.name &&
+      Array.isArray(override.prevNameFolds) &&
+      override.prevNameFolds.includes(dqGroupFold_(rawName))
+        ? override.name
+        : rawName;
     const g =
       override && dqGroupFold_(override.name) === dqGroupFold_(name)
         ? override
@@ -43765,6 +44228,368 @@ function dqDeleteEmployee_(db, known, actor) {
     removedGroup,
     removedProfile,
     removedUsers,
+  };
+}
+function dqResolveEmployeeAlias_(db, key) {
+  const aliases = db && db.employeeAliases;
+  if (!aliases || !key) return key;
+  let cur = String(key);
+  const visited = new Set([cur]);
+  for (let i = 0; i < 10; i++) {
+    const entry = aliases[cur];
+    const next = entry && entry.targetKey ? String(entry.targetKey) : "";
+    if (!next || visited.has(next)) break;
+    visited.add(next);
+    cur = next;
+  }
+  return cur;
+}
+function dqIsSyntheticSummaryRow_(r) {
+  if (!r || typeof r !== "object") return false;
+  const shift = String(r.shift || "");
+  if (
+    shift.includes("Tổng công từ bảng lương") ||
+    shift.includes("Không phát sinh công")
+  )
+    return true;
+  if (Number(r.total || 0) > 24 || Number(r.regular || 0) > 24) return true;
+  return false;
+}
+function dqMergeEmployee_(db, sourceKnown, targetKnown, opts, actor) {
+  const sourceKey = sourceKnown.key;
+  const targetKey = targetKnown.key;
+  const branch = targetKey.split("|")[0];
+  const targetId = targetKey.split("|").slice(1).join("|");
+  const strategy =
+    opts && opts.strategy === "prefer_source"
+      ? "prefer_source"
+      : "prefer_target";
+  const finalName =
+    (opts && String(opts.displayName || "").trim()) ||
+    targetKnown.name ||
+    sourceKnown.name ||
+    targetId;
+  const now = new Date().toISOString();
+
+  // 1. Batches (attendance rows + history) — skip locked periods
+  const migratedPeriods = [];
+  const skippedLockedPeriods = [];
+  let movedRows = 0;
+  let overwrittenRows = 0;
+  for (const batch of Object.values(db.batches || {})) {
+    if (!batch || batch.branch !== branch || !Array.isArray(batch.rows)) continue;
+    const srcRows = batch.rows.filter((r) => r && r.key === sourceKey);
+    const tgtRows = batch.rows.filter((r) => r && r.key === targetKey);
+    if (!srcRows.length && !tgtRows.length) continue;
+    if (batch.locked) {
+      if (srcRows.length) skippedLockedPeriods.push(batch.period);
+      continue;
+    }
+    const otherRows = batch.rows.filter(
+      (r) => !r || (r.key !== sourceKey && r.key !== targetKey),
+    );
+    const rewrittenTarget = tgtRows.map((r) => ({ ...r, name: finalName }));
+    const rewrittenSource = srcRows.map((r) => ({
+      ...r,
+      key: targetKey,
+      id: targetId,
+      name: finalName,
+    }));
+    let mergedPersonRows = [];
+    const srcOnlySummary =
+      rewrittenSource.length === 1 && dqIsSyntheticSummaryRow_(rewrittenSource[0]);
+    const tgtOnlySummary =
+      rewrittenTarget.length === 1 && dqIsSyntheticSummaryRow_(rewrittenTarget[0]);
+    const tgtHasDaily = rewrittenTarget.length > 0 && !tgtOnlySummary;
+    const srcHasDaily = rewrittenSource.length > 0 && !srcOnlySummary;
+
+    if (!rewrittenSource.length) {
+      mergedPersonRows = rewrittenTarget;
+    } else if (!rewrittenTarget.length) {
+      mergedPersonRows = rewrittenSource;
+      movedRows += rewrittenSource.length;
+    } else if (srcOnlySummary && tgtHasDaily) {
+      if (strategy === "prefer_source") {
+        mergedPersonRows = rewrittenSource;
+        overwrittenRows += rewrittenSource.length;
+      } else {
+        mergedPersonRows = rewrittenTarget;
+      }
+    } else if (tgtOnlySummary && Number(rewrittenTarget[0].total || 0) === 0 && (srcHasDaily || Number(rewrittenSource[0]?.total || 0) > 0)) {
+      mergedPersonRows = rewrittenSource;
+      movedRows += rewrittenSource.length;
+    } else if (tgtOnlySummary && srcHasDaily) {
+      if (strategy === "prefer_source") {
+        mergedPersonRows = rewrittenSource;
+        movedRows += rewrittenSource.length;
+      } else {
+        mergedPersonRows = rewrittenTarget;
+      }
+    } else {
+      const byDate = new Map();
+      for (const r of rewrittenTarget) {
+        byDate.set(r.date, r);
+      }
+      for (const r of rewrittenSource) {
+        if (!byDate.has(r.date)) {
+          byDate.set(r.date, r);
+          movedRows++;
+        } else if (strategy === "prefer_source") {
+          byDate.set(r.date, r);
+          overwrittenRows++;
+        }
+      }
+      mergedPersonRows = [...byDate.values()].sort((a, b) =>
+        String(a.date || "").localeCompare(String(b.date || "")),
+      );
+    }
+
+    batch.rows = otherRows.concat(mergedPersonRows);
+    if (Array.isArray(batch.attendanceHistory)) {
+      for (const h of batch.attendanceHistory) {
+        if (h && h.key === sourceKey) {
+          h.key = targetKey;
+          h.id = targetId;
+          h.name = finalName;
+        } else if (h && h.key === targetKey) {
+          h.name = finalName;
+        }
+      }
+    }
+    if (srcRows.length) {
+      batch.updatedAt = now;
+      migratedPeriods.push(batch.period);
+    }
+  }
+
+  // 2. Terms — migrate unlocked periods
+  db.terms = db.terms || {};
+  let migratedTerms = 0;
+  for (const [slot, val] of Object.entries(db.terms)) {
+    if (!slot.endsWith("|" + sourceKey)) continue;
+    const per = slot.slice(0, slot.length - sourceKey.length - 1);
+    if (db.batches?.[per + "|" + branch]?.locked) {
+      if (!skippedLockedPeriods.includes(per)) skippedLockedPeriods.push(per);
+      continue;
+    }
+    const targetSlot = per + "|" + targetKey;
+    const curTarget = db.terms[targetSlot];
+    const shouldTakeSource =
+      !curTarget ||
+      strategy === "prefer_source" ||
+      (!(Number(curTarget.rate || 0) > 0) && Number(val?.rate || 0) > 0);
+    if (shouldTakeSource) {
+      db.terms[targetSlot] = { ...val, updatedAt: now };
+    }
+    delete db.terms[slot];
+    migratedTerms++;
+  }
+
+  // 3. Salary Profiles
+  db.salaryProfiles = db.salaryProfiles || {};
+  const srcProf = db.salaryProfiles[sourceKey];
+  const tgtProf = db.salaryProfiles[targetKey];
+  if (srcProf) {
+    const shouldTakeProf =
+      !tgtProf ||
+      strategy === "prefer_source" ||
+      (!(Number(tgtProf.rate || 0) > 0) && Number(srcProf.rate || 0) > 0);
+    if (shouldTakeProf) {
+      db.salaryProfiles[targetKey] = {
+        ...srcProf,
+        key: targetKey,
+        branch,
+        id: targetId,
+        name: finalName,
+        updatedAt: now,
+        updatedBy: actor,
+      };
+    } else if (tgtProf) {
+      tgtProf.name = finalName;
+      tgtProf.updatedAt = now;
+      tgtProf.updatedBy = actor;
+    }
+    delete db.salaryProfiles[sourceKey];
+  } else if (tgtProf) {
+    tgtProf.name = finalName;
+    tgtProf.updatedAt = now;
+    tgtProf.updatedBy = actor;
+  }
+
+  // 4. Employee Groups
+  db.employeeGroups = db.employeeGroups || {};
+  const mergedTeam =
+    strategy === "prefer_source"
+      ? sourceKnown.team || targetKnown.team || ""
+      : targetKnown.team || sourceKnown.team || "";
+  const mergedEmp =
+    strategy === "prefer_source"
+      ? sourceKnown.employment || targetKnown.employment || ""
+      : targetKnown.employment || sourceKnown.employment || "";
+  const prevNameFolds = [
+    ...new Set(
+      [
+        ...(Array.isArray(db.employeeGroups[targetKey]?.prevNameFolds)
+          ? db.employeeGroups[targetKey].prevNameFolds
+          : []),
+        ...(Array.isArray(db.employeeGroups[sourceKey]?.prevNameFolds)
+          ? db.employeeGroups[sourceKey].prevNameFolds
+          : []),
+        dqGroupFold_(targetKnown.name || ""),
+        dqGroupFold_(sourceKnown.name || ""),
+        dqGroupFold_(finalName),
+      ].filter(Boolean),
+    ),
+  ];
+  const nameChanged =
+    dqGroupFold_(finalName) !== dqGroupFold_(targetKnown.name || "");
+  if (
+    mergedTeam ||
+    mergedEmp ||
+    nameChanged ||
+    db.employeeGroups[targetKey] ||
+    db.employeeGroups[sourceKey]
+  ) {
+    db.employeeGroups[targetKey] = {
+      ...(db.employeeGroups[targetKey] || {}),
+      key: targetKey,
+      name: finalName,
+      team: mergedTeam,
+      employment: mergedEmp,
+      prevNameFolds,
+      source: "Gộp nhân sự từ " + sourceKey,
+      updatedAt: now,
+      updatedBy: actor,
+    };
+  }
+  delete db.employeeGroups[sourceKey];
+
+  // 5. Retention Openings & Refunds
+  if (db.retentionOpenings && db.retentionOpenings[sourceKey]) {
+    if (!db.retentionOpenings[targetKey] || strategy === "prefer_source") {
+      db.retentionOpenings[targetKey] = db.retentionOpenings[sourceKey];
+    }
+    delete db.retentionOpenings[sourceKey];
+  }
+  if (db.retentionRefunds) {
+    for (const [slot, val] of Object.entries(db.retentionRefunds)) {
+      if (!slot.endsWith("|" + sourceKey)) continue;
+      const per = slot.slice(0, slot.length - sourceKey.length - 1);
+      if (db.batches?.[per + "|" + branch]?.locked) {
+        if (!skippedLockedPeriods.includes(per)) skippedLockedPeriods.push(per);
+        continue;
+      }
+      const targetSlot = per + "|" + targetKey;
+      if (!db.retentionRefunds[targetSlot] || strategy === "prefer_source") {
+        db.retentionRefunds[targetSlot] = val;
+      }
+      delete db.retentionRefunds[slot];
+    }
+  }
+
+  // 6. Payments, Requests, Notifications
+  let migratedPayments = 0;
+  for (const p of db.payments || []) {
+    if (!p || p.key !== sourceKey) continue;
+    if (db.batches?.[p.period + "|" + branch]?.locked) {
+      if (p.period && !skippedLockedPeriods.includes(p.period)) {
+        skippedLockedPeriods.push(p.period);
+      }
+      continue;
+    }
+    p.key = targetKey;
+    if (p.name) p.name = finalName;
+    p.mergedFrom = p.mergedFrom || sourceKey;
+    migratedPayments++;
+  }
+  let migratedRequests = 0;
+  for (const r of db.requests || []) {
+    if (!r || r.key !== sourceKey) continue;
+    r.key = targetKey;
+    if (r.name) r.name = finalName;
+    migratedRequests++;
+  }
+  for (const n of db.notifications || []) {
+    if (n && n.target === sourceKey) {
+      n.target = targetKey;
+    }
+  }
+
+  // 7. Users (login accounts)
+  db.users = Array.isArray(db.users) ? db.users : [];
+  const targetUsers = db.users.filter((u) => u && u.key === targetKey);
+  const sourceUsers = db.users.filter((u) => u && u.key === sourceKey);
+  let removedUsers = [];
+  let relinkedUsers = [];
+  if (targetUsers.length > 0) {
+    for (const tu of targetUsers) {
+      tu.name = finalName;
+      tu.updatedAt = now;
+    }
+    if (sourceUsers.length > 0) {
+      removedUsers = sourceUsers.map((u) => u.id);
+      db.users = db.users.filter((u) => !u || u.key !== sourceKey);
+    }
+  } else if (sourceUsers.length > 0) {
+    const keepUser =
+      sourceUsers.find((u) => u.active && !u.pending) || sourceUsers[0];
+    keepUser.key = targetKey;
+    keepUser.name = finalName;
+    keepUser.updatedAt = now;
+    relinkedUsers = [keepUser.id];
+    const extras = sourceUsers.filter((u) => u !== keepUser);
+    if (extras.length) {
+      removedUsers = extras.map((u) => u.id);
+      const extraSet = new Set(extras);
+      db.users = db.users.filter((u) => !extraSet.has(u));
+    }
+  }
+
+  // 8. DeletedEmployees & EmployeeAliases (with path compression)
+  db.deletedEmployees = db.deletedEmployees || {};
+  db.deletedEmployees[sourceKey] = {
+    key: sourceKey,
+    name: sourceKnown.name || "",
+    nameFold: dqGroupFold_(sourceKnown.name || ""),
+    deletedAt: now,
+    deletedBy: actor,
+    mergedInto: targetKey,
+  };
+  if (db.deletedEmployees[targetKey]) {
+    delete db.deletedEmployees[targetKey];
+  }
+  db.employeeAliases = db.employeeAliases || {};
+  for (const [k, info] of Object.entries(db.employeeAliases)) {
+    if (info && info.targetKey === sourceKey) {
+      info.targetKey = targetKey;
+    }
+  }
+  if (db.employeeAliases[targetKey]) {
+    delete db.employeeAliases[targetKey];
+  }
+  db.employeeAliases[sourceKey] = {
+    targetKey,
+    sourceName: sourceKnown.name || "",
+    sourceNameFold: dqGroupFold_(sourceKnown.name || ""),
+    mergedAt: now,
+    mergedBy: actor,
+  };
+
+  return {
+    sourceKey,
+    sourceName: sourceKnown.name || "",
+    targetKey,
+    targetName: finalName,
+    strategy,
+    migratedPeriods: migratedPeriods.sort(),
+    skippedLockedPeriods: skippedLockedPeriods.sort(),
+    movedRows,
+    overwrittenRows,
+    migratedTerms,
+    migratedPayments,
+    migratedRequests,
+    removedUsers,
+    relinkedUsers,
   };
 }
 
