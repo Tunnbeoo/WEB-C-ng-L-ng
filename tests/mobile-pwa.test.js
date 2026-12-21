@@ -191,6 +191,92 @@ async function run() {
       assert.strictEqual(bad.ok, false);
       assert.ok(bad.error);
     });
+
+    await check("6. HR team 'maintenance' (Sửa chữa), branch transfer & 3 resign workflows (paused / resigned_approved / quit_abrupt)", async () => {
+      const post = async (action, payload = {}, token = "local-mock-token") => {
+        const res = await request(
+          port,
+          "POST",
+          "/api/exec",
+          JSON.stringify({ action, payload, token }),
+          { "Content-Type": "text/plain;charset=utf-8" },
+        );
+        assert.strictEqual(res.status, 200);
+        const parsed = JSON.parse(res.body);
+        assert.strictEqual(parsed.ok, true, `${action} failed: ${parsed.error}`);
+        return parsed.data;
+      };
+
+      await post("/api/reset-mock");
+      await post("/api/admin/import", {
+        branch: "NVK",
+        period: "2026-12",
+        employees: [
+          { key: "NVK|101", id: "101", name: "Nguyen Sua Chua", regular: 8, ot: 0, estimate: 240000, employment: "FT" },
+          { key: "NVK|102", id: "102", name: "Tran Tam Nghi", regular: 8, ot: 0, estimate: 240000, employment: "FT" },
+          { key: "NVK|103", id: "103", name: "Le Nghi Duyet", regular: 8, ot: 0, estimate: 240000, employment: "FT" },
+          { key: "NVK|104", id: "104", name: "Pham Nghi Ngang", regular: 8, ot: 0, estimate: 240000, employment: "FT" },
+        ],
+      });
+      await post("/api/admin/publish", { branch: "NVK", period: "2026-12", published: true });
+
+      // 1) Maintenance team & branch transfer
+      await post("/api/admin/employee-group", { key: "NVK|101", team: "maintenance", employment: "FT" });
+      const transferRes = await post("/api/admin/hr/profile", {
+        empKey: "NVK|101",
+        confirmed: true,
+        profile: { team: "maintenance", branch: "LVT", transferNote: "Ho tro LVT" },
+      });
+      assert.strictEqual(transferRes.profile.team, "maintenance");
+      assert.strictEqual(transferRes.profile.branch, "LVT");
+      assert.strictEqual(transferRes.profile.transferredFrom, "NVK");
+
+      // 2) Tạm nghỉ (paused) -> keeps all data
+      const pauseRes = await post("/api/admin/hr/profile", {
+        empKey: "NVK|102",
+        confirmed: true,
+        profile: { status: "on_leave", resignType: "paused" },
+      });
+      assert.strictEqual(pauseRes.profile.status, "on_leave");
+      assert.strictEqual(pauseRes.profile.resignType, "paused");
+
+      // 3) Nghỉ đã duyệt (resigned_approved) -> moves out of active HR, auto-removes from payroll once fully paid
+      const resApp = await post("/api/admin/hr/profile", {
+        empKey: "NVK|103",
+        confirmed: true,
+        profile: { status: "resigned", resignType: "resigned_approved", leaveDate: "2026-12-21" },
+      });
+      assert.strictEqual(resApp.profile.status, "resigned");
+      const stBeforePay = await post("/api/admin/state");
+      const emp103 = stBeforePay.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|103");
+      assert.ok(emp103 && emp103.estimate > 0, "resigned_approved keeps salary before payment");
+
+      await post("/api/admin/payment", {
+        branch: "NVK",
+        employeeId: "103",
+        period: "2026-12",
+        amount: emp103.estimate,
+        date: "2026-12-21",
+        operationId: "mob_test_settle_103",
+        confirmed: true,
+      });
+      const prof103After = await post("/api/admin/hr/profile", { empKey: "NVK|103" });
+      assert.strictEqual(prof103After.profile.settledAndRemovedFromPayroll, true);
+      const stAfterPay = await post("/api/admin/state");
+      const emp103After = stAfterPay.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|103");
+      assert.strictEqual(emp103After, undefined, "settled resigned_approved employee removed from payroll");
+
+      // 4) Nghỉ ngang (quit_abrupt) -> drops unpaid salary & deletes HR/group
+      await post("/api/admin/delete-employee", {
+        key: "NVK|104",
+        confirmed: true,
+        dropUnpaidSalary: true,
+        reason: "quit_abrupt",
+      });
+      const stAfterQuit = await post("/api/admin/state");
+      const emp104After = stAfterQuit.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|104");
+      assert.strictEqual(emp104After, undefined, "quit_abrupt drops unpaid salary from unlocked batch");
+    });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

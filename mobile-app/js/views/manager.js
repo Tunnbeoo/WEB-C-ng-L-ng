@@ -9,10 +9,11 @@ import {
   fmtTime,
   fmtVnd,
   initials,
+  teamLabel,
 } from "../format.js";
 import { getApiUrl, isNativeApp, postAction, setApiUrl } from "../api.js";
 
-const MGR_TABS = [
+const ALL_MGR_TABS = [
   {
     id: "overview",
     label: "Tổng quan",
@@ -26,11 +27,13 @@ const MGR_TABS = [
   {
     id: "payroll",
     label: "Bảng lương",
+    perm: "canViewPayroll",
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M16 14h2"/></svg>`,
   },
   {
     id: "hr",
     label: "Nhân sự",
+    perm: "canViewHr",
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
   },
   {
@@ -40,26 +43,68 @@ const MGR_TABS = [
   },
 ];
 
+function teamBadgeHtml(team) {
+  if (team === "inside") return `<span class="badge badge-info">Team trong</span>`;
+  if (team === "outside") return `<span class="badge badge-success">Team ngoài</span>`;
+  if (team === "maintenance") return `<span class="badge badge-violet">Sửa chữa</span>`;
+  return `<span class="badge badge-neutral">Chưa phân</span>`;
+}
+
+function statusBadgeHtml(item) {
+  if (item.status === "on_leave") return `<span class="badge badge-warning">Tạm nghỉ</span>`;
+  if (item.status === "resigned") {
+    return item.settledAndRemovedFromPayroll
+      ? `<span class="badge badge-neutral">Đã nghỉ · Đã tất toán</span>`
+      : `<span class="badge badge-error">Đã nghỉ · Chờ tất toán</span>`;
+  }
+  return `<span class="badge badge-success">Đang làm</span>`;
+}
+
 export function renderManagerApp(root, ctx) {
   let tab = "overview";
-  let moreSub = "menu"; // menu | deductions | payments | requests | audit | settings
+  let moreSub = "menu";
   let branch = "ALL";
   let period = "";
   let search = "";
-  let teamFilter = "all"; // all | inside | outside
+  let teamFilter = "all"; // all | inside | outside | maintenance
   let empTypeFilter = "all"; // all | FT | PT | OL
+  let hrStatusTab = "active"; // active | on_leave | resigned
   let onlyDebt = false;
-  let dedStatus = "pending"; // pending | confirmed | rejected
+  let dedStatus = "pending";
   let dedCat = "all";
+
+  const perms = ctx.user?.permissions || {};
+  const canEditHr = !!(perms.canEditHrFull || perms.canEditGroups || ctx.user?.isGlobal);
+  const canDeleteHr = !!(perms.canEditHrFull || perms.canManageAccounts || ctx.user?.isGlobal);
+  const canPay = !!(perms.canPay || ctx.user?.isGlobal);
+  const allowedBranches =
+    Array.isArray(ctx.user?.branches) && ctx.user.branches.length
+      ? ctx.user.branches
+      : ["NVK", "LVT", "CLT", "CTDM"];
+
+  const visibleTabs = ALL_MGR_TABS.filter((t) => !t.perm || perms[t.perm] !== false || ctx.user?.isGlobal);
 
   function getBatches() {
     return Array.isArray(ctx.data?.state?.batches) ? ctx.data.state.batches : [];
   }
 
+  function getHrListRaw() {
+    const profiles = ctx.data?.hrProfiles?.items || ctx.data?.hrProfiles?.profiles;
+    if (Array.isArray(profiles) && profiles.length) return profiles;
+    return Array.isArray(ctx.data?.state?.employeeGroups) ? ctx.data.state.employeeGroups : [];
+  }
+
+  function getHrMap() {
+    const m = new Map();
+    for (const p of getHrListRaw()) {
+      if (p && p.key) m.set(p.key, p);
+    }
+    return m;
+  }
+
   function getPeriods() {
     const set = new Set(getBatches().map((b) => b.period).filter(Boolean));
-    const cur = new Date().toISOString().slice(0, 7);
-    set.add(cur);
+    set.add(new Date().toISOString().slice(0, 7));
     return [...set].sort().reverse();
   }
 
@@ -77,14 +122,27 @@ export function renderManagerApp(root, ctx) {
 
   function getScopedBatches() {
     const p = getActivePeriod();
-    return getBatches().filter((b) => (!p || b.period === p) && (branch === "ALL" || b.branch === branch));
+    return getBatches().filter(
+      (b) => (!p || b.period === p) && allowedBranches.includes(b.branch) && (branch === "ALL" || b.branch === branch),
+    );
   }
 
   function getScopedEmployees() {
+    const hrMap = getHrMap();
     const out = [];
     for (const b of getScopedBatches()) {
       for (const e of b.employees || []) {
-        out.push({ ...e, branch: b.branch, period: b.period, batch: b });
+        const hr = hrMap.get(e.key) || {};
+        out.push({
+          ...e,
+          team: hr.team || e.team || "",
+          status: hr.status || "active",
+          resignType: hr.resignType || "",
+          transferredFrom: hr.transferredFrom || "",
+          branch: b.branch,
+          period: b.period,
+          batch: b,
+        });
       }
     }
     return out;
@@ -104,55 +162,105 @@ export function renderManagerApp(root, ctx) {
     });
   }
 
+  function getFilteredHrList() {
+    const q = search.trim().toLowerCase();
+    return getHrListRaw().filter((item) => {
+      const br = item.branch || String(item.key || "").split("|")[0];
+      if (!allowedBranches.includes(br)) return false;
+      if (branch !== "ALL" && br !== branch) return false;
+      const st = item.status || "active";
+      if (st !== hrStatusTab) return false;
+      if (teamFilter !== "all" && String(item.team || "") !== teamFilter) return false;
+      if (empTypeFilter !== "all" && String(item.employment || "").toUpperCase() !== empTypeFilter) return false;
+      if (q) {
+        const hay = `${item.name || ""} ${item.key || ""} ${item.position || ""} ${item.phone || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
   function renderOverview() {
     const p = getActivePeriod();
     const emps = getScopedEmployees();
     const totalPayroll = emps.reduce((s, e) => s + Number(e.estimate || 0), 0);
     const totalPaid = emps.reduce((s, e) => s + Number(e.payment?.paid || 0), 0);
     const revData = ctx.data?.revenue || {};
+    const revBranches = revData.branches || revData.byBranch || {};
     const revSummary = revData.summary || {};
-    const totalRev = Number(revSummary.totalRevenue || 0);
+    const totalRev =
+      branch === "ALL"
+        ? Number(revSummary.totalRevenue || 0)
+        : Number(revBranches[branch]?.revenue || revBranches[branch]?.total || 0);
     const ratio = totalRev > 0 ? ((totalPayroll / totalRev) * 100).toFixed(1).replace(".", ",") + "%" : "—";
-    const activeHr = Array.isArray(ctx.data?.hrProfiles?.profiles)
-      ? ctx.data.hrProfiles.profiles.filter((x) => x.status !== "resigned").length
-      : emps.length;
+
+    const hrList = getHrListRaw().filter((item) => {
+      const br = item.branch || String(item.key || "").split("|")[0];
+      return allowedBranches.includes(br) && (branch === "ALL" || br === branch);
+    });
+    const activeCount = hrList.filter((x) => (x.status || "active") === "active").length;
+    const pausedCount = hrList.filter((x) => x.status === "on_leave").length;
+    const resignedCount = hrList.filter((x) => x.status === "resigned").length;
     const alerts = Array.isArray(ctx.data?.alerts?.alerts) ? ctx.data.alerts.alerts : [];
-    const allowedBranches = ctx.user?.branches || ["NVK", "LVT", "CLT", "CTDM"];
+
+    const branchStats = allowedBranches.map((br) => {
+      const b = getBatches().find((x) => x.branch === br && x.period === p);
+      const list = b?.employees || [];
+      const paySum = list.reduce((s, e) => s + Number(e.estimate || 0), 0);
+      const paidSum = list.reduce((s, e) => s + Number(e.payment?.paid || 0), 0);
+      const brRev = Number(revBranches[br]?.revenue || revBranches[br]?.total || 0);
+      const brHr = hrList.filter((x) => (x.branch || String(x.key || "").split("|")[0]) === br);
+      const brActive = brHr.filter((x) => (x.status || "active") === "active").length;
+      const brPaused = brHr.filter((x) => x.status === "on_leave").length;
+      const brResigned = brHr.filter((x) => x.status === "resigned").length;
+      return { br, b, list, paySum, paidSum, brRev, brActive, brPaused, brResigned };
+    });
+    const maxPay = Math.max(1, ...branchStats.map((x) => x.paySum), ...branchStats.map((x) => x.brRev));
 
     return `
-      <div class="kpi-grid">
+      <div class="card card-hero view-enter">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span style="font-size:12px;font-weight:600;opacity:.92;">Tổng quan ${branch === "ALL" ? `${allowedBranches.length} chi nhánh` : branchLabel(branch)} · ${escHtml(fmtPeriod(p))}</span>
+          <span class="badge" style="background:rgba(255,255,255,0.2);color:inherit;">${escHtml(ctx.user?.roleLabel || "Quản lý")}</span>
+        </div>
+        <div class="num" style="font-size:24px;font-weight:800;margin:6px 0 8px;">${escHtml(fmtVnd(totalPayroll))}</div>
+        <div class="strip-3">
+          <div class="strip-cell" style="background:rgba(255,255,255,0.16);border-color:transparent;">
+            <div class="k" style="color:inherit;opacity:.88;">Doanh thu</div>
+            <div class="v" style="color:inherit;">${escHtml(totalRev > 0 ? fmtShortVnd(totalRev) : "—")}</div>
+          </div>
+          <div class="strip-cell" style="background:rgba(255,255,255,0.16);border-color:transparent;">
+            <div class="k" style="color:inherit;opacity:.88;">CPNS / DT</div>
+            <div class="v" style="color:inherit;">${escHtml(ratio)}</div>
+          </div>
+          <div class="strip-cell" style="background:rgba(255,255,255,0.16);border-color:transparent;">
+            <div class="k" style="color:inherit;opacity:.88;">Đã trả</div>
+            <div class="v" style="color:inherit;">${escHtml(fmtShortVnd(totalPaid))}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid view-enter">
         <div class="kpi-card">
-          <span class="kpi-label">Doanh thu tháng</span>
-          <span class="kpi-value">${escHtml(totalRev > 0 ? fmtShortVnd(totalRev) : "—")}</span>
-          <span class="kpi-note">Kỳ ${escHtml(fmtPeriod(p))}</span>
+          <span class="kpi-label">Đang làm việc</span>
+          <span class="kpi-value" style="color:var(--success-text);">${activeCount}</span>
+          <span class="kpi-note">Nhân sự hoạt động</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Chi phí nhân sự</span>
-          <span class="kpi-value">${escHtml(fmtShortVnd(totalPayroll))}</span>
-          <span class="kpi-note">Đã trả: ${escHtml(fmtShortVnd(totalPaid))}</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Tỷ lệ CPNS / DT</span>
-          <span class="kpi-value">${escHtml(ratio)}</span>
-          <span class="kpi-note">${escHtml(emps.length)} nhân sự có công</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Nhân sự đang làm</span>
-          <span class="kpi-value">${escHtml(activeHr)}</span>
-          <span class="kpi-note">${escHtml(allowedBranches.length)} chi nhánh</span>
+          <span class="kpi-label">Tạm nghỉ / Đã nghỉ</span>
+          <span class="kpi-value">${pausedCount} <span style="font-size:13px;color:var(--text-muted);font-weight:500;">/ ${resignedCount}</span></span>
+          <span class="kpi-note">Tạm nghỉ · Đã nghỉ</span>
         </div>
       </div>
 
       <div class="section-head">
-        <h2 class="section-title">Theo chi nhánh</h2>
+        <h2 class="section-title">Chi tiết ${allowedBranches.length} chi nhánh được phân quyền</h2>
         <span class="section-sub">${escHtml(fmtPeriod(p))}</span>
       </div>
-      <div class="list-stack">
-        ${allowedBranches
-          .map((br) => {
-            const b = getBatches().find((x) => x.branch === br && x.period === p);
-            const list = b?.employees || [];
-            const sum = list.reduce((s, e) => s + Number(e.estimate || 0), 0);
+      <div class="list-stack view-enter">
+        ${branchStats
+          .map(({ br, b, list, paySum, paidSum, brRev, brActive, brPaused, brResigned }) => {
+            const pct = Math.min(100, Math.round((Math.max(paySum, brRev) / maxPay) * 100));
             const status = b?.locked
               ? `<span class="badge badge-info">Đã chốt</span>`
               : b?.published
@@ -160,15 +268,31 @@ export function renderManagerApp(root, ctx) {
                 : list.length
                   ? `<span class="badge badge-warning">Nháp</span>`
                   : `<span class="badge badge-neutral">Chưa nhập</span>`;
+            const brRatio = brRev > 0 ? ((paySum / brRev) * 100).toFixed(1).replace(".", ",") + "%" : "—";
             return `
               <button type="button" class="item-card clickable" data-jump-branch="${escHtml(br)}">
                 <div class="item-top">
                   <div>
                     <div class="item-title">${escHtml(BRANCH_FULL_LABELS[br] || br)}</div>
-                    <div class="item-meta num">${list.length} nhân viên · ${escHtml(fmtVnd(sum))}</div>
+                    <div class="item-meta num">${brActive} làm · ${brPaused} tạm nghỉ · ${brResigned} nghỉ</div>
                   </div>
                   ${status}
                 </div>
+                <div class="strip-3">
+                  <div class="strip-cell">
+                    <div class="k">Quỹ lương</div>
+                    <div class="v">${escHtml(fmtShortVnd(paySum))}</div>
+                  </div>
+                  <div class="strip-cell">
+                    <div class="k">Đã trả</div>
+                    <div class="v" style="color:var(--success-text);">${escHtml(fmtShortVnd(paidSum))}</div>
+                  </div>
+                  <div class="strip-cell">
+                    <div class="k">CPNS/DT</div>
+                    <div class="v">${escHtml(brRatio)}</div>
+                  </div>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
               </button>
             `;
           })
@@ -212,26 +336,45 @@ export function renderManagerApp(root, ctx) {
           <button type="button" class="chip ${teamFilter === "all" ? "active" : ""}" data-team="all">Tất cả team</button>
           <button type="button" class="chip ${teamFilter === "inside" ? "active" : ""}" data-team="inside">Team trong</button>
           <button type="button" class="chip ${teamFilter === "outside" ? "active" : ""}" data-team="outside">Team ngoài</button>
+          <button type="button" class="chip ${teamFilter === "maintenance" ? "active" : ""}" data-team="maintenance">Sửa chữa</button>
           <button type="button" class="chip ${empTypeFilter === "FT" ? "active" : ""}" data-emptype="FT">FT</button>
           <button type="button" class="chip ${empTypeFilter === "PT" ? "active" : ""}" data-emptype="PT">PT</button>
           <button type="button" class="chip ${empTypeFilter === "OL" ? "active" : ""}" data-emptype="OL">OL</button>
-          ${
-            includeDebt
-              ? `<button type="button" class="chip ${onlyDebt ? "active" : ""}" data-debt="1">Chỉ còn nợ</button>`
-              : ""
-          }
+          ${includeDebt ? `<button type="button" class="chip ${onlyDebt ? "active" : ""}" data-debt="1">Chỉ còn nợ</button>` : ""}
         </div>
       </div>
     `;
   }
 
+  function renderAttendanceCardsHtml() {
+    const emps = filterEmployees(getScopedEmployees());
+    if (!emps.length) return `<div class="card empty-state">Không tìm thấy nhân viên phù hợp.</div>`;
+    return emps
+      .map(
+        (e) => `
+      <button type="button" class="item-card clickable" data-att-key="${escHtml(e.key)}" data-att-branch="${escHtml(e.branch)}">
+        <div class="item-top">
+          <div>
+            <div class="item-title">${escHtml(e.name || e.key)}</div>
+            <div class="item-meta">${escHtml(e.key)} · ${escHtml(e.employment || "—")} · ${escHtml(teamLabel(e.team))}</div>
+          </div>
+          <span class="badge badge-neutral num">${escHtml(e.days ?? 0)} ngày</span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-k">Giờ công: <strong class="num">${escHtml(fmtHours(e.regular || 0))}</strong></span>
+          <span class="kv-v">OT: ${escHtml(fmtHours(e.ot || 0))}</span>
+        </div>
+      </button>
+    `,
+      )
+      .join("");
+  }
+
   function renderAttendance() {
     const p = getActivePeriod();
     const batches = getScopedBatches();
-    const emps = filterEmployees(getScopedEmployees());
-
     return `
-      <div class="section-head">
+      <div class="section-head view-enter">
         <h2 class="section-title">Trạng thái nhập công</h2>
         <span class="section-sub">${escHtml(fmtPeriod(p))}</span>
       </div>
@@ -256,35 +399,45 @@ export function renderManagerApp(root, ctx) {
             : `<div class="card empty-state">Chưa có file chấm công cho kỳ ${escHtml(fmtPeriod(p))}. Hãy nhập từ bản Web Desktop.</div>`
         }
       </div>
-
       ${renderFilterBar(false)}
-
-      <div class="list-stack">
-        ${
-          emps.length
-            ? emps
-                .map(
-                  (e) => `
-                <button type="button" class="item-card clickable" data-att-key="${escHtml(e.key)}" data-att-branch="${escHtml(e.branch)}">
-                  <div class="item-top">
-                    <div>
-                      <div class="item-title">${escHtml(e.name || e.key)}</div>
-                      <div class="item-meta">${escHtml(e.key)} · ${escHtml(e.employment || "—")} · ${e.team === "inside" ? "Team trong" : "Team ngoài"}</div>
-                    </div>
-                    <span class="badge badge-neutral num">${escHtml(e.days ?? 0)} ngày</span>
-                  </div>
-                  <div class="kv-row">
-                    <span class="kv-k">Giờ công: <strong class="num">${escHtml(fmtHours(e.regular || 0))}</strong></span>
-                    <span class="kv-v">OT: ${escHtml(fmtHours(e.ot || 0))}</span>
-                  </div>
-                </button>
-              `,
-                )
-                .join("")
-            : `<div class="card empty-state">Không tìm thấy nhân viên phù hợp.</div>`
-        }
-      </div>
+      <div id="mgrListContainer" class="list-stack">${renderAttendanceCardsHtml()}</div>
     `;
+  }
+
+  function renderPayrollCardsHtml() {
+    const emps = filterEmployees(getScopedEmployees());
+    if (!emps.length) return `<div class="card empty-state">Chưa có dữ liệu bảng lương cho bộ lọc hiện tại.</div>`;
+    return emps
+      .map((e) => {
+        const rem = Number(e.payment?.remaining ?? e.estimate ?? 0);
+        const paid = Number(e.payment?.paid || 0);
+        const badge =
+          rem <= 0 && Number(e.estimate || 0) > 0
+            ? `<span class="badge badge-success">Đã trả đủ</span>`
+            : paid > 0
+              ? `<span class="badge badge-warning">Trả 1 phần</span>`
+              : `<span class="badge badge-neutral">Chưa trả</span>`;
+        return `
+          <button type="button" class="item-card clickable" data-pay-key="${escHtml(e.key)}" data-pay-branch="${escHtml(e.branch)}">
+            <div class="item-top">
+              <div>
+                <div class="item-title">${escHtml(e.name || e.key)}</div>
+                <div class="item-meta">${escHtml(e.key)} · ${escHtml(e.employment || "—")} · ${escHtml(teamLabel(e.team))} · ${escHtml(e.days ?? 0)} công</div>
+              </div>
+              ${badge}
+            </div>
+            <div class="kv-row">
+              <span class="kv-k">Thực lĩnh</span>
+              <span class="kv-v money" style="color:var(--heading);">${escHtml(fmtVnd(e.estimate || 0))}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-k">Còn phải trả</span>
+              <span class="kv-v money">${escHtml(fmtVnd(rem))}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join("");
   }
 
   function renderPayroll() {
@@ -295,11 +448,10 @@ export function renderManagerApp(root, ctx) {
     const totalRem = emps.reduce((s, e) => s + Number(e.payment?.remaining ?? e.estimate ?? 0), 0);
 
     return `
-      <div class="section-head">
+      <div class="section-head view-enter">
         <h2 class="section-title">Bảng lương ${escHtml(fmtPeriod(p))}</h2>
         <span class="badge badge-neutral num">${emps.length} NV</span>
       </div>
-
       <div class="strip-3">
         <div class="strip-cell">
           <div class="k">Tổng thực lĩnh</div>
@@ -314,133 +466,295 @@ export function renderManagerApp(root, ctx) {
           <div class="v" style="color:var(--warning-text);">${escHtml(fmtShortVnd(totalRem))}</div>
         </div>
       </div>
-
       ${renderFilterBar(true)}
-
-      <div class="list-stack">
-        ${
-          emps.length
-            ? emps
-                .map((e) => {
-                  const rem = Number(e.payment?.remaining ?? e.estimate ?? 0);
-                  const paid = Number(e.payment?.paid || 0);
-                  const badge =
-                    rem <= 0 && Number(e.estimate || 0) > 0
-                      ? `<span class="badge badge-success">Đã trả đủ</span>`
-                      : paid > 0
-                        ? `<span class="badge badge-warning">Trả 1 phần</span>`
-                        : `<span class="badge badge-neutral">Chưa trả</span>`;
-                  return `
-                    <button type="button" class="item-card clickable" data-pay-key="${escHtml(e.key)}" data-pay-branch="${escHtml(e.branch)}">
-                      <div class="item-top">
-                        <div>
-                          <div class="item-title">${escHtml(e.name || e.key)}</div>
-                          <div class="item-meta">${escHtml(e.key)} · ${escHtml(e.employment || "—")} · ${escHtml(e.days ?? 0)} công</div>
-                        </div>
-                        ${badge}
-                      </div>
-                      <div class="kv-row">
-                        <span class="kv-k">Thực lĩnh</span>
-                        <span class="kv-v money" style="color:var(--heading);">${escHtml(fmtVnd(e.estimate || 0))}</span>
-                      </div>
-                      <div class="kv-row">
-                        <span class="kv-k">Còn phải trả</span>
-                        <span class="kv-v money">${escHtml(fmtVnd(rem))}</span>
-                      </div>
-                    </button>
-                  `;
-                })
-                .join("")
-            : `<div class="card empty-state">Chưa có dữ liệu bảng lương cho bộ lọc hiện tại.</div>`
-        }
-      </div>
+      <div id="mgrListContainer" class="list-stack">${renderPayrollCardsHtml()}</div>
     `;
   }
 
+  function renderHrCardsHtml() {
+    const list = getFilteredHrList();
+    if (!list.length) return `<div class="card empty-state">Không có nhân sự nào trong mục này.</div>`;
+    return list
+      .slice(0, 100)
+      .map((item) => {
+        const br = item.branch || String(item.key || "").split("|")[0];
+        const transferPill = item.transferredFrom
+          ? `<span class="badge badge-info">Chuyển ${escHtml(item.transferredFrom)} → ${escHtml(br)}</span>`
+          : `<span class="badge badge-neutral">Tại ${escHtml(br)}</span>`;
+        return `
+          <button type="button" class="item-card clickable" data-hr-key="${escHtml(item.key)}">
+            <div class="item-top">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <div class="brand-badge" style="width:38px;height:38px;border-radius:999px;font-size:12px;">${escHtml(initials(item.name || item.key))}</div>
+                <div style="min-width:0;">
+                  <div class="item-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(item.name || item.key)}</div>
+                  <div class="item-meta">${escHtml(item.key || "")} · ${escHtml(item.employment || "—")} ${item.position ? "· " + escHtml(item.position) : ""}</div>
+                </div>
+              </div>
+              ${statusBadgeHtml(item)}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${transferPill}
+              ${teamBadgeHtml(item.team)}
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
   function renderHr() {
-    const profiles = Array.isArray(ctx.data?.hrProfiles?.profiles) ? ctx.data.hrProfiles.profiles : [];
-    const groups = Array.isArray(ctx.data?.state?.employeeGroups) ? ctx.data.state.employeeGroups : [];
-    const rawList = profiles.length ? profiles : groups;
-    const q = search.trim().toLowerCase();
-    const list = rawList.filter((item) => {
+    const allHr = getHrListRaw().filter((item) => {
       const br = item.branch || String(item.key || "").split("|")[0];
-      if (branch !== "ALL" && br !== branch) return false;
-      if (teamFilter !== "all" && String(item.team || "") !== teamFilter) return false;
-      if (empTypeFilter !== "all" && String(item.employment || "").toUpperCase() !== empTypeFilter) return false;
-      if (q) {
-        const hay = `${item.name || ""} ${item.key || ""} ${item.position || ""} ${item.phone || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+      return allowedBranches.includes(br) && (branch === "ALL" || br === branch);
     });
+    const cActive = allHr.filter((x) => (x.status || "active") === "active").length;
+    const cLeave = allHr.filter((x) => x.status === "on_leave").length;
+    const cResigned = allHr.filter((x) => x.status === "resigned").length;
 
     return `
-      <div class="section-head">
-        <h2 class="section-title">Danh bạ nhân sự</h2>
-        <span class="badge badge-neutral num">${list.length} hồ sơ</span>
+      <div class="section-head view-enter">
+        <h2 class="section-title">Quản lý nhân sự</h2>
+        <span class="badge badge-neutral num">${allHr.length} hồ sơ</span>
+      </div>
+      <div class="seg-tabs">
+        <button type="button" class="seg-btn ${hrStatusTab === "active" ? "active" : ""}" data-hr-st="active">Đang làm (${cActive})</button>
+        <button type="button" class="seg-btn ${hrStatusTab === "on_leave" ? "active" : ""}" data-hr-st="on_leave">Tạm nghỉ (${cLeave})</button>
+        <button type="button" class="seg-btn ${hrStatusTab === "resigned" ? "active" : ""}" data-hr-st="resigned">Đã nghỉ (${cResigned})</button>
       </div>
       ${renderFilterBar(false)}
-      <div class="list-stack">
-        ${
-          list.length
-            ? list
-                .slice(0, 80)
-                .map((item) => {
-                  const br = item.branch || String(item.key || "").split("|")[0];
-                  return `
-                    <button type="button" class="item-card clickable" data-hr-key="${escHtml(item.key)}">
-                      <div class="item-top">
-                        <div style="display:flex;align-items:center;gap:10px;">
-                          <div class="brand-badge" style="width:36px;height:36px;border-radius:999px;font-size:12px;">${escHtml(initials(item.name || item.key))}</div>
-                          <div>
-                            <div class="item-title">${escHtml(item.name || item.key)}</div>
-                            <div class="item-meta">${escHtml(item.key || "")} · ${escHtml(branchLabel(br))} · ${escHtml(item.position || item.employment || "—")}</div>
-                          </div>
-                        </div>
-                        <span class="badge ${item.status === "resigned" ? "badge-error" : "badge-success"}">${item.status === "resigned" ? "Nghỉ việc" : "Đang làm"}</span>
-                      </div>
-                    </button>
-                  `;
-                })
-                .join("")
-            : `<div class="card empty-state">Chưa có hồ sơ nhân sự cho bộ lọc hiện tại.</div>`
-        }
-      </div>
+      <div id="mgrListContainer" class="list-stack">${renderHrCardsHtml()}</div>
     `;
+  }
+
+  function openResignModal(emp) {
+    const today = new Date().toISOString().slice(0, 10);
+    ctx.openModal(`Xử lý nghỉ việc · ${emp.name || emp.key}`, `
+      <div class="section-sub">Chọn 1 trong 3 hình thức xử lý cho <strong>${escHtml(emp.name || emp.key)}</strong> (${escHtml(emp.key)}):</div>
+      <div class="list-stack">
+        <button type="button" class="choice-card danger" id="optQuitAbrupt">
+          <div style="font-weight:700;color:var(--error-text);">a. Nghỉ ngang (Bỏ lương &amp; Xóa toàn bộ)</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Bỏ lương các kỳ chưa chốt và xóa toàn bộ hồ sơ, phân loại, tài khoản liên quan.</div>
+        </button>
+
+        <button type="button" class="choice-card warning" id="optResignApproved">
+          <div style="font-weight:700;color:var(--warning-text);">b. Nghỉ đã duyệt (Giữ lương đến khi tất toán)</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Xóa khỏi danh sách Đang làm, giữ nguyên lương. Sau khi thanh toán đủ 100% sẽ tự động xóa khỏi bảng lương.</div>
+        </button>
+
+        <button type="button" class="choice-card info" id="optPauseLeave">
+          <div style="font-weight:700;color:var(--info-text);">c. Tạm nghỉ (Giữ nguyên toàn bộ thông tin)</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Chuyển sang trạng thái Tạm nghỉ, giữ nguyên 100% hồ sơ, công và lương, không xóa dữ liệu nào.</div>
+        </button>
+
+        <div id="resignConfirmBox" style="display:none;" class="card list-stack">
+          <div style="font-size:13px;font-weight:600;color:var(--error-text);">Xác nhận xóa vĩnh viễn toàn bộ dữ liệu và bỏ lương chưa chốt của nhân viên này?</div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" id="cancelAbruptBtn" style="flex:1;">Hủy</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" id="confirmAbruptBtn" style="flex:1;">Xác nhận Nghỉ ngang</button>
+          </div>
+        </div>
+      </div>
+    `, (dialog) => {
+      dialog.querySelector("#optQuitAbrupt")?.addEventListener("click", () => {
+        const box = dialog.querySelector("#resignConfirmBox");
+        if (box) box.style.display = "flex";
+      });
+      dialog.querySelector("#cancelAbruptBtn")?.addEventListener("click", () => {
+        const box = dialog.querySelector("#resignConfirmBox");
+        if (box) box.style.display = "none";
+      });
+      dialog.querySelector("#confirmAbruptBtn")?.addEventListener("click", async () => {
+        try {
+          await postAction("/api/admin/delete-employee", {
+            key: emp.key,
+            confirmed: true,
+            dropUnpaidSalary: true,
+            reason: "quit_abrupt",
+          });
+          ctx.closeModal();
+          ctx.closeSheet();
+          ctx.toast("Đã xử lý Nghỉ ngang & xóa toàn bộ dữ liệu liên quan.");
+          await ctx.refresh();
+        } catch (err) {
+          ctx.toast(err.message || "Không thể xử lý nghỉ ngang.");
+        }
+      });
+
+      dialog.querySelector("#optResignApproved")?.addEventListener("click", async () => {
+        try {
+          await postAction("/api/admin/hr/profile", {
+            empKey: emp.key,
+            confirmed: true,
+            reason: "Nghỉ đã duyệt trên Mobile",
+            profile: {
+              status: "resigned",
+              resignType: "resigned_approved",
+              leaveDate: today,
+            },
+          });
+          ctx.closeModal();
+          ctx.closeSheet();
+          ctx.toast("Đã chuyển sang Đã nghỉ (Chờ tất toán lương).");
+          await ctx.refresh();
+        } catch (err) {
+          ctx.toast(err.message || "Không thể cập nhật trạng thái.");
+        }
+      });
+
+      dialog.querySelector("#optPauseLeave")?.addEventListener("click", async () => {
+        try {
+          await postAction("/api/admin/hr/profile", {
+            empKey: emp.key,
+            confirmed: true,
+            reason: "Tạm nghỉ trên Mobile",
+            profile: {
+              status: "on_leave",
+              resignType: "paused",
+            },
+          });
+          ctx.closeModal();
+          ctx.closeSheet();
+          ctx.toast("Đã chuyển sang Tạm nghỉ (giữ nguyên dữ liệu).");
+          await ctx.refresh();
+        } catch (err) {
+          ctx.toast(err.message || "Không thể cập nhật trạng thái.");
+        }
+      });
+    });
+  }
+
+  function openHrProfileSheet(p) {
+    const curBr = p.branch || String(p.key || "").split("|")[0];
+    ctx.openSheet(p.name || p.key, `
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        ${statusBadgeHtml(p)}
+        ${p.transferredFrom ? `<span class="badge badge-info">Chuyển từ ${escHtml(p.transferredFrom)} → ${escHtml(curBr)}</span>` : `<span class="badge badge-neutral">Đang làm tại ${escHtml(curBr)}</span>`}
+        ${teamBadgeHtml(p.team)}
+      </div>
+
+      <div class="card" style="padding:10px 12px;">
+        <div class="kv-row"><span class="kv-k">Mã nhân viên</span><span class="kv-v num">${escHtml(p.key || "")}</span></div>
+        <div class="kv-row"><span class="kv-k">Hình thức / Chức vụ</span><span class="kv-v">${escHtml(p.employment || "—")} · ${escHtml(p.position || "—")}</span></div>
+        <div class="kv-row"><span class="kv-k">SĐT</span><span class="kv-v num">${escHtml(p.phone || "—")}</span></div>
+        ${p.transferNote ? `<div class="kv-row"><span class="kv-k">Ghi chú chuyển CN</span><span class="kv-v">${escHtml(p.transferNote)}</span></div>` : ""}
+      </div>
+
+      ${
+        canEditHr
+          ? `<form id="hrUpdateForm" class="card list-stack" style="padding:12px;">
+              <div class="field">
+                <label for="hrTeamSel">Bộ phận (Team)</label>
+                <select id="hrTeamSel" class="input">
+                  <option value="" ${!p.team ? "selected" : ""}>Chưa phân</option>
+                  <option value="inside" ${p.team === "inside" ? "selected" : ""}>Team trong</option>
+                  <option value="outside" ${p.team === "outside" ? "selected" : ""}>Team ngoài</option>
+                  <option value="maintenance" ${p.team === "maintenance" ? "selected" : ""}>Sửa chữa</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="hrBranchSel">Chi nhánh công tác (Điều chuyển)</label>
+                <select id="hrBranchSel" class="input">
+                  ${allowedBranches
+                    .map((b) => `<option value="${escHtml(b)}" ${b === curBr ? "selected" : ""}>${escHtml(BRANCH_FULL_LABELS[b] || b)}</option>`)
+                    .join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label for="hrTransferNote">Lý do chuyển chi nhánh (nếu đổi)</label>
+                <input id="hrTransferNote" class="input" type="text" value="${escHtml(p.transferNote || "")}" placeholder="VD: Hỗ trợ ca tối cuối tuần" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Lưu phân loại / điều chuyển</button>
+            </form>`
+          : ""
+      }
+
+      ${
+        canDeleteHr
+          ? (p.status || "active") === "active"
+            ? `<button type="button" class="btn btn-danger-soft btn-full" id="hrResignBtn">Xử lý nghỉ việc / Tạm nghỉ (3 tùy chọn)</button>`
+            : `<button type="button" class="btn btn-outline btn-full" id="hrResumeBtn">Cho nhân viên đi làm lại (Đang làm)</button>`
+          : ""
+      }
+    `, (panel) => {
+      panel.querySelector("#hrUpdateForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nextTeam = panel.querySelector("#hrTeamSel")?.value || "";
+        const nextBr = panel.querySelector("#hrBranchSel")?.value || curBr;
+        const tNote = panel.querySelector("#hrTransferNote")?.value || "";
+        try {
+          await postAction("/api/admin/hr/profile", {
+            empKey: p.key,
+            confirmed: true,
+            reason: nextBr !== curBr ? "Điều chuyển chi nhánh trên Mobile" : "Cập nhật bộ phận trên Mobile",
+            profile: {
+              team: nextTeam,
+              branch: nextBr,
+              transferNote: tNote,
+            },
+          });
+          ctx.closeSheet();
+          ctx.toast(nextBr !== curBr ? `Đã điều chuyển sang ${nextBr}.` : "Đã cập nhật hồ sơ.");
+          await ctx.refresh();
+        } catch (err) {
+          ctx.toast(err.message || "Không thể cập nhật hồ sơ.");
+        }
+      });
+
+      panel.querySelector("#hrResignBtn")?.addEventListener("click", () => openResignModal(p));
+
+      panel.querySelector("#hrResumeBtn")?.addEventListener("click", async () => {
+        try {
+          await postAction("/api/admin/hr/profile", {
+            empKey: p.key,
+            confirmed: true,
+            reason: "Đi làm lại trên Mobile",
+            profile: { status: "active", resignType: "" },
+          });
+          ctx.closeSheet();
+          ctx.toast("Đã chuyển nhân viên về Đang làm.");
+          await ctx.refresh();
+        } catch (err) {
+          ctx.toast(err.message || "Không thể cập nhật.");
+        }
+      });
+    });
   }
 
   function renderDeductionsSub() {
     const all = Array.isArray(ctx.data?.deductions?.items) ? ctx.data.deductions.items : [];
     const filtered = all.filter((item) => {
       const br = item.branch || String(item.key || "").split("|")[0];
+      if (!allowedBranches.includes(br)) return false;
       if (branch !== "ALL" && br !== branch) return false;
       if (dedStatus !== "all" && item.status !== dedStatus) return false;
       if (dedCat !== "all" && item.category !== dedCat) return false;
       return true;
     });
-    const countOf = (st) => all.filter((x) => (branch === "ALL" || (x.branch || String(x.key || "").split("|")[0]) === branch) && x.status === st).length;
+    const countOf = (st) =>
+      all.filter((x) => {
+        const br = x.branch || String(x.key || "").split("|")[0];
+        return allowedBranches.includes(br) && (branch === "ALL" || br === branch) && x.status === st;
+      }).length;
 
     return `
-      <div class="section-head">
+      <div class="section-head view-enter">
         <button type="button" class="btn btn-outline btn-sm" data-more-sub="menu">‹ Quay lại</button>
         <h2 class="section-title" style="flex:1;">Tạm ứng &amp; Khấu trừ</h2>
         <button type="button" class="btn btn-primary btn-sm" id="addDedBtn">+ Thêm</button>
       </div>
-
       <div class="chips-scroll">
         <button type="button" class="chip ${dedStatus === "pending" ? "active" : ""}" data-ded-status="pending">Chờ duyệt (${countOf("pending")})</button>
         <button type="button" class="chip ${dedStatus === "confirmed" ? "active" : ""}" data-ded-status="confirmed">Đã duyệt (${countOf("confirmed")})</button>
         <button type="button" class="chip ${dedStatus === "rejected" ? "active" : ""}" data-ded-status="rejected">Từ chối (${countOf("rejected")})</button>
       </div>
-
       <div class="chips-scroll">
         <button type="button" class="chip ${dedCat === "all" ? "active" : ""}" data-ded-cat="all">Tất cả loại</button>
         <button type="button" class="chip ${dedCat === "advance" ? "active" : ""}" data-ded-cat="advance">Tạm ứng</button>
         <button type="button" class="chip ${dedCat === "uniform" ? "active" : ""}" data-ded-cat="uniform">Đồng phục</button>
-        <button type="button" class="chip ${dedCat === "asset" ? "active" : ""}" data-ded-cat="asset">Tài sản</button>
+        <button type="button" class="chip ${dedCat === "asset_tool" ? "active" : ""}" data-ded-cat="asset_tool">Tài sản</button>
         <button type="button" class="chip ${dedCat === "penalty" ? "active" : ""}" data-ded-cat="penalty">Phạt</button>
       </div>
-
       <div class="list-stack">
         ${
           filtered.length
@@ -479,7 +793,7 @@ export function renderManagerApp(root, ctx) {
     if (moreSub === "payments") {
       const emps = getScopedEmployees().filter((e) => Number(e.payment?.paid || 0) > 0);
       return `
-        <div class="section-head">
+        <div class="section-head view-enter">
           <button type="button" class="btn btn-outline btn-sm" data-more-sub="menu">‹ Quay lại</button>
           <h2 class="section-title" style="flex:1;">Tiền lương đã thanh toán</h2>
         </div>
@@ -509,7 +823,7 @@ export function renderManagerApp(root, ctx) {
     if (moreSub === "requests") {
       const reqs = Array.isArray(ctx.data?.state?.requests) ? ctx.data.state.requests : [];
       return `
-        <div class="section-head">
+        <div class="section-head view-enter">
           <button type="button" class="btn btn-outline btn-sm" data-more-sub="menu">‹ Quay lại</button>
           <h2 class="section-title" style="flex:1;">Yêu cầu kiểm tra</h2>
         </div>
@@ -548,7 +862,7 @@ export function renderManagerApp(root, ctx) {
     if (moreSub === "audit") {
       const logs = Array.isArray(ctx.data?.audit?.entries) ? ctx.data.audit.entries : [];
       return `
-        <div class="section-head">
+        <div class="section-head view-enter">
           <button type="button" class="btn btn-outline btn-sm" data-more-sub="menu">‹ Quay lại</button>
           <h2 class="section-title" style="flex:1;">Nhật ký hoạt động</h2>
         </div>
@@ -576,14 +890,14 @@ export function renderManagerApp(root, ctx) {
     }
     if (moreSub === "settings") {
       return `
-        <div class="section-head">
+        <div class="section-head view-enter">
           <button type="button" class="btn btn-outline btn-sm" data-more-sub="menu">‹ Quay lại</button>
-          <h2 class="section-title" style="flex:1;">Cài đặt &amp; Kết nối</h2>
+          <h2 class="section-title" style="flex:1;">Cài đặt &amp; Tài khoản</h2>
         </div>
         <div class="card list-stack">
           <div class="kv-row"><span class="kv-k">Tài khoản</span><span class="kv-v">${escHtml(ctx.user?.name || "")}</span></div>
           <div class="kv-row"><span class="kv-k">Vai trò</span><span class="kv-v">${escHtml(ctx.user?.roleLabel || ctx.user?.role || "")}</span></div>
-          <div class="kv-row"><span class="kv-k">Chi nhánh</span><span class="kv-v">${escHtml((ctx.user?.branches || []).join(", "))}</span></div>
+          <div class="kv-row"><span class="kv-k">Chi nhánh</span><span class="kv-v">${escHtml(allowedBranches.join(", "))}</span></div>
         </div>
         <div class="card list-stack">
           <div class="field">
@@ -600,8 +914,8 @@ export function renderManagerApp(root, ctx) {
     const pendingDed = (ctx.data?.deductions?.items || []).filter((x) => x.status === "pending").length;
     const pendingReq = (ctx.data?.state?.requests || []).filter((x) => x.status === "pending").length;
     return `
-      <h2 class="section-title">Chức năng mở rộng</h2>
-      <div class="list-stack">
+      <h2 class="section-title view-enter">Chức năng mở rộng</h2>
+      <div class="list-stack view-enter">
         <button type="button" class="item-card clickable" data-more-sub="deductions">
           <div class="item-top">
             <div>
@@ -642,7 +956,7 @@ export function renderManagerApp(root, ctx) {
           <div class="item-top">
             <div>
               <div class="item-title">Cài đặt &amp; Tài khoản</div>
-              <div class="item-meta">Kết nối GAS (/exec), bản Desktop, Đăng xuất</div>
+              <div class="item-meta">Kết nối GAS (/exec), thông tin quyền, Đăng xuất</div>
             </div>
             <span class="badge badge-neutral">›</span>
           </div>
@@ -653,6 +967,8 @@ export function renderManagerApp(root, ctx) {
 
   function openPayrollSheet(emp) {
     const rem = Number(emp.payment?.remaining ?? emp.estimate ?? 0);
+    const empId = emp.key.split("|").slice(1).join("|");
+    const todayIso = new Date().toISOString().slice(0, 10);
     ctx.openSheet(`${emp.name || emp.key}`, `
       <div class="section-sub">${escHtml(emp.key)} · ${escHtml(BRANCH_FULL_LABELS[emp.branch] || emp.branch)} · Kỳ ${escHtml(fmtPeriod(emp.period))}</div>
       <div class="card" style="padding:10px 12px;">
@@ -666,7 +982,7 @@ export function renderManagerApp(root, ctx) {
       </div>
 
       ${
-        rem > 0
+        rem > 0 && canPay
           ? `<form id="payForm" class="list-stack">
               <div class="field">
                 <label for="payAmt">Số tiền thanh toán (₫)</label>
@@ -674,11 +990,13 @@ export function renderManagerApp(root, ctx) {
               </div>
               <div class="field">
                 <label for="payNote">Ghi chú</label>
-                <input id="payNote" class="input" type="text" placeholder="VD: Chuyển khoản đợt 1" />
+                <input id="payNote" class="input" type="text" placeholder="VD: Chuyển khoản tất toán lương" />
               </div>
               <button type="submit" class="btn btn-primary btn-full">Ghi nhận thanh toán</button>
             </form>`
-          : `<div class="alert-box alert-success">Nhân viên này đã được thanh toán đủ trong kỳ.</div>`
+          : rem <= 0
+            ? `<div class="alert-box alert-success">Nhân viên này đã được thanh toán đủ trong kỳ.</div>`
+            : `<div class="section-sub">Tài khoản của bạn không có quyền ghi nhận thanh toán.</div>`
       }
     `, (panel) => {
       panel.querySelector("#payForm")?.addEventListener("submit", async (e) => {
@@ -686,7 +1004,17 @@ export function renderManagerApp(root, ctx) {
         const amount = Number(panel.querySelector("#payAmt")?.value || 0);
         const note = panel.querySelector("#payNote")?.value || "";
         try {
-          await postAction("/api/admin/payment", { key: emp.key, period: emp.period, amount, note });
+          await postAction("/api/admin/payment", {
+            branch: emp.branch,
+            employeeId: empId,
+            key: emp.key,
+            period: emp.period,
+            amount,
+            date: todayIso,
+            operationId: "mob_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+            note,
+            confirmed: true,
+          });
           ctx.closeSheet();
           ctx.toast("Đã ghi nhận thanh toán.");
           await ctx.refresh();
@@ -739,7 +1067,7 @@ export function renderManagerApp(root, ctx) {
           <select id="dedCatSel" class="input">
             <option value="advance">Tạm ứng</option>
             <option value="uniform">Đồng phục</option>
-            <option value="asset">Tài sản / Công cụ</option>
+            <option value="asset_tool">Tài sản / Công cụ</option>
             <option value="penalty">Phạt</option>
             <option value="other">Khác</option>
           </select>
@@ -775,11 +1103,36 @@ export function renderManagerApp(root, ctx) {
     });
   }
 
+  function bindListCardClicks() {
+    root.querySelectorAll("[data-pay-key]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const key = el.getAttribute("data-pay-key");
+        const br = el.getAttribute("data-pay-branch");
+        const emp = getScopedEmployees().find((x) => x.key === key && x.branch === br);
+        if (emp) openPayrollSheet(emp);
+      });
+    });
+    root.querySelectorAll("[data-att-key]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const key = el.getAttribute("data-att-key");
+        const br = el.getAttribute("data-att-branch");
+        const emp = getScopedEmployees().find((x) => x.key === key && x.branch === br);
+        if (emp) openAttendanceSheet(emp);
+      });
+    });
+    root.querySelectorAll("[data-hr-key]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const key = el.getAttribute("data-hr-key");
+        const p = getHrListRaw().find((x) => x.key === key);
+        if (p) openHrProfileSheet(p);
+      });
+    });
+  }
+
   function draw() {
     const periods = getPeriods();
     const activePeriod = getActivePeriod();
-    const allowedBranches = ctx.user?.branches || ["NVK", "LVT", "CLT", "CTDM"];
-    const branchChips = ["ALL", ...allowedBranches];
+    const branchChips = allowedBranches.length > 1 ? ["ALL", ...allowedBranches] : allowedBranches;
 
     let bodyHtml = "";
     if (tab === "overview") bodyHtml = renderOverview();
@@ -794,13 +1147,13 @@ export function renderManagerApp(root, ctx) {
           <div class="brand-wrap">
             <div class="brand-badge">ĐQ</div>
             <div class="brand-text">
-              <div class="brand-title">Đồng Quê · Quản lý</div>
+              <div class="brand-title">Đồng Quê · ${escHtml(ctx.user?.roleLabel || "Quản lý")}</div>
               <div class="brand-sub">${ctx.syncing ? "Đang đồng bộ..." : "Đồng bộ lúc " + escHtml(ctx.lastSyncTime || "vừa xong")}</div>
             </div>
           </div>
           <div class="topbar-actions">
             <button type="button" class="icon-btn" id="mgrSyncBtn" title="Làm mới dữ liệu">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <svg class="${ctx.syncing ? "spin" : ""}" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
             </button>
             <button type="button" class="icon-btn" id="mgrThemeBtn" title="Đổi giao diện Sáng / Tối">${ctx.themeIcon()}</button>
             <button type="button" class="avatar-pill" id="mgrAvatarBtn" title="Tài khoản &amp; Cài đặt">
@@ -826,15 +1179,17 @@ export function renderManagerApp(root, ctx) {
 
       <main class="main">${bodyHtml}</main>
 
-      <nav class="bottom-nav cols-5" aria-label="Điều hướng chính">
-        ${MGR_TABS.map(
-          (t) => `
+      <nav class="bottom-nav cols-${visibleTabs.length}" aria-label="Điều hướng chính">
+        ${visibleTabs
+          .map(
+            (t) => `
           <button type="button" class="nav-item ${tab === t.id ? "active" : ""}" data-tab="${t.id}">
             ${t.icon}
             <span>${t.label}</span>
           </button>
         `,
-        ).join("")}
+          )
+          .join("")}
       </nav>
     `;
 
@@ -861,7 +1216,7 @@ export function renderManagerApp(root, ctx) {
     root.querySelectorAll("[data-jump-branch]").forEach((el) => {
       el.addEventListener("click", () => {
         branch = el.getAttribute("data-jump-branch");
-        tab = "payroll";
+        tab = visibleTabs.some((t) => t.id === "payroll") ? "payroll" : "attendance";
         draw();
       });
     });
@@ -872,14 +1227,19 @@ export function renderManagerApp(root, ctx) {
         draw();
       });
     });
+    root.querySelectorAll("[data-hr-st]").forEach((el) => {
+      el.addEventListener("click", () => {
+        hrStatusTab = el.getAttribute("data-hr-st");
+        draw();
+      });
+    });
     root.querySelector("#mgrSearchInput")?.addEventListener("input", (e) => {
       search = e.target.value;
-      const pos = e.target.selectionStart;
-      draw();
-      const inp = root.querySelector("#mgrSearchInput");
-      if (inp) {
-        inp.focus();
-        inp.setSelectionRange(pos, pos);
+      const box = root.querySelector("#mgrListContainer");
+      if (box) {
+        box.innerHTML =
+          tab === "hr" ? renderHrCardsHtml() : tab === "payroll" ? renderPayrollCardsHtml() : renderAttendanceCardsHtml();
+        bindListCardClicks();
       }
     });
     root.querySelectorAll("[data-team]").forEach((el) => {
@@ -901,40 +1261,8 @@ export function renderManagerApp(root, ctx) {
         draw();
       });
     });
-    root.querySelectorAll("[data-pay-key]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const key = el.getAttribute("data-pay-key");
-        const br = el.getAttribute("data-pay-branch");
-        const emp = getScopedEmployees().find((x) => x.key === key && x.branch === br);
-        if (emp) openPayrollSheet(emp);
-      });
-    });
-    root.querySelectorAll("[data-att-key]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const key = el.getAttribute("data-att-key");
-        const br = el.getAttribute("data-att-branch");
-        const emp = getScopedEmployees().find((x) => x.key === key && x.branch === br);
-        if (emp) openAttendanceSheet(emp);
-      });
-    });
-    root.querySelectorAll("[data-hr-key]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const key = el.getAttribute("data-hr-key");
-        const all = ctx.data?.hrProfiles?.profiles || ctx.data?.state?.employeeGroups || [];
-        const p = all.find((x) => x.key === key);
-        if (p) {
-          ctx.openSheet(p.name || p.key, `
-            <div class="card" style="padding:10px 12px;">
-              <div class="kv-row"><span class="kv-k">Mã nhân viên</span><span class="kv-v num">${escHtml(p.key || "")}</span></div>
-              <div class="kv-row"><span class="kv-k">Chi nhánh</span><span class="kv-v">${escHtml(BRANCH_FULL_LABELS[p.branch] || p.branch || "")}</span></div>
-              <div class="kv-row"><span class="kv-k">Team / Hình thức</span><span class="kv-v">${p.team === "inside" ? "Team trong" : "Team ngoài"} · ${escHtml(p.employment || "—")}</span></div>
-              <div class="kv-row"><span class="kv-k">Chức vụ</span><span class="kv-v">${escHtml(p.position || "—")}</span></div>
-              <div class="kv-row"><span class="kv-k">SĐT</span><span class="kv-v num">${escHtml(p.phone || "—")}</span></div>
-            </div>
-          `);
-        }
-      });
-    });
+    bindListCardClicks();
+
     root.querySelectorAll("[data-more-sub]").forEach((el) => {
       el.addEventListener("click", () => {
         moreSub = el.getAttribute("data-more-sub");

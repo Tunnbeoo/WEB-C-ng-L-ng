@@ -69,6 +69,13 @@ export function branchLabel(code) {
   return BRANCH_LABELS[c] || c || "—";
 }
 
+export function teamLabel(team) {
+  if (team === "inside") return "Team trong";
+  if (team === "outside") return "Team ngoài";
+  if (team === "maintenance") return "Sửa chữa";
+  return "Chưa phân";
+}
+
 export function initials(name) {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "ĐQ";

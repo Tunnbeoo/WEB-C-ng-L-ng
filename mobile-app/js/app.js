@@ -43,6 +43,31 @@ function closeSheet() {
   document.querySelector(".sheet-backdrop")?.remove();
 }
 
+function closeModal() {
+  document.querySelector(".modal-backdrop")?.remove();
+}
+
+function openModal(title, bodyHtml, onReady) {
+  closeModal();
+  const wrap = document.createElement("div");
+  wrap.className = "modal-backdrop";
+  wrap.innerHTML = `
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="sheet-header">
+        <h3 class="sheet-title">${escHtml(title)}</h3>
+        <button type="button" class="icon-btn" id="modalCloseBtn" aria-label="Đóng">✕</button>
+      </div>
+      <div class="sheet-body">${bodyHtml}</div>
+    </div>
+  `;
+  wrap.addEventListener("click", (e) => {
+    if (e.target === wrap) closeModal();
+  });
+  wrap.querySelector("#modalCloseBtn")?.addEventListener("click", closeModal);
+  document.body.appendChild(wrap);
+  if (typeof onReady === "function") onReady(wrap.querySelector(".modal-dialog"));
+}
+
 function openSheet(title, bodyHtml, onReady) {
   closeSheet();
   const wrap = document.createElement("div");
@@ -103,6 +128,8 @@ function render() {
     toast,
     openSheet,
     closeSheet,
+    openModal,
+    closeModal,
     refresh: fetchSharedData,
     onLoginSuccess: async (user) => {
       currentUser = user;

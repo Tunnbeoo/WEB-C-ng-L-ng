@@ -1,5 +1,14 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-22] — Nâng cấp Mobile App & Backend: Trạng thái nhân sự, Điều chuyển chi nhánh, Team `Sửa chữa`, 3 tùy chọn nghỉ việc & Dashboard 4 chi nhánh
+- **Backend dùng chung (`Mã.js`, `tests/server.js`)**:
+  - Hỗ trợ team `maintenance` (`Sửa chữa`) trong `dqSaveEmployeeGroup_`, `/api/admin/employee-groups-bulk` và `/api/admin/hr/profile`.
+  - Theo dõi điều chuyển chi nhánh (`transferredFrom`, `transferredAt`, `transferNote`) và trạng thái nhân sự (`active` Đang làm / `on_leave` Tạm nghỉ / `resigned` Đã nghỉ) trong `/api/admin/hr/profile`.
+  - Hỗ trợ 3 quy trình nghỉ việc: (a) **Nghỉ ngang** (`delete-employee` với `dropUnpaidSalary: true` bỏ lương chưa chốt & xóa toàn bộ dữ liệu liên quan), (b) **Nghỉ đã duyệt** (giữ lương, tự động xóa khỏi bảng lương chưa chốt ngay khi `/api/admin/payment` tất toán đủ), (c) **Tạm nghỉ** (giữ nguyên 100% dữ liệu).
+- **Mobile App (`mobile-app/`)**:
+  - Dashboard 4 chi nhánh theo phân quyền người dùng, biểu đồ thanh ngang từng chi nhánh, thống kê `Đang làm · Tạm nghỉ · Đã nghỉ`, hiệu ứng popup modal (`popScale`), spring bottom sheet (`sheetUp`), badge màu riêng cho `Sửa chữa` & điều chuyển chi nhánh, tìm kiếm nhanh tại chỗ (`#mgrListContainer`).
+- **Kiểm thử**: `tests/mobile-pwa.test.js` (`6/6` PASS), `16/16` suites `tests/*.test.js` PASS (`0` failed), kiểm thử trình duyệt `390×844` Light/Dark `0` lỗi console/HTTP.
+
 ## [2026-12-21] — Mobile PWA độc lập (`mobile-app/`) kết nối dữ liệu chung GAS
 - **Mobile PWA (`mobile-app/`)**:
   - Xây dựng ứng dụng PWA độc lập (`index.html`, `manifest.json`, `sw.js`, `assets/icon.svg`, `css/tokens.css`, `css/app.css`, `js/api.js`, `js/format.js`, `js/app.js`, `js/views/login.js`, `js/views/manager.js`, `js/views/employee.js`, `README.md`) theo Design System Stitch (`Emerald` Light/Dark, `Inter`, `tabular-nums`).

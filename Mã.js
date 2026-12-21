@@ -2646,6 +2646,17 @@ const DQWEB = (() => {
       };
       db.payments.push(p);
       batch.updatedAt = p.at;
+      const hrProfPay = db.hrProfiles && db.hrProfiles[key];
+      if (hrProfPay && hrProfPay.status === "resigned" && hrProfPay.resignType === "resigned_approved") {
+        const afterSumPay = paymentSummary(db, key, month, e.estimate);
+        if (Number(afterSumPay.remaining || 0) <= 0) {
+          hrProfPay.settledAndRemovedFromPayroll = true;
+          hrProfPay.settledAt = p.at;
+          if (!batch.locked && Array.isArray(batch.rows)) {
+            batch.rows = batch.rows.filter((r) => r && r.key !== key);
+          }
+        }
+      }
       addWebNotice(
         db,
         key,
@@ -6485,6 +6496,11 @@ const DQWEB = (() => {
           joinDate: p.joinDate || "",
           leaveDate: p.leaveDate || "",
           status: empStatus,
+          resignType: p.resignType || "",
+          transferredFrom: p.transferredFrom || "",
+          transferredAt: p.transferredAt || "",
+          transferNote: p.transferNote || "",
+          settledAndRemovedFromPayroll: !!p.settledAndRemovedFromPayroll,
           baseRate: p.baseRate !== undefined ? Number(p.baseRate || 0) : Number(sal.rate || 0),
           assetCount: assetCountByKey[emp.key] || 0,
           missingFields,
@@ -6586,6 +6602,35 @@ const DQWEB = (() => {
         if (confirmReq) return confirmReq;
         const canFull = !!uAccess.permissions.canEditHrFull;
         const now = new Date().toISOString();
+        const prevBrCode = String(prev.branch || branch || "").trim().toUpperCase();
+        const didTransfer = canFull && nextBranch && prevBrCode && nextBranch !== prevBrCode;
+        const nextResignType = canFull
+          ? nextStatus === "active"
+            ? ""
+            : String(inp.resignType !== undefined ? inp.resignType : (prev.resignType || "")).trim()
+          : String(prev.resignType || "").trim();
+        const nextTransferredFrom = canFull
+          ? inp.clearTransfer === true
+            ? ""
+            : didTransfer
+              ? prevBrCode
+              : String(inp.transferredFrom !== undefined ? inp.transferredFrom : (prev.transferredFrom || "")).trim()
+          : String(prev.transferredFrom || "").trim();
+        const nextTransferredAt = canFull
+          ? inp.clearTransfer === true
+            ? ""
+            : didTransfer
+              ? now
+              : String(inp.transferredAt !== undefined ? inp.transferredAt : (prev.transferredAt || "")).trim()
+          : String(prev.transferredAt || "").trim();
+        const nextTransferNote = canFull
+          ? inp.clearTransfer === true
+            ? ""
+            : String(inp.transferNote !== undefined ? inp.transferNote : (prev.transferNote || "")).trim()
+          : String(prev.transferNote || "").trim();
+        const nextSettled = canFull && nextStatus === "active"
+          ? false
+          : !!(inp.settledAndRemovedFromPayroll !== undefined ? inp.settledAndRemovedFromPayroll : prev.settledAndRemovedFromPayroll);
         const next = {
           empKey,
           branch: canFull ? nextBranch : prev.branch,
@@ -6614,11 +6659,33 @@ const DQWEB = (() => {
             ? String(inp.leaveDate !== undefined ? inp.leaveDate : (prev.leaveDate || "")).trim()
             : String(prev.leaveDate || "").trim(),
           status: canFull ? nextStatus : String(prev.status || "active").trim(),
+          resignType: nextResignType,
+          transferredFrom: nextTransferredFrom,
+          transferredAt: nextTransferredAt,
+          transferNote: nextTransferNote,
+          settledAndRemovedFromPayroll: nextSettled,
           baseRate: canFull ? nextBaseRate : Number(prev.baseRate || 0),
           note: String(inp.note !== undefined ? inp.note : (prev.note || "")).trim(),
           updatedAt: now,
           updatedBy: u.name || u.username || u.key || u.id,
         };
+        if (canFull && inp.team !== undefined && ["", "inside", "outside", "maintenance"].includes(next.team)) {
+          d.employeeGroups = d.employeeGroups || {};
+          if (d.employeeGroups[empKey]) {
+            d.employeeGroups[empKey].team = next.team;
+            d.employeeGroups[empKey].manual = true;
+            d.employeeGroups[empKey].updatedAt = now;
+          }
+          if (d.salaryProfiles && d.salaryProfiles[empKey]) {
+            if (next.team) {
+              d.salaryProfiles[empKey].team = next.team;
+              d.salaryProfiles[empKey].group = next.team === "inside" ? "TEAM TRONG" : next.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
+            } else {
+              delete d.salaryProfiles[empKey].team;
+            }
+            d.salaryProfiles[empKey].updatedAt = now;
+          }
+        }
         const trackedFields = [
           ["branch", "Chi nhánh"],
           ["position", "Chức vụ"],
@@ -6733,7 +6800,7 @@ const DQWEB = (() => {
         : "";
       if (updateTeam) {
         ensure(
-          ["", "inside", "outside"].includes(nextTeam),
+          ["", "inside", "outside", "maintenance"].includes(nextTeam),
           "Team không hợp lệ.",
         );
       }
@@ -6861,7 +6928,10 @@ const DQWEB = (() => {
         "Xóa nhân sự " + (known.name || key) + " (" + key + ") khỏi danh sách.",
       );
       if (confirmReq) return confirmReq;
-      const change = dqDeleteEmployee_(d, known, u.id);
+      const change = dqDeleteEmployee_(d, known, u.id, {
+        dropUnpaidSalary: b.dropUnpaidSalary === true,
+        reason: String(b.reason || "").trim(),
+      });
       dqRecordAudit_(d, u, {
         action: "delete-employee",
         targetType: "employee",
@@ -50222,7 +50292,7 @@ function dqSaveEmployeeGroup_(db, b, actor) {
   const known = dqEmployeeGroups_(db).find((p) => p.key === b.key);
   if (!known) throw Error("Không tìm thấy Quán + ID nhân viên.");
   if (
-    !["", "inside", "outside"].includes(b.team) ||
+    !["", "inside", "outside", "maintenance"].includes(b.team) ||
     !["", "FT", "PT", "OL"].includes(b.employment)
   )
     throw Error("Phân loại không hợp lệ.");
@@ -50248,7 +50318,7 @@ function dqSaveEmployeeGroup_(db, b, actor) {
     const sp = db.salaryProfiles[b.key];
     if (b.team) {
       sp.team = b.team;
-      sp.group = b.team === "inside" ? "TEAM TRONG" : "TEAM NGOÀI";
+      sp.group = b.team === "inside" ? "TEAM TRONG" : b.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
     } else {
       delete sp.team;
     }
@@ -50271,9 +50341,10 @@ function dqCapHrHistory_(d) {
     d.hrHistory.length = Math.max(0, d.hrHistory.length - drop);
   }
 }
-function dqDeleteEmployee_(db, known, actor) {
+function dqDeleteEmployee_(db, known, actor, opts) {
   const key = known.key;
   const now = new Date().toISOString();
+  const dropUnpaidSalary = !!(opts && opts.dropUnpaidSalary === true);
   db.deletedEmployees = db.deletedEmployees || {};
   db.deletedEmployees[key] = {
     key,
@@ -50281,12 +50352,29 @@ function dqDeleteEmployee_(db, known, actor) {
     nameFold: dqGroupFold_(known.name || ""),
     deletedAt: now,
     deletedBy: actor,
+    dropUnpaidSalary,
+    reason: String((opts && opts.reason) || ""),
   };
   const removedGroup = !!(db.employeeGroups && db.employeeGroups[key]);
   if (db.employeeGroups) delete db.employeeGroups[key];
   const removedProfile = !!(db.salaryProfiles && db.salaryProfiles[key]);
   if (db.salaryProfiles) delete db.salaryProfiles[key];
   if (db.hrProfiles && key in db.hrProfiles) delete db.hrProfiles[key];
+  let droppedPayrollBatches = 0;
+  if (dropUnpaidSalary) {
+    for (const batch of Object.values(db.batches || {})) {
+      if (!batch || batch.locked || !Array.isArray(batch.rows)) continue;
+      const prevLen = batch.rows.length;
+      batch.rows = batch.rows.filter((r) => r && r.key !== key);
+      if (batch.rows.length !== prevLen) {
+        batch.updatedAt = now;
+        droppedPayrollBatches++;
+      }
+      if (db.terms && batch.period + "|" + key in db.terms) {
+        delete db.terms[batch.period + "|" + key];
+      }
+    }
+  }
   const removedUsers = (db.users || [])
     .filter((u) => u && u.key === key)
     .map((u) => u.id);

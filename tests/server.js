@@ -3504,9 +3504,18 @@ function handleRpc(action, data = {}, token = "") {
     }
     case "/api/admin/employee-group": {
       const key = String(data.key || "").trim();
-      const g = db.employeeGroups.find((x) => x.key === key);
+      let g = db.employeeGroups.find((x) => x.key === key);
+      if (!g) {
+        const batchRow = (db.batches || [])
+          .flatMap((b) => [...(b.rows || []), ...(b.employees || [])])
+          .find((r) => r && r.key === key);
+        if (batchRow) {
+          g = { key, branch: key.split("|")[0], id: key.split("|").slice(1).join("|"), name: batchRow.name || key, team: "", employment: batchRow.employment || "" };
+          db.employeeGroups.push(g);
+        }
+      }
       if (!g) throw Object.assign(new Error("Không tìm thấy Quán + ID nhân viên."), { status: 400 });
-      if (!["", "inside", "outside"].includes(data.team || "") || !["", "FT", "PT", "OL"].includes(data.employment || "")) {
+      if (!["", "inside", "outside", "maintenance"].includes(data.team || "") || !["", "FT", "PT", "OL"].includes(data.employment || "")) {
         throw Object.assign(new Error("Phân loại không hợp lệ."), { status: 400 });
       }
       const beforeGroup = { team: g.team, employment: g.employment };
@@ -3518,7 +3527,7 @@ function handleRpc(action, data = {}, token = "") {
       if (spSingle) {
         if (g.team) {
           spSingle.team = g.team;
-          spSingle.group = g.team === "inside" ? "TEAM TRONG" : "TEAM NGOÀI";
+          spSingle.group = g.team === "inside" ? "TEAM TRONG" : g.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
         } else {
           delete spSingle.team;
         }
@@ -3548,7 +3557,7 @@ function handleRpc(action, data = {}, token = "") {
       }
       const nextTeam = updateTeam ? String(data.team || "").trim() : "";
       const nextEmp = updateEmployment ? String(data.employment || "").trim().toUpperCase() : "";
-      if (updateTeam && !["", "inside", "outside"].includes(nextTeam)) {
+      if (updateTeam && !["", "inside", "outside", "maintenance"].includes(nextTeam)) {
         throw Object.assign(new Error("Team không hợp lệ."), { status: 400 });
       }
       if (updateEmployment && !["", "FT", "PT", "OL"].includes(nextEmp)) {
@@ -3657,6 +3666,29 @@ function handleRpc(action, data = {}, token = "") {
         note: data.note || "",
         voided: false,
       });
+      const hrProfPay = db.hrProfiles && db.hrProfiles[key];
+      if (hrProfPay && hrProfPay.status === "resigned" && hrProfPay.resignType === "resigned_approved") {
+        const batch = (db.batches || []).find((b) => b && b.branch === data.branch && b.period === data.period);
+        if (batch) {
+          let est = 0;
+          if (Array.isArray(batch.rows)) {
+            const kRows = batch.rows.filter((r) => r && r.key === key);
+            est = kRows.length ? Number(calculateEmployee(batch, key, db.terms[`${data.period}|${key}`], kRows).estimate || 0) : 0;
+          } else if (Array.isArray(batch.employees)) {
+            const empObj = batch.employees.find((e) => e && e.key === key);
+            est = empObj ? Number(empObj.estimate ?? (Number(empObj.regular || 0) * 30000)) : 0;
+          }
+          const totalPaid = (db.payments || []).filter((p) => p && !p.voided && p.key === key && p.period === data.period).reduce((s, p) => s + Number(p.amount || 0), 0);
+          if (Math.max(0, est - totalPaid) <= 0) {
+            hrProfPay.settledAndRemovedFromPayroll = true;
+            hrProfPay.settledAt = new Date().toISOString();
+            if (!batch.locked) {
+              if (Array.isArray(batch.rows)) batch.rows = batch.rows.filter((r) => r && r.key !== key);
+              if (Array.isArray(batch.employees)) batch.employees = batch.employees.filter((e) => e && e.key !== key);
+            }
+          }
+        }
+      }
       dqRecordAudit(db, db.user, {
         action: "payment",
         targetType: "payment",
@@ -3797,6 +3829,18 @@ function handleRpc(action, data = {}, token = "") {
       const g = (db.employeeGroups || []).find((x) => x.key === data.key);
       db.employeeGroups = (db.employeeGroups || []).filter((x) => x.key !== data.key);
       db.salaryProfiles = (db.salaryProfiles || []).filter((p) => p.key !== data.key);
+      if (db.hrProfiles && data.key in db.hrProfiles) delete db.hrProfiles[data.key];
+      if (Array.isArray(db.users)) db.users = db.users.filter((u) => !u || u.key !== data.key);
+      if (data.dropUnpaidSalary === true) {
+        for (const batch of db.batches || []) {
+          if (!batch || batch.locked) continue;
+          if (Array.isArray(batch.rows)) batch.rows = batch.rows.filter((r) => r && r.key !== data.key);
+          if (Array.isArray(batch.employees)) batch.employees = batch.employees.filter((e) => e && e.key !== data.key);
+          if (db.terms && `${batch.period}|${data.key}` in db.terms) {
+            delete db.terms[`${batch.period}|${data.key}`];
+          }
+        }
+      }
       const nowDel = new Date().toISOString();
       for (const ded of db.deductions || []) {
         if (!ded || ded.deleted === true || ded.employeeKey !== data.key) continue;
@@ -4749,6 +4793,11 @@ function handleRpc(action, data = {}, token = "") {
           joinDate: p.joinDate || "",
           leaveDate: p.leaveDate || "",
           status: empStatus,
+          resignType: p.resignType || "",
+          transferredFrom: p.transferredFrom || "",
+          transferredAt: p.transferredAt || "",
+          transferNote: p.transferNote || "",
+          settledAndRemovedFromPayroll: !!p.settledAndRemovedFromPayroll,
           baseRate: p.baseRate !== undefined ? Number(p.baseRate || 0) : Number(sal.rate || 0),
           assetCount: dedAssetCounts[emp.key] || 0,
           missingFields,
@@ -4856,6 +4905,8 @@ function handleRpc(action, data = {}, token = "") {
         if (confirmReq) return confirmReq;
         const canFull = !!access.permissions?.canEditHrFull;
         const now = new Date().toISOString();
+        const prevBrCode = String(prev.branch || branch || "").trim().toUpperCase();
+        const didTransfer = canFull && nextBranch && prevBrCode && nextBranch !== prevBrCode;
         const next = {
           empKey,
           branch: canFull ? nextBranch : prev.branch,
@@ -4874,11 +4925,33 @@ function handleRpc(action, data = {}, token = "") {
           joinDate: canFull ? String(inp.joinDate !== undefined ? inp.joinDate : (prev.joinDate || "")).trim() : String(prev.joinDate || "").trim(),
           leaveDate: canFull ? String(inp.leaveDate !== undefined ? inp.leaveDate : (prev.leaveDate || "")).trim() : String(prev.leaveDate || "").trim(),
           status: canFull ? nextStatus : String(prev.status || "active").trim(),
+          resignType: canFull ? (nextStatus === "active" ? "" : String(inp.resignType !== undefined ? inp.resignType : (prev.resignType || "")).trim()) : String(prev.resignType || "").trim(),
+          transferredFrom: canFull ? (inp.clearTransfer === true ? "" : didTransfer ? prevBrCode : String(inp.transferredFrom !== undefined ? inp.transferredFrom : (prev.transferredFrom || "")).trim()) : String(prev.transferredFrom || "").trim(),
+          transferredAt: canFull ? (inp.clearTransfer === true ? "" : didTransfer ? now : String(inp.transferredAt !== undefined ? inp.transferredAt : (prev.transferredAt || "")).trim()) : String(prev.transferredAt || "").trim(),
+          transferNote: canFull ? (inp.clearTransfer === true ? "" : String(inp.transferNote !== undefined ? inp.transferNote : (prev.transferNote || "")).trim()) : String(prev.transferNote || "").trim(),
+          settledAndRemovedFromPayroll: canFull && nextStatus === "active" ? false : !!(inp.settledAndRemovedFromPayroll !== undefined ? inp.settledAndRemovedFromPayroll : prev.settledAndRemovedFromPayroll),
           baseRate: canFull ? nextBaseRate : Number(prev.baseRate || 0),
           note: String(inp.note !== undefined ? inp.note : (prev.note || "")).trim(),
           updatedAt: now,
           updatedBy: u.name || u.username || u.key || u.id,
         };
+        if (canFull && inp.team !== undefined && ["", "inside", "outside", "maintenance"].includes(next.team)) {
+          const eg = (db.employeeGroups || []).find((x) => x && x.key === empKey);
+          if (eg) {
+            eg.team = next.team;
+            eg.manual = true;
+            eg.updatedAt = now;
+          }
+          const sp = (db.salaryProfiles || []).find((x) => x && x.key === empKey);
+          if (sp) {
+            if (next.team) {
+              sp.team = next.team;
+              sp.group = next.team === "inside" ? "TEAM TRONG" : next.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
+            } else {
+              delete sp.team;
+            }
+          }
+        }
         const trackedFields = [
           ["branch", "Chi nhánh"],
           ["position", "Chức vụ"],

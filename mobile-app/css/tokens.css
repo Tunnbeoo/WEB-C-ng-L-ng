@@ -38,6 +38,10 @@ html[data-theme="light"] {
   --info-soft: #e0f2fe;
   --info-text: #075985;
 
+  --violet: #6d28d9;
+  --violet-soft: #ede9fe;
+  --violet-text: #5b21b6;
+
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
   --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
   --shadow-xl: 0 16px 40px rgba(15, 23, 42, 0.16);
@@ -81,6 +85,10 @@ html[data-theme="dark"] {
   --info: #38bdf8;
   --info-soft: #082f49;
   --info-text: #7dd3fc;
+
+  --violet: #a78bfa;
+  --violet-soft: #2e1065;
+  --violet-text: #ddd6fe;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
