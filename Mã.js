@@ -2054,10 +2054,20 @@ const DQWEB = (() => {
         }
       }
       if (!p || !(Number(p.rate) > 0)) continue;
-      const hrs = p.type === "monthly" ? p.hoursPerDay || 9 : 0;
+      const isStay =
+        p.type === "monthly" &&
+        (p.employment === "OL" || p.ftKind === "stay" || Number(p.hoursPerDay) >= 12);
+      const hrs =
+        p.type === "monthly"
+          ? isStay
+            ? 12
+            : Number(p.hoursPerDay) > 0 && Number(p.hoursPerDay) < 12
+              ? Number(p.hoursPerDay)
+              : 9
+          : 0;
       db.terms[slot] = validateTerms({
         type: p.type,
-        ftKind: p.type === "monthly" && hrs >= 12 ? "stay" : "normal",
+        ftKind: isStay ? "stay" : "normal",
         rate: p.rate,
         hoursPerDay: hrs,
         otRate: null,
@@ -2068,7 +2078,7 @@ const DQWEB = (() => {
         tetReserve: 0,
         socialInsurance: 0,
         aiaInsurance: 0,
-        note: `Mức cơ bản từ ${p.source}. Nguồn tháng ${p.sourcePeriod}; áp dụng kỳ ${batch.period}. OT tự tính theo quy tắc hiện hành (FT 12h không OT; FT <12h chia tổng ngày − 2 và giờ chuẩn; PT theo giờ).`,
+        note: `Mức cơ bản từ ${p.source}. Nguồn tháng ${p.sourcePeriod}; áp dụng kỳ ${batch.period}. OT tự tính theo quy tắc hiện hành (Ở lại 12h không OT; FT <12h chia tổng ngày − 2 và giờ chuẩn; PT theo giờ).`,
       });
       added.push(key);
     }
@@ -5390,6 +5400,7 @@ const DQWEB = (() => {
           "/api/admin/payroll/remove-employee",
           "/api/admin/payroll/split-summary-rows",
           "/api/admin/payroll/round-hours",
+          "/api/admin/payroll/recalc-from-profile",
           "/api/admin/merge-employee",
           "/api/admin/merge-employees-bulk",
           "/api/admin/split-employee-id",
@@ -5605,6 +5616,7 @@ const DQWEB = (() => {
       const reqPeriod = b.period ? String(b.period).trim() : "";
       const includeAttendanceRows = b.includeAttendanceRows === true;
       const allGroups = dqEmployeeGroups_(d);
+      const groupByKey = new Map(allGroups.map((g) => [g.key, g]));
       const teamByKey = new Map(allGroups.map((g) => [g.key, g.team]));
       const isDeptScoped =
         !uAccess.isGlobal &&
@@ -5657,8 +5669,11 @@ const DQWEB = (() => {
                 rowsByKey.get(k) || [],
                 dedIdxPortal.get(x.period + "|" + k),
               );
+              const gMeta = groupByKey.get(k);
               return {
                 ...c,
+                team: gMeta?.team || "",
+                employment: gMeta?.employment || "",
                 retention: retentionAt(d, k, x.period),
                 payment: paymentSummary(d, k, x.period, c.estimate),
               };
@@ -6669,22 +6684,27 @@ const DQWEB = (() => {
           updatedAt: now,
           updatedBy: u.name || u.username || u.key || u.id,
         };
-        if (canFull && inp.team !== undefined && ["", "inside", "outside", "maintenance"].includes(next.team)) {
+        if (
+          canFull &&
+          ((inp.team !== undefined && ["", "inside", "outside", "maintenance"].includes(next.team)) ||
+            (inp.employment !== undefined && ["", "FT", "PT", "OL"].includes(next.employment)))
+        ) {
           d.employeeGroups = d.employeeGroups || {};
-          if (d.employeeGroups[empKey]) {
-            d.employeeGroups[empKey].team = next.team;
-            d.employeeGroups[empKey].manual = true;
-            d.employeeGroups[empKey].updatedAt = now;
-          }
-          if (d.salaryProfiles && d.salaryProfiles[empKey]) {
-            if (next.team) {
-              d.salaryProfiles[empKey].team = next.team;
-              d.salaryProfiles[empKey].group = next.team === "inside" ? "TEAM TRONG" : next.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
-            } else {
-              delete d.salaryProfiles[empKey].team;
-            }
-            d.salaryProfiles[empKey].updatedAt = now;
-          }
+          const prevEg = d.employeeGroups[empKey];
+          const nextTeamVal = inp.team !== undefined ? next.team : (prevEg?.team || "");
+          const nextEmpVal = inp.employment !== undefined ? next.employment : (prevEg?.employment || "");
+          d.employeeGroups[empKey] = {
+            ...(prevEg || {}),
+            key: empKey,
+            name: next.name || prevEg?.name || empKey,
+            team: nextTeamVal,
+            employment: nextEmpVal,
+            manual: true,
+            source: "Quản trị cập nhật trên web",
+            updatedAt: now,
+            updatedBy: u.id,
+          };
+          dqSyncProfileFromGroup_(d, empKey, nextTeamVal, nextEmpVal, next.name, now, u.id);
         }
         const trackedFields = [
           ["branch", "Chi nhánh"],
@@ -7028,6 +7048,118 @@ const DQWEB = (() => {
       });
       write(d);
       return { ok: true, updatedRows, updatedEmployees: updatedEmpSet.size };
+    }
+    if (action === "/api/admin/payroll/recalc-from-profile") {
+      ensure(
+        uAccess.permissions.canEditAttendance || uAccess.permissions.canEditTerms,
+        "Bạn không có quyền tính lại giờ công theo hồ sơ.",
+      );
+      const branch = ensureBranchAllowed(dqNormalizeBranch_(b?.branch) || String(b?.branch || "").trim().toUpperCase());
+      const month = period(b?.period);
+      const key = employeeKey(branch, b?.employeeId);
+      assertPeriodEditable(d, branch, month);
+      const batchKey = month + "|" + branch;
+      const batch = d.batches && d.batches[batchKey];
+      ensure(batch && Array.isArray(batch.rows), "Không tìm thấy bảng lương kỳ này.");
+      const includeManualAdjusted = b?.includeManualAdjusted === true;
+      const grp = dqEmployeeGroups_(d).find((g) => g.key === key) || d.employeeGroups?.[key] || {};
+      const sp = d.salaryProfiles?.[key] || {};
+      const hr = d.hrProfiles?.[key] || {};
+      const t = (d.terms && d.terms[month + "|" + key]) || {};
+      const empTeam = grp.team || sp.team || hr.team || "";
+      const rawEmp = grp.employment || sp.employment || hr.employment || dqNormalizeEmployment_("", t.positionCode, t.ftKind, t.hoursPerDay, t.type) || "FT";
+      const canon = dqCanonicalizeEmploymentFields_({
+        employment: rawEmp,
+        positionCode: sp.positionCode || t.positionCode || "",
+        type: t.type || sp.type || "",
+        ftKind: t.ftKind || sp.ftKind || "",
+        hoursPerDay: t.hoursPerDay || sp.hoursPerDay || 0,
+      });
+      const teamLabel = empTeam === "inside" ? "TEAM TRONG" : empTeam === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
+      const parseClockMin = (str) => {
+        const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})/);
+        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+      };
+      const posUpper = String(canon.positionCode || hr.position || "").trim().toUpperCase();
+      const isCashier = posUpper === "TN" || /THU\s*NGAN|THU\s*NGÂN/i.test(String(hr.position || ""));
+      const now = new Date().toISOString();
+      let updatedRows = 0;
+      for (const r of batch.rows) {
+        if (!r || r.key !== key) continue;
+        if (r.adjusted && !includeManualAdjusted) continue;
+        if (r.rawRegular == null) r.rawRegular = Number(r.regular || 0);
+        if (r.rawOt == null) r.rawOt = Number(r.ot || 0);
+        if (r.rawHours == null) r.rawHours = Number(r.total ?? (Number(r.regular || 0) + Number(r.ot || 0)));
+        let rawH = Number(r.rawHours || 0);
+        if (r.in && r.out) {
+          const inM = parseClockMin(r.in);
+          const outM = parseClockMin(r.out);
+          if (inM != null && outM != null) {
+            const diff = outM >= inM ? outM - inM : outM + 1440 - inM;
+            const clockH = Math.round((diff / 60) * 100) / 100;
+            if (clockH > rawH) rawH = clockH;
+          }
+        }
+        if (!(rawH > 0)) {
+          rawH = Math.round((Number(r.rawRegular || 0) + Number(r.rawOt || 0)) * 100) / 100;
+        }
+        let nextReg = 0;
+        let nextOt = 0;
+        if (canon.employment === "OL") {
+          nextReg = rawH > 0 ? Math.min(12, Math.round(rawH * 100) / 100) : 0;
+          nextOt = 0;
+          r.shift = `${teamLabel} - Ở lại (OL 12h), không OT`;
+          r.positionCode = "OL";
+          r.employment = "OL";
+        } else if (canon.employment === "PT") {
+          nextReg = rawH > 0 ? Math.round(rawH * 100) / 100 : 0;
+          nextOt = Number(r.rawOt || 0);
+          r.shift = `${teamLabel} - PT`;
+          r.positionCode = ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(r.positionCode) ? r.positionCode : "PT";
+          r.employment = "PT";
+        } else {
+          const stdH = canon.hoursPerDay > 0 && canon.hoursPerDay < 12 ? canon.hoursPerDay : 9;
+          const effH = rawH > 0 && stdH >= 9 && rawH >= stdH - 0.5 && rawH < stdH ? stdH : rawH;
+          if (effH > 0) {
+            nextReg = Math.min(stdH, Math.round(effH * 100) / 100);
+            nextOt = isCashier ? Math.max(0, Math.round((effH - stdH) * 100) / 100) : 0;
+          }
+          r.shift = `${teamLabel} - FT ${stdH}h${nextOt > 0 ? ` (+${nextOt}h OT)` : ", không OT"}`;
+          r.positionCode = canon.positionCode && canon.positionCode !== "OL" ? canon.positionCode : "FT";
+          r.employment = "FT";
+        }
+        r.regular = nextReg;
+        r.ot = nextOt;
+        r.total = Math.round((nextReg + nextOt) * 100) / 100;
+        if (r.warning && /lệch|team|ft|ol/i.test(r.warning)) r.warning = "";
+        updatedRows++;
+      }
+      if (d.terms && d.terms[month + "|" + key]) {
+        const curT = d.terms[month + "|" + key];
+        curT.type = canon.type;
+        curT.ftKind = canon.ftKind;
+        curT.hoursPerDay = canon.hoursPerDay;
+        curT.positionCode = canon.positionCode;
+        curT.updatedAt = now;
+      }
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = now;
+      batch.contentUpdatedAt = now;
+      dqRecordAudit_(d, u, {
+        action: "payroll-recalc-from-profile",
+        targetType: "employee",
+        targetId: month + "|" + key,
+        targetName: grp.name || sp.name || key,
+        branch,
+        team: empTeam,
+        employeeKey: key,
+        period: month,
+        summary: `Tính lại ${updatedRows} ngày công theo hồ sơ (${teamLabel} · ${canon.employment})`,
+        confirmed: true,
+      });
+      write(d);
+      return { ok: true, updatedRows, team: empTeam, employment: canon.employment };
     }
     if (action === "/api/admin/payroll/split-summary-rows") {
       ensure(
@@ -7805,6 +7937,7 @@ const DQWEB = (() => {
     }
     if (action === "/api/admin/state") {
       const allGroups = dqEmployeeGroups_(d);
+      const groupByKey = new Map(allGroups.map((g) => [g.key, g]));
       const teamByKey = new Map(allGroups.map((g) => [g.key, g.team]));
       const allowedSet = new Set(uAccess.branches);
       const isDeptScoped =
@@ -7868,8 +8001,11 @@ const DQWEB = (() => {
                   position: d.hrProfiles?.[k]?.position || "",
                 },
               );
+              const gMeta = groupByKey.get(k);
               return {
                 ...c,
+                team: gMeta?.team || "",
+                employment: gMeta?.employment || "",
                 retention: retentionAt(d, k, x.period),
                 payment: paymentSummary(d, k, x.period, c.estimate),
               };
@@ -9280,7 +9416,42 @@ const DQWEB = (() => {
         ...(otherBonusVal !== undefined ? { otherBonus: otherBonusVal } : {}),
         ...(incomeTaxOvVal !== undefined ? { incomeTaxOverride: incomeTaxOvVal } : {}),
       };
-      d.terms[month + "|" + key] = { ...validateTerms(termsInput), updatedAt: now };
+      const savedTerms = { ...validateTerms(termsInput), updatedAt: now };
+      d.terms[month + "|" + key] = savedTerms;
+      const canonTerms = dqCanonicalizeEmploymentFields_({
+        type: savedTerms.type,
+        ftKind: savedTerms.ftKind,
+        hoursPerDay: savedTerms.hoursPerDay,
+        positionCode: savedTerms.positionCode,
+      });
+      if (d.salaryProfiles && d.salaryProfiles[key]) {
+        const sp = d.salaryProfiles[key];
+        sp.type = canonTerms.type;
+        sp.ftKind = canonTerms.ftKind;
+        sp.hoursPerDay = canonTerms.hoursPerDay;
+        sp.employment = canonTerms.employment;
+        sp.positionCode = canonTerms.positionCode;
+        sp.updatedAt = now;
+        sp.updatedBy = u.id;
+      }
+      if (d.employeeGroups) {
+        const prevEg = d.employeeGroups[key];
+        d.employeeGroups[key] = {
+          ...(prevEg || {}),
+          key,
+          name: prevEg?.name || d.salaryProfiles?.[key]?.name || batch.rows.find((r) => r.key === key)?.name || key,
+          team: prevEg?.team || d.salaryProfiles?.[key]?.team || "",
+          employment: canonTerms.employment,
+          positionCode: canonTerms.positionCode,
+          manual: true,
+          source: prevEg?.source || "Quản trị cập nhật trên web",
+          updatedAt: now,
+          updatedBy: u.id,
+        };
+      }
+      if (d.hrProfiles && d.hrProfiles[key]) {
+        d.hrProfiles[key].employment = canonTerms.employment;
+      }
       if (Array.isArray(b.holidayDates) && b.applyHolidayDatesToBatch === true) {
         const nextBatchHol = dqNormalizeHolidayDates_(b.holidayDates, month);
         if (nextBatchHol.length) batch.holidayDates = nextBatchHol;
@@ -9675,25 +9846,53 @@ const DQWEB = (() => {
             type,
           ),
           positionCode =
-            effectiveRawPos ||
-            (type === "hourly" ? "PT" : ftKind === "stay" ? "OL" : "FT");
+            ftKind === "stay" || employment === "OL"
+              ? "OL"
+              : effectiveRawPos || (type === "hourly" ? "PT" : "FT");
         const hasNewerProfile = Boolean(
           prevProfile && prevProfile.sourcePeriod && String(month) < String(prevProfile.sourcePeriod),
         );
         const skipZeroHrOverwrite = Boolean(!rowHasAttendance && prevProfile && idOwnerChanged);
+        const prevIsManual = Boolean(
+          !idOwnerChanged &&
+            prevGroupEntry &&
+            (prevGroupEntry.manual === true ||
+              prevGroupEntry.source === "Quản trị cập nhật trên web"),
+        );
+        const finalTeam = prevIsManual ? prevGroupEntry.team || team || "" : team || (!idOwnerChanged ? prevGroupEntry?.team : "") || "";
+        const finalEmp = prevIsManual
+          ? dqNormalizeEmployment_(prevGroupEntry.employment) || employment
+          : employment || (!idOwnerChanged ? dqNormalizeEmployment_(prevGroupEntry?.employment) : "") || "";
+        const finalCanon = finalEmp
+          ? dqCanonicalizeEmploymentFields_({
+              employment: finalEmp,
+              positionCode: finalEmp === "OL" ? "OL" : positionCode,
+              type: finalEmp === "PT" ? "hourly" : "monthly",
+              ftKind: finalEmp === "OL" ? "stay" : ftKind,
+              hoursPerDay: finalEmp === "OL" ? 12 : finalEmp === "PT" ? 0 : hoursPerDay,
+            })
+          : { type, employment, positionCode, ftKind, hoursPerDay };
+        const finalGroupLabel =
+          finalTeam === "inside"
+            ? "TEAM TRONG"
+            : finalTeam === "maintenance"
+              ? "SỬA CHỮA"
+              : finalTeam === "outside"
+                ? "TEAM NGOÀI"
+                : groupLabel;
         if (!hasNewerProfile && !skipZeroHrOverwrite) {
           d.salaryProfiles[key] = {
             key,
             branch: rowBranch,
             id: idPart,
             name: empName,
-            group: groupLabel,
-            ...(team ? { team } : {}),
-            employment,
-            positionCode,
-            type,
-            hoursPerDay,
-            ftKind,
+            group: finalGroupLabel,
+            ...(finalTeam ? { team: finalTeam } : {}),
+            employment: finalCanon.employment,
+            positionCode: finalCanon.positionCode,
+            type: finalCanon.type,
+            hoursPerDay: finalCanon.hoursPerDay,
+            ftKind: finalCanon.ftKind,
             rate,
             manual: true,
             sourcePeriod: month,
@@ -9729,30 +9928,17 @@ const DQWEB = (() => {
           delete d.deletedEmployees[key];
         }
         profileCount++;
-        if ((team || employment || idOwnerChanged) && !hasNewerProfile && !skipZeroHrOverwrite) {
-          const prevIsManual = Boolean(
-            !idOwnerChanged &&
-              prevGroupEntry &&
-              (prevGroupEntry.manual === true ||
-                prevGroupEntry.source === "Quản trị cập nhật trên web"),
-          );
-          const preservedEmp = prevIsManual
-            ? dqNormalizeEmployment_(prevGroupEntry.employment)
-            : "";
+        if ((finalTeam || finalCanon.employment || idOwnerChanged) && !hasNewerProfile && !skipZeroHrOverwrite) {
           d.employeeGroups[key] = {
             ...(!idOwnerChanged && prevGroupEntry && Array.isArray(prevGroupEntry.prevNameFolds)
               ? { prevNameFolds: prevGroupEntry.prevNameFolds }
               : {}),
             key,
             name: empName,
-            team: prevIsManual
-              ? prevGroupEntry.team || team || ""
-              : team || (!idOwnerChanged ? prevGroupEntry?.team : "") || "",
-            employment: prevIsManual
-              ? preservedEmp || employment || ""
-              : employment || (!idOwnerChanged ? prevGroupEntry?.employment : "") || "",
+            team: finalTeam,
+            employment: finalCanon.employment,
             ...(prevIsManual ? { manual: true } : {}),
-            positionCode,
+            positionCode: finalCanon.positionCode,
             source: prevIsManual
               ? prevGroupEntry.source || "Quản trị cập nhật trên web"
               : sourceName,
@@ -46402,7 +46588,7 @@ function dqMigrationSeed_() {
         "name": "HUỲNH BAO CÔNG",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 8000000,
@@ -46417,7 +46603,7 @@ function dqMigrationSeed_() {
         "name": "PHẠM THỊ ÁNH DUNG",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 8000000,
@@ -46462,7 +46648,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN THỊ THIÊN",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 8000000,
@@ -46492,7 +46678,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN THỊ NGOAN",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 14500000,
@@ -46507,7 +46693,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN VĂN HÙNG",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46537,7 +46723,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN TRỌNG PHÚC",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 8300000,
@@ -46552,7 +46738,7 @@ function dqMigrationSeed_() {
         "name": "QUANG ANH",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46567,7 +46753,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN THỊ BÉ HAI",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 8500000,
@@ -46582,7 +46768,7 @@ function dqMigrationSeed_() {
         "name": "DÌ NĂM",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46597,7 +46783,7 @@ function dqMigrationSeed_() {
         "name": "HỒ THỊ LỆ",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 8000000,
@@ -46612,7 +46798,7 @@ function dqMigrationSeed_() {
         "name": "VI THỊ LAN",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46625,7 +46811,7 @@ function dqMigrationSeed_() {
         "branch": "NVK",
         "id": "55",
         "name": "VÕ MINH QUANG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 8000000,
@@ -46640,7 +46826,7 @@ function dqMigrationSeed_() {
         "name": "CÔ HIỀN",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46668,7 +46854,7 @@ function dqMigrationSeed_() {
         "name": "VŨ LUÂN",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46683,7 +46869,7 @@ function dqMigrationSeed_() {
         "name": "THÀNH",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46711,7 +46897,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN THANH NHÂN",
         "team": "outside",
         "group": "TEAM NGOÀI",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7000000,
@@ -46784,7 +46970,7 @@ function dqMigrationSeed_() {
         "name": "HUỲNH VĂN KHUYA",
         "team": "outside",
         "group": "TEAM NGOÀI",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 14150000,
@@ -46799,7 +46985,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN PHẠM MINH LÝ",
         "team": "outside",
         "group": "TEAM NGOÀI",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7000000,
@@ -46814,7 +47000,7 @@ function dqMigrationSeed_() {
         "name": "CHÂU NGUYỄN THÙY LINH",
         "team": "outside",
         "group": "TEAM NGOÀI",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -46889,7 +47075,7 @@ function dqMigrationSeed_() {
         "name": "KIM BẢO AN",
         "team": "outside",
         "group": "TEAM NGOÀI",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -47136,7 +47322,7 @@ function dqMigrationSeed_() {
         "branch": "LVT",
         "id": "42",
         "name": "LÊ THỊ MINH QUYÊN",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 9800000,
@@ -47166,7 +47352,7 @@ function dqMigrationSeed_() {
         "name": "DÌ BÔNG",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7700000,
@@ -47181,7 +47367,7 @@ function dqMigrationSeed_() {
         "name": "CHỊ LÂN",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -47196,7 +47382,7 @@ function dqMigrationSeed_() {
         "name": "QUANG ANH",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -47447,7 +47633,7 @@ function dqMigrationSeed_() {
         "name": "LÊ THỊ THẮM",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 14150000,
@@ -47462,7 +47648,7 @@ function dqMigrationSeed_() {
         "name": "VI VĂN THỊNH",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -47477,7 +47663,7 @@ function dqMigrationSeed_() {
         "name": "LÊ TẤN VŨ",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -47492,7 +47678,7 @@ function dqMigrationSeed_() {
         "name": "LÊ THỊ MINH QUYÊN",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 9800000,
@@ -47507,7 +47693,7 @@ function dqMigrationSeed_() {
         "name": "PHẠM THỊ THANH THẢO",
         "team": "outside",
         "group": "TEAM NGOÀI",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7500000,
@@ -47522,7 +47708,7 @@ function dqMigrationSeed_() {
         "name": "NGUYỄN HOÀNG SƠN",
         "team": "outside",
         "group": "TEAM NGOÀI",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 7000000,
@@ -47612,7 +47798,7 @@ function dqMigrationSeed_() {
         "name": "LÊ THỊ THẮM",
         "team": "inside",
         "group": "TEAM TRONG",
-        "employment": "FT",
+        "employment": "OL",
         "type": "monthly",
         "ftKind": "stay",
         "rate": 14150000,
@@ -48572,7 +48758,7 @@ function dqMigrationSeed_() {
               "name": "Kim Bảo An",
               "team": "outside",
               "group": "TEAM NGOÀI",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 7000000,
@@ -48662,7 +48848,7 @@ function dqMigrationSeed_() {
               "name": "Châu Nguyễn Thùy Linh",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 7000000,
@@ -48677,7 +48863,7 @@ function dqMigrationSeed_() {
               "name": "Võ Minh Đoan",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 8500000,
@@ -48692,7 +48878,7 @@ function dqMigrationSeed_() {
               "name": "Minh Quang",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 8000000,
@@ -48707,7 +48893,7 @@ function dqMigrationSeed_() {
               "name": "Trọng Phúc",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 8800000,
@@ -48722,7 +48908,7 @@ function dqMigrationSeed_() {
               "name": "Vi Văn Thịnh",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 7000000,
@@ -48752,7 +48938,7 @@ function dqMigrationSeed_() {
               "name": "Nguyễn Huy Toàn",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 7000000,
@@ -48797,7 +48983,7 @@ function dqMigrationSeed_() {
               "name": "Chú Hùng",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 7500000,
@@ -48812,7 +48998,7 @@ function dqMigrationSeed_() {
               "name": "Chú Điền",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 7500000,
@@ -48827,7 +49013,7 @@ function dqMigrationSeed_() {
               "name": "Hồng Phúc",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 7300000,
@@ -48917,7 +49103,7 @@ function dqMigrationSeed_() {
               "name": "Vợ chồng cô chú tổ rửa",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 0,
@@ -48932,7 +49118,7 @@ function dqMigrationSeed_() {
               "name": "Cô Hiền",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 0,
@@ -48977,7 +49163,7 @@ function dqMigrationSeed_() {
               "name": "Cô Xô",
               "team": "inside",
               "group": "TEAM TRONG",
-              "employment": "FT",
+              "employment": "OL",
               "type": "monthly",
               "ftKind": "stay",
               "rate": 8000000,
@@ -50182,6 +50368,118 @@ function dqNormalizeEmployment_(val, posCode, ftKind, hoursPerDay, payType) {
   }
   return "";
 }
+function dqCanonicalizeEmploymentFields_(rec) {
+  const r = rec && typeof rec === "object" ? rec : {};
+  const rawEmp = String(r.employment || "").trim().toUpperCase();
+  const rawPos = String(r.positionCode || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^(PT)\s*-?\s*([1-4])$/, "$1$2");
+  const rawType = String(r.type || "").trim().toLowerCase();
+  const rawFtKind = String(r.ftKind || "").trim().toLowerCase();
+  const rawHours = Number(r.hoursPerDay ?? r.standardHours ?? 0);
+  const isPtPos = ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(rawPos);
+  if (
+    rawEmp === "OL" ||
+    rawPos === "OL" ||
+    rawFtKind === "stay" ||
+    /^(O\s*LAI|Ở\s*LẠI)$/.test(rawEmp) ||
+    (rawType !== "hourly" && rawEmp !== "PT" && !isPtPos && rawHours >= 12)
+  ) {
+    return { type: "monthly", employment: "OL", positionCode: "OL", ftKind: "stay", hoursPerDay: 12 };
+  }
+  if (rawEmp === "PT" || rawType === "hourly" || isPtPos) {
+    return { type: "hourly", employment: "PT", positionCode: isPtPos ? rawPos : "PT", ftKind: "normal", hoursPerDay: 0 };
+  }
+  return {
+    type: "monthly",
+    employment: "FT",
+    positionCode: rawPos && rawPos !== "OL" ? rawPos : "FT",
+    ftKind: "normal",
+    hoursPerDay: rawHours > 0 && rawHours < 12 ? rawHours : 9,
+  };
+}
+function dqSyncOpenTermsForEmployee_(db, key, canon, now) {
+  if (!db || !db.terms || !db.batches || !key || !canon || !canon.employment) return;
+  const branch = String(key.split("|")[0] || "").trim();
+  const batches = Object.values(db.batches || {}).filter((b) => b && b.branch === branch);
+  const maxLocked = batches
+    .filter((b) => b.locked)
+    .map((b) => b.period)
+    .sort()
+    .pop();
+  for (const b of batches) {
+    if (b.locked) continue;
+    if (maxLocked && b.period <= maxLocked) continue;
+    if (!Array.isArray(b.rows) || !b.rows.some((r) => r && r.key === key)) continue;
+    const slot = b.period + "|" + key;
+    const t = db.terms[slot];
+    if (!t) continue;
+    t.type = canon.type;
+    t.ftKind = canon.ftKind;
+    t.hoursPerDay = canon.hoursPerDay;
+    if (canon.employment === "OL" || ["", "OL", "FT", "PT"].includes(String(t.positionCode || "").toUpperCase())) {
+      t.positionCode = canon.positionCode;
+    }
+    t.updatedAt = now || new Date().toISOString();
+  }
+}
+function dqSyncProfileFromGroup_(db, key, team, employment, name, now, actor) {
+  if (!db || !key) return;
+  const ts = now || new Date().toISOString();
+  const groupLabel = team === "inside" ? "TEAM TRONG" : team === "maintenance" ? "SỬA CHỮA" : team === "outside" ? "TEAM NGOÀI" : "";
+  db.salaryProfiles = db.salaryProfiles || {};
+  const sp = db.salaryProfiles[key];
+  const canon = employment
+    ? dqCanonicalizeEmploymentFields_({
+        employment,
+        positionCode: employment === "OL" ? "OL" : sp?.positionCode || "",
+        hoursPerDay: employment === "OL" ? 12 : employment === "PT" ? 0 : sp?.hoursPerDay || 9,
+      })
+    : null;
+  if (sp) {
+    if (team) {
+      sp.team = team;
+      sp.group = groupLabel;
+    } else {
+      delete sp.team;
+      sp.group = "";
+    }
+    if (canon) {
+      sp.employment = canon.employment;
+      sp.positionCode = canon.positionCode;
+      sp.type = canon.type;
+      sp.ftKind = canon.ftKind;
+      sp.hoursPerDay = canon.hoursPerDay;
+    }
+    sp.manual = true;
+    sp.updatedAt = ts;
+    sp.updatedBy = actor || sp.updatedBy || "";
+  } else if (team || canon) {
+    const parts = key.split("|");
+    db.salaryProfiles[key] = {
+      key,
+      branch: parts[0] || "",
+      id: parts.slice(1).join("|"),
+      name: name || key,
+      group: groupLabel,
+      ...(team ? { team } : {}),
+      ...(canon || {}),
+      manual: true,
+      updatedAt: ts,
+      updatedBy: actor || "",
+    };
+  }
+  db.hrProfiles = db.hrProfiles || {};
+  if (db.hrProfiles[key]) {
+    if (team !== undefined) db.hrProfiles[key].team = team;
+    if (employment) db.hrProfiles[key].employment = employment;
+    db.hrProfiles[key].updatedAt = ts;
+  }
+  if (canon) {
+    dqSyncOpenTermsForEmployee_(db, key, canon, ts);
+  }
+}
 function dqEmployeeGroups_(db) {
   const deleted = (db && db.deletedEmployees) || {};
   const names = {};
@@ -50222,7 +50520,7 @@ function dqEmployeeGroups_(db) {
   const profileSources = new Map();
   Object.values(db.salaryProfiles || {}).forEach((p) => {
     if (!p || !p.key) return;
-    const pTeam = ["inside", "outside"].includes(p.team) ? p.team : "";
+    const pTeam = ["inside", "outside", "maintenance"].includes(p.team) ? p.team : "";
     const pEmp = dqNormalizeEmployment_(
       p.employment || "",
       p.positionCode || "",
@@ -50314,20 +50612,7 @@ function dqSaveEmployeeGroup_(db, b, actor) {
     updatedBy: actor,
   };
   db.employeeGroups[b.key] = after;
-  if (db.salaryProfiles && db.salaryProfiles[b.key]) {
-    const sp = db.salaryProfiles[b.key];
-    if (b.team) {
-      sp.team = b.team;
-      sp.group = b.team === "inside" ? "TEAM TRONG" : b.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
-    } else {
-      delete sp.team;
-    }
-    if (b.employment) {
-      sp.employment = b.employment;
-    }
-    sp.updatedAt = now;
-    sp.updatedBy = actor;
-  }
+  dqSyncProfileFromGroup_(db, b.key, b.team, b.employment, known.name, now, actor);
   return { key: known.key, before, after };
 }
 function dqCapHrHistory_(d) {

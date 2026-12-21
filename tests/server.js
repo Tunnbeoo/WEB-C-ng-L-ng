@@ -570,6 +570,118 @@ function dqCalcIncomeTax(branch, terms, grossTotal, cuiFtTaxDefault) {
   return Math.max(0, Math.round(Number.isFinite(defTax) && defTax >= 0 ? defTax : DQ_DEFAULT_CUI_FT_TAX));
 }
 
+function dqCanonicalizeEmploymentFields(rec) {
+  const r = rec && typeof rec === "object" ? rec : {};
+  const rawEmp = String(r.employment || "").trim().toUpperCase();
+  const rawPos = String(r.positionCode || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^(PT)\s*-?\s*([1-4])$/, "$1$2");
+  const rawType = String(r.type || "").trim().toLowerCase();
+  const rawFtKind = String(r.ftKind || "").trim().toLowerCase();
+  const rawHours = Number(r.hoursPerDay ?? r.standardHours ?? 0);
+  const isPtPos = ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(rawPos);
+  if (
+    rawEmp === "OL" ||
+    rawPos === "OL" ||
+    rawFtKind === "stay" ||
+    /^(O\s*LAI|Ở\s*LẠI)$/.test(rawEmp) ||
+    (rawType !== "hourly" && rawEmp !== "PT" && !isPtPos && rawHours >= 12)
+  ) {
+    return { type: "monthly", employment: "OL", positionCode: "OL", ftKind: "stay", hoursPerDay: 12 };
+  }
+  if (rawEmp === "PT" || rawType === "hourly" || isPtPos) {
+    return { type: "hourly", employment: "PT", positionCode: isPtPos ? rawPos : "PT", ftKind: "normal", hoursPerDay: 0 };
+  }
+  return {
+    type: "monthly",
+    employment: "FT",
+    positionCode: rawPos && rawPos !== "OL" ? rawPos : "FT",
+    ftKind: "normal",
+    hoursPerDay: rawHours > 0 && rawHours < 12 ? rawHours : 9,
+  };
+}
+function dqSyncOpenTermsForEmployee(database, key, canon, nowIso) {
+  if (!database || !database.terms || !Array.isArray(database.batches) || !key || !canon || !canon.employment) return;
+  const branch = String(key.split("|")[0] || "").trim();
+  const branchBatches = database.batches.filter((b) => b && b.branch === branch);
+  const maxLocked = branchBatches
+    .filter((b) => b.locked)
+    .map((b) => b.period)
+    .sort()
+    .pop();
+  for (const b of branchBatches) {
+    if (b.locked) continue;
+    if (maxLocked && b.period <= maxLocked) continue;
+    if (!Array.isArray(b.rows) || !b.rows.some((r) => r && r.key === key)) continue;
+    const slot = `${b.period}|${key}`;
+    const t = database.terms[slot];
+    if (!t) continue;
+    t.type = canon.type;
+    t.ftKind = canon.ftKind;
+    t.hoursPerDay = canon.hoursPerDay;
+    if (canon.employment === "OL" || ["", "OL", "FT", "PT"].includes(String(t.positionCode || "").toUpperCase())) {
+      t.positionCode = canon.positionCode;
+    }
+    t.updatedAt = nowIso || new Date().toISOString();
+  }
+}
+function dqSyncProfileFromGroup(database, key, team, employment, name, nowIso, actor) {
+  if (!database || !key) return;
+  const ts = nowIso || new Date().toISOString();
+  const groupLabel = team === "inside" ? "TEAM TRONG" : team === "maintenance" ? "SỬA CHỮA" : team === "outside" ? "TEAM NGOÀI" : "";
+  database.salaryProfiles = database.salaryProfiles || [];
+  const sp = database.salaryProfiles.find((p) => p && p.key === key);
+  const canon = employment
+    ? dqCanonicalizeEmploymentFields({
+        employment,
+        positionCode: employment === "OL" ? "OL" : sp?.positionCode || "",
+        hoursPerDay: employment === "OL" ? 12 : employment === "PT" ? 0 : sp?.hoursPerDay || 9,
+      })
+    : null;
+  if (sp) {
+    if (team) {
+      sp.team = team;
+      sp.group = groupLabel;
+    } else {
+      delete sp.team;
+      sp.group = "";
+    }
+    if (canon) {
+      sp.employment = canon.employment;
+      sp.positionCode = canon.positionCode;
+      sp.type = canon.type;
+      sp.ftKind = canon.ftKind;
+      sp.hoursPerDay = canon.hoursPerDay;
+    }
+    sp.manual = true;
+    sp.updatedAt = ts;
+    sp.updatedBy = actor || sp.updatedBy || "";
+  } else if (team || canon) {
+    const parts = key.split("|");
+    database.salaryProfiles.push({
+      key,
+      branch: parts[0] || "",
+      id: parts.slice(1).join("|"),
+      name: name || key,
+      group: groupLabel,
+      ...(team ? { team } : {}),
+      ...(canon || {}),
+      manual: true,
+      updatedAt: ts,
+      updatedBy: actor || "",
+    });
+  }
+  if (database.hrProfiles && database.hrProfiles[key]) {
+    if (team !== undefined) database.hrProfiles[key].team = team;
+    if (employment) database.hrProfiles[key].employment = employment;
+    database.hrProfiles[key].updatedAt = ts;
+  }
+  if (canon) {
+    dqSyncOpenTermsForEmployee(database, key, canon, ts);
+  }
+}
+
 function calculateEmployee(batch, key, terms, pregroupedRows, approvedDedSummary, calcOpts) {
   const dedSum =
     approvedDedSummary && typeof approvedDedSummary === "object"
@@ -2429,7 +2541,7 @@ function handleRpc(action, data = {}, token = "") {
           const sal = (db.salaryProfiles || []).find((s) => s && s.key === k) || {};
           const nm = kRows[0]?.name || sal.name || grp.name || "";
           const br = dqNormalizeBranch(b.branch) || b.branch;
-          return calculateEmployee(
+          const calcOut = calculateEmployee(
             b,
             k,
             db.terms[`${b.period}|${k}`],
@@ -2440,6 +2552,11 @@ function handleRpc(action, data = {}, token = "") {
               position: hr.position || sal.positionCode || grp.positionCode || "",
             },
           );
+          return {
+            ...calcOut,
+            team: grp.team || sal.team || hr.team || "",
+            employment: grp.employment || sal.employment || hr.employment || "",
+          };
         });
         return {
           ...b,
@@ -2727,27 +2844,10 @@ function handleRpc(action, data = {}, token = "") {
         const employment =
           type === "hourly" ? "PT" : ftKind === "stay" ? "OL" : "FT";
         const positionCode =
-          effectiveRawPos || (type === "hourly" ? "PT" : ftKind === "stay" ? "OL" : "FT");
+          ftKind === "stay" || employment === "OL"
+            ? "OL"
+            : effectiveRawPos || (type === "hourly" ? "PT" : "FT");
 
-        const profile = {
-          key,
-          branch: rowBranch,
-          id: idPart,
-          name: empName,
-          group: groupLabel,
-          ...(team ? { team } : {}),
-          employment,
-          positionCode,
-          type,
-          hoursPerDay,
-          ftKind,
-          rate,
-          manual: true,
-          sourcePeriod: month,
-          source: String(r.source || sourceName).slice(0, 160),
-          updatedAt: nowIso,
-          updatedBy: db.user.id,
-        };
         const prevExistingName = String(prevGroupEntry?.name || prevProfile?.name || "").trim();
         const idOwnerChanged = Boolean(
           prevExistingName &&
@@ -2758,6 +2858,53 @@ function handleRpc(action, data = {}, token = "") {
           prevProfile && prevProfile.sourcePeriod && String(month) < String(prevProfile.sourcePeriod),
         );
         const skipZeroHrOverwrite = Boolean(!rowHasAttendance && prevProfile && idOwnerChanged);
+        const prevIsManual = !!(
+          !idOwnerChanged &&
+          prevGroupEntry &&
+          (prevGroupEntry.manual === true ||
+            prevGroupEntry.source === "Quản trị cập nhật trên web")
+        );
+        const finalTeam = prevIsManual ? prevGroupEntry.team || team || "" : team || (!idOwnerChanged ? prevGroupEntry?.team : "") || "";
+        const finalEmp = prevIsManual
+          ? String(prevGroupEntry.employment || "").trim().toUpperCase() || employment
+          : employment || (!idOwnerChanged ? String(prevGroupEntry?.employment || "").trim().toUpperCase() : "") || "";
+        const finalCanon = finalEmp
+          ? dqCanonicalizeEmploymentFields({
+              employment: finalEmp,
+              positionCode: finalEmp === "OL" ? "OL" : positionCode,
+              type: finalEmp === "PT" ? "hourly" : "monthly",
+              ftKind: finalEmp === "OL" ? "stay" : ftKind,
+              hoursPerDay: finalEmp === "OL" ? 12 : finalEmp === "PT" ? 0 : hoursPerDay,
+            })
+          : { type, employment, positionCode, ftKind, hoursPerDay };
+        const finalGroupLabel =
+          finalTeam === "inside"
+            ? "TEAM TRONG"
+            : finalTeam === "maintenance"
+              ? "SỬA CHỮA"
+              : finalTeam === "outside"
+                ? "TEAM NGOÀI"
+                : groupLabel;
+
+        const profile = {
+          key,
+          branch: rowBranch,
+          id: idPart,
+          name: empName,
+          group: finalGroupLabel,
+          ...(finalTeam ? { team: finalTeam } : {}),
+          employment: finalCanon.employment,
+          positionCode: finalCanon.positionCode,
+          type: finalCanon.type,
+          hoursPerDay: finalCanon.hoursPerDay,
+          ftKind: finalCanon.ftKind,
+          rate,
+          manual: true,
+          sourcePeriod: month,
+          source: String(r.source || sourceName).slice(0, 160),
+          updatedAt: nowIso,
+          updatedBy: db.user.id,
+        };
         if (!hasNewerProfile && !skipZeroHrOverwrite) {
           const existingIdx = db.salaryProfiles.findIndex((p) => p.key === key);
           if (existingIdx >= 0) db.salaryProfiles[existingIdx] = profile;
@@ -2765,12 +2912,7 @@ function handleRpc(action, data = {}, token = "") {
         }
         profileCount++;
 
-        if ((team || employment || idOwnerChanged) && !hasNewerProfile && !skipZeroHrOverwrite) {
-          const prevIsManual = !!(
-            prevGroupEntry &&
-            (prevGroupEntry.manual === true ||
-              prevGroupEntry.source === "Quản trị cập nhật trên web")
-          );
+        if ((finalTeam || finalCanon.employment || idOwnerChanged) && !hasNewerProfile && !skipZeroHrOverwrite) {
           const prevNameFold = dqGroupFold(prevGroupEntry?.name || prevProfile?.name || "");
           const isNumericKey = /^\d+$/.test(idPart);
           const nameChangedOnReusedId =
@@ -3523,16 +3665,7 @@ function handleRpc(action, data = {}, token = "") {
       g.employment = data.employment || "";
       g.manual = true;
       g.source = "Quản trị cập nhật trên web";
-      const spSingle = (db.salaryProfiles || []).find((p) => p.key === key);
-      if (spSingle) {
-        if (g.team) {
-          spSingle.team = g.team;
-          spSingle.group = g.team === "inside" ? "TEAM TRONG" : g.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
-        } else {
-          delete spSingle.team;
-        }
-        if (g.employment) spSingle.employment = g.employment;
-      }
+      dqSyncProfileFromGroup(db, key, g.team, g.employment, g.name, new Date().toISOString(), db.user?.id || "admin");
       dqRecordAudit(db, db.user, {
         action: "employee-group",
         targetType: "employee",
@@ -3571,16 +3704,7 @@ function handleRpc(action, data = {}, token = "") {
         if (updateEmployment) g.employment = nextEmp;
         g.manual = true;
         g.source = "Quản trị cập nhật trên web";
-        const spBulk = (db.salaryProfiles || []).find((p) => p.key === k);
-        if (spBulk) {
-          if (g.team) {
-            spBulk.team = g.team;
-            spBulk.group = g.team === "inside" ? "TEAM TRONG" : "TEAM NGOÀI";
-          } else {
-            delete spBulk.team;
-          }
-          if (g.employment) spBulk.employment = g.employment;
-        }
+        dqSyncProfileFromGroup(db, k, g.team, g.employment, g.name, new Date().toISOString(), db.user?.id || "admin");
         updatedKeys.push(k);
       }
       if (!updatedKeys.length) {
@@ -3776,7 +3900,33 @@ function handleRpc(action, data = {}, token = "") {
       const slot = `${data.period}|${key}`;
       const oldTerms = db.terms[slot] || null;
       const nowIso = new Date().toISOString();
-      db.terms[slot] = { ...validateTerms(data.terms || {}), updatedAt: nowIso };
+      const savedTerms = { ...validateTerms(data.terms || {}), updatedAt: nowIso };
+      db.terms[slot] = savedTerms;
+      const canonTerms = dqCanonicalizeEmploymentFields({
+        type: savedTerms.type,
+        ftKind: savedTerms.ftKind,
+        hoursPerDay: savedTerms.hoursPerDay,
+        positionCode: savedTerms.positionCode,
+      });
+      const spT = (db.salaryProfiles || []).find((p) => p && p.key === key);
+      if (spT) {
+        spT.type = canonTerms.type;
+        spT.ftKind = canonTerms.ftKind;
+        spT.hoursPerDay = canonTerms.hoursPerDay;
+        spT.employment = canonTerms.employment;
+        spT.positionCode = canonTerms.positionCode;
+        spT.updatedAt = nowIso;
+      }
+      const egT = (db.employeeGroups || []).find((g) => g && g.key === key);
+      if (egT) {
+        egT.employment = canonTerms.employment;
+        egT.positionCode = canonTerms.positionCode;
+        egT.manual = true;
+        egT.updatedAt = nowIso;
+      }
+      if (db.hrProfiles && db.hrProfiles[key]) {
+        db.hrProfiles[key].employment = canonTerms.employment;
+      }
       const termBatch = db.batches.find((b) => b && b.period === data.period && b.branch === data.branch);
       if (termBatch) {
         termBatch.updatedAt = nowIso;
@@ -3943,6 +4093,121 @@ function handleRpc(action, data = {}, token = "") {
         confirmed: true,
       });
       return { ok: true, updatedRows, updatedEmployees: updatedEmpSet.size };
+    }
+    case "/api/admin/payroll/recalc-from-profile": {
+      const branch = dqNormalizeBranch(data?.branch) || String(data?.branch || "").trim().toUpperCase();
+      const month = String(data?.period || "").trim();
+      const key = `${branch}|${String(data?.employeeId || "").trim()}`;
+      if (!branch || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || !String(data?.employeeId || "").trim()) {
+        throw Object.assign(new Error("Thiếu thông tin chi nhánh, kỳ lương hoặc mã nhân viên."), { status: 400 });
+      }
+      const branchBatches = (db.batches || []).filter((b) => b && b.branch === branch);
+      const locked = branchBatches.filter((b) => b.locked && b.period >= month).sort((a, b) => a.period.localeCompare(b.period))[0];
+      if (locked) {
+        throw Object.assign(new Error(`Kỳ ${locked.period} của ${branch} đã chốt. Mở lại kỳ này trước khi sửa dữ liệu.`), { status: 400 });
+      }
+      const batch = branchBatches.find((b) => b.period === month);
+      if (!batch || !Array.isArray(batch.rows)) {
+        throw Object.assign(new Error("Không tìm thấy bảng lương kỳ này."), { status: 404 });
+      }
+      const includeManualAdjusted = data?.includeManualAdjusted === true;
+      const grp = (db.employeeGroups || []).find((g) => g && g.key === key) || {};
+      const sp = (db.salaryProfiles || []).find((p) => p && p.key === key) || {};
+      const hr = (db.hrProfiles && db.hrProfiles[key]) || {};
+      const t = (db.terms && db.terms[`${month}|${key}`]) || {};
+      const empTeam = grp.team || sp.team || hr.team || "";
+      const rawEmp = grp.employment || sp.employment || hr.employment || (t.type === "hourly" ? "PT" : t.ftKind === "stay" || Number(t.hoursPerDay) >= 12 ? "OL" : "FT");
+      const canon = dqCanonicalizeEmploymentFields({
+        employment: rawEmp,
+        positionCode: sp.positionCode || t.positionCode || "",
+        type: t.type || sp.type || "",
+        ftKind: t.ftKind || sp.ftKind || "",
+        hoursPerDay: t.hoursPerDay || sp.hoursPerDay || 0,
+      });
+      const teamLabel = empTeam === "inside" ? "TEAM TRONG" : empTeam === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
+      const parseClockMin = (str) => {
+        const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})/);
+        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+      };
+      const posUpper = String(canon.positionCode || hr.position || "").trim().toUpperCase();
+      const isCashier = posUpper === "TN" || /THU\s*NGAN|THU\s*NGÂN/i.test(String(hr.position || ""));
+      const nowIso = new Date().toISOString();
+      let updatedRows = 0;
+      for (const r of batch.rows) {
+        if (!r || r.key !== key) continue;
+        if (r.adjusted && !includeManualAdjusted) continue;
+        if (r.rawRegular == null) r.rawRegular = Number(r.regular || 0);
+        if (r.rawOt == null) r.rawOt = Number(r.ot || 0);
+        if (r.rawHours == null) r.rawHours = Number(r.total ?? (Number(r.regular || 0) + Number(r.ot || 0)));
+        let rawH = Number(r.rawHours || 0);
+        if (r.in && r.out) {
+          const inM = parseClockMin(r.in);
+          const outM = parseClockMin(r.out);
+          if (inM != null && outM != null) {
+            const diff = outM >= inM ? outM - inM : outM + 1440 - inM;
+            const clockH = Math.round((diff / 60) * 100) / 100;
+            if (clockH > rawH) rawH = clockH;
+          }
+        }
+        if (!(rawH > 0)) {
+          rawH = Math.round((Number(r.rawRegular || 0) + Number(r.rawOt || 0)) * 100) / 100;
+        }
+        let nextReg = 0;
+        let nextOt = 0;
+        if (canon.employment === "OL") {
+          nextReg = rawH > 0 ? Math.min(12, Math.round(rawH * 100) / 100) : 0;
+          nextOt = 0;
+          r.shift = `${teamLabel} - Ở lại (OL 12h), không OT`;
+          r.positionCode = "OL";
+          r.employment = "OL";
+        } else if (canon.employment === "PT") {
+          nextReg = rawH > 0 ? Math.round(rawH * 100) / 100 : 0;
+          nextOt = Number(r.rawOt || 0);
+          r.shift = `${teamLabel} - PT`;
+          r.positionCode = ["PT", "PT1", "PT2", "PT3", "PT4", "TC"].includes(r.positionCode) ? r.positionCode : "PT";
+          r.employment = "PT";
+        } else {
+          const stdH = canon.hoursPerDay > 0 && canon.hoursPerDay < 12 ? canon.hoursPerDay : 9;
+          const effH = rawH > 0 && stdH >= 9 && rawH >= stdH - 0.5 && rawH < stdH ? stdH : rawH;
+          if (effH > 0) {
+            nextReg = Math.min(stdH, Math.round(effH * 100) / 100);
+            nextOt = isCashier ? Math.max(0, Math.round((effH - stdH) * 100) / 100) : 0;
+          }
+          r.shift = `${teamLabel} - FT ${stdH}h${nextOt > 0 ? ` (+${nextOt}h OT)` : ", không OT"}`;
+          r.positionCode = canon.positionCode && canon.positionCode !== "OL" ? canon.positionCode : "FT";
+          r.employment = "FT";
+        }
+        r.regular = nextReg;
+        r.ot = nextOt;
+        r.total = Math.round((nextReg + nextOt) * 100) / 100;
+        if (r.warning && /lệch|team|ft|ol/i.test(r.warning)) r.warning = "";
+        updatedRows++;
+      }
+      if (db.terms && db.terms[`${month}|${key}`]) {
+        const curT = db.terms[`${month}|${key}`];
+        curT.type = canon.type;
+        curT.ftKind = canon.ftKind;
+        curT.hoursPerDay = canon.hoursPerDay;
+        curT.positionCode = canon.positionCode;
+        curT.updatedAt = nowIso;
+      }
+      batch.published = false;
+      batch.publishedAt = null;
+      batch.updatedAt = nowIso;
+      batch.contentUpdatedAt = nowIso;
+      dqRecordAudit(db, db.user, {
+        action: "payroll-recalc-from-profile",
+        targetType: "employee",
+        targetId: `${month}|${key}`,
+        targetName: grp.name || sp.name || key,
+        branch,
+        team: empTeam,
+        employeeKey: key,
+        period: month,
+        summary: `Tính lại ${updatedRows} ngày công theo hồ sơ (${teamLabel} · ${canon.employment})`,
+        confirmed: true,
+      });
+      return { ok: true, updatedRows, team: empTeam, employment: canon.employment };
     }
     case "/api/admin/payroll/split-summary-rows": {
       const branch = dqNormalizeBranch(data?.branch) || String(data?.branch || "").trim().toUpperCase();
@@ -4935,22 +5200,36 @@ function handleRpc(action, data = {}, token = "") {
           updatedAt: now,
           updatedBy: u.name || u.username || u.key || u.id,
         };
-        if (canFull && inp.team !== undefined && ["", "inside", "outside", "maintenance"].includes(next.team)) {
-          const eg = (db.employeeGroups || []).find((x) => x && x.key === empKey);
+        if (
+          canFull &&
+          ((inp.team !== undefined && ["", "inside", "outside", "maintenance"].includes(next.team)) ||
+            (inp.employment !== undefined && ["", "FT", "PT", "OL"].includes(next.employment)))
+        ) {
+          db.employeeGroups = db.employeeGroups || [];
+          let eg = db.employeeGroups.find((x) => x && x.key === empKey);
+          const nextTeamVal = inp.team !== undefined ? next.team : (eg?.team || "");
+          const nextEmpVal = inp.employment !== undefined ? next.employment : (eg?.employment || "");
           if (eg) {
-            eg.team = next.team;
+            eg.team = nextTeamVal;
+            eg.employment = nextEmpVal;
             eg.manual = true;
+            eg.source = "Quản trị cập nhật trên web";
             eg.updatedAt = now;
+          } else {
+            eg = {
+              key: empKey,
+              branch: next.branch,
+              id: next.empId,
+              name: next.name || empKey,
+              team: nextTeamVal,
+              employment: nextEmpVal,
+              manual: true,
+              source: "Quản trị cập nhật trên web",
+              updatedAt: now,
+            };
+            db.employeeGroups.push(eg);
           }
-          const sp = (db.salaryProfiles || []).find((x) => x && x.key === empKey);
-          if (sp) {
-            if (next.team) {
-              sp.team = next.team;
-              sp.group = next.team === "inside" ? "TEAM TRONG" : next.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
-            } else {
-              delete sp.team;
-            }
-          }
+          dqSyncProfileFromGroup(db, empKey, nextTeamVal, nextEmpVal, next.name, now, u.id);
         }
         const trackedFields = [
           ["branch", "Chi nhánh"],

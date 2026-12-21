@@ -1,5 +1,19 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-22] — Tách triệt để `Ở lại (OL · 12h)` vs `FT`, chuẩn hóa Single Source of Truth `Team` & đối chiếu/tính lại giờ công
+- **Backend & Mock Server (`Mã.js`, `tests/server.js`)**:
+  - Chuẩn hóa `44` bản ghi `seed.salaryProfiles` (`ftKind: "stay"` / `12h` → `employment: "OL"`).
+  - Thêm `dqCanonicalizeEmploymentFields_`, `dqSyncProfileFromGroup_`, `dqSyncOpenTermsForEmployee_` để đồng bộ 2 chiều giữa `employeeGroups` (`manual: true` ưu tiên cao nhất), `salaryProfiles`, `hrProfiles` và `terms` các kỳ chưa chốt.
+  - Bảo vệ `prevIsManual` trên `salaryProfiles` và ép `positionCode = "OL"` trong `/api/admin/import-salary-sheet`; thêm `"maintenance"` vào `dqEmployeeGroups_()` và trả `team`/`employment` trong `batches.employees[]`.
+  - Thêm API `/api/admin/payroll/recalc-from-profile` để tính lại các ngày công chưa chỉnh tay theo hồ sơ hiện tại (tận dụng `in`/`out`, từ chối kỳ đã chốt).
+- **Chấm công (`Attendance.html`)**:
+  - Chuẩn hóa `31` bản ghi `BASE_PAYROLL_PROFILES` (`workType: "OL"`), ép bất biến `OL` trong `normalizePositionCode` & `mergePayrollProfiles`, và không cho `tryMergeWorkbookProfiles()` ghi đè hồ sơ `manual: true` từ Web.
+  - Thêm kiểm tra khớp tên (`profileNameScore >= 45`) trong `getPayrollProfile()` kể cả khi đã chọn chi nhánh (chống ghép nhầm ID trùng giữa `NVK|2` và `CTDM|2`), cập nhật nhãn `Ở lại (OL 12h)`, và cảnh báo khi `Bộ phận` máy chấm công lệch `Team` hồ sơ Web.
+- **Giao diện Web & Mobile (`Index.html`, `mobile-app/js/views/manager.js`)**:
+  - Hợp nhất đồng bộ hồ sơ sang `Attendance.html` qua `dqBuildAttendanceSyncProfiles()`; bỏ nhãn ghép `"FT 12h / ở lại"` thay bằng `"Ở lại (OL · 12h)"`.
+  - Thêm `dqDetectAttendanceRowMismatch()` hiển thị banner & badge cảnh báo lệch Team/OL-FT trên `Bảng lương`, `Chi tiết`, `Chỉnh sửa giờ công` (Light/Dark) kèm nút **"Tính lại theo hồ sơ hiện tại"**; bổ sung `employment` vào `getScopedEmployees()` của Mobile App.
+- **Kiểm thử**: Bổ sung `Req 19` trong `tests/payroll-v2-rules.test.js` (`16/16` PASS), `16/16` suites `tests/*.test.js` PASS (`0` failed), `node -c` & `vm.Script` sạch, kiểm thử trình duyệt thật `http://127.0.0.1:4173/` & `Attendance.html` (Light/Dark/Mobile `390×844`: `0` lỗi console/HTTP).
+
 ## [2026-12-22] — Nâng cấp Mobile App & Backend: Trạng thái nhân sự, Điều chuyển chi nhánh, Team `Sửa chữa`, 3 tùy chọn nghỉ việc & Dashboard 4 chi nhánh
 - **Backend dùng chung (`Mã.js`, `tests/server.js`)**:
   - Hỗ trợ team `maintenance` (`Sửa chữa`) trong `dqSaveEmployeeGroup_`, `/api/admin/employee-groups-bulk` và `/api/admin/hr/profile`.

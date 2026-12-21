@@ -1328,4 +1328,151 @@ test("Req 18: Củi Lái Thiêu (CLT) Hikvision HTML-XLS Báo Cáo Chi Chép G�
   assert(indexHtml.includes('id="attendanceUpload" type="file" accept=".xls,.xlsx,.csv,.txt,.html,.htm"'));
 });
 
+test("Req 19: OL vs FT strict separation, Single Source of Truth sync, getPayrollProfile name guard & recalc-from-profile", () => {
+  // 1) Seed normalization: BASE_PAYROLL_PROFILES in Attendance.html and seed.salaryProfiles in Mã.js
+  // must have ZERO stay/12h records labeled as FT
+  const attHtmlSrc = fs.readFileSync(path.join(ROOT_DIR, "Attendance.html"), "utf8");
+  const maJsSrc = fs.readFileSync(path.join(ROOT_DIR, "Mã.js"), "utf8");
+  const baseStart = attHtmlSrc.indexOf("const BASE_PAYROLL_PROFILES = {");
+  const baseEnd = attHtmlSrc.indexOf("const PAYROLL_PROFILES =", baseStart);
+  const baseBlock = attHtmlSrc.slice(baseStart, baseEnd);
+  const badBaseMatches = baseBlock.match(/\{[^{}]*(?:"ftKind"\s*:\s*"stay"|"standardHours"\s*:\s*12)[^{}]*"workType"\s*:\s*"FT"[^{}]*\}/g) || [];
+  assert.strictEqual(badBaseMatches.length, 0, "BASE_PAYROLL_PROFILES must have 0 stay/12h records with workType: FT");
+
+  const seedAnchor = maJsSrc.indexOf('"NVK|64": {');
+  const seedStart = maJsSrc.lastIndexOf("salaryProfiles: {", seedAnchor);
+  const seedEnd = maJsSrc.indexOf("\n    },", seedAnchor);
+  const seedBlock = maJsSrc.slice(seedStart, seedEnd);
+  const badSeedMatches = seedBlock.match(/\{[^{}]*(?:"ftKind"\s*:\s*"stay"|"hoursPerDay"\s*:\s*12)[^{}]*"employment"\s*:\s*"FT"[^{}]*\}/g) || [];
+  assert.strictEqual(badSeedMatches.length, 0, "seed.salaryProfiles in Mã.js must have 0 stay/12h records with employment: FT");
+
+  // 2) Attendance.html getPayrollProfile name-collision guard & mergePayrollProfiles manual protection
+  const att = loadAttendanceRulesSandbox();
+  const nvkLan = att.getPayrollProfile("2", "VI THỊ LAN", "NVK");
+  assert(nvkLan && nvkLan.branch === "NVK" && nvkLan.workType === "OL" && nvkLan.team === "TEAM TRONG", "NVK|2 VI THỊ LAN must resolve to NVK TEAM TRONG OL");
+  // Even if activeBranch/hint is CTDM, ID 2 with name "VI THỊ LAN" must NOT match CTDM|2 ("Thế Bảo" TEAM NGOÀI FT 9h)
+  const wrongCross = att.getPayrollProfile("2", "VI THỊ LAN", "CTDM");
+  assert.strictEqual(wrongCross, null, "ID 2 VI THỊ LAN under CTDM branch hint must NOT match CTDM|2 Thế Bảo");
+  const ctdmBao = att.getPayrollProfile("2", "Thế Bảo", "CTDM");
+  assert(ctdmBao && ctdmBao.branch === "CTDM" && ctdmBao.team === "TEAM NGOÀI", "CTDM|2 Thế Bảo must match when name matches");
+
+  // mergePayrollProfiles must enforce OL invariant & respectManual=true must not overwrite manual profiles
+  att.mergePayrollProfiles([
+    { branch: "NVK", id: "2", name: "VI THỊ LAN", team: "inside", workType: "OL", hoursPerDay: 9, manual: true },
+  ], "Web", false, false);
+  const afterManual = att.getPayrollProfile("2", "VI THỊ LAN", "NVK");
+  assert.strictEqual(afterManual.workType, "OL");
+  assert.strictEqual(afterManual.standardHours, 12, "OL profile must always normalize standardHours to 12");
+  assert.strictEqual(afterManual.ftKind, "stay");
+  att.mergePayrollProfiles([
+    { branch: "NVK", id: "2", name: "VI THỊ LAN", team: "outside", workType: "FT", hoursPerDay: 9, manual: false },
+  ], "Excel", false, true);
+  const afterExcel = att.getPayrollProfile("2", "VI THỊ LAN", "NVK");
+  assert.strictEqual(afterExcel.team, "TEAM TRONG", "respectManual=true must protect manual Web team");
+  assert.strictEqual(afterExcel.workType, "OL", "respectManual=true must protect manual Web OL workType");
+
+  // 3) Backend two-way sync: employee-group -> salaryProfiles + hrProfiles + unlocked terms (locked preserved)
+  const srv = createServerState();
+  srv.handleRpc("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-11",
+    importAttendance: true,
+    rows: [
+      { branch: "NVK", id: "2", name: "VI THI LAN TVU", team: "outside", employment: "FT", type: "monthly", hoursPerDay: 9, standardDays: 28, rate: 7500000, dailyHours: [{ date: "2026-11-01", hours: 9, shift: "TEAM NGOÀI - FT 9h, không OT" }] },
+    ],
+  });
+  srv.handleRpc("/api/admin/publish", { branch: "NVK", period: "2026-11", published: true, confirmed: true });
+  srv.handleRpc("/api/admin/lock", { branch: "NVK", period: "2026-11", locked: true, confirmed: true });
+
+  srv.handleRpc("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-12",
+    importAttendance: true,
+    rows: [
+      {
+        branch: "NVK",
+        id: "2",
+        name: "VI THI LAN TVU",
+        team: "outside",
+        employment: "FT",
+        type: "monthly",
+        hoursPerDay: 9,
+        standardDays: 29,
+        rate: 7500000,
+        dailyHours: [{ date: "2026-12-01", hours: 9, in: "08:06", out: "22:58", shift: "TEAM NGOÀI - FT 9h, không OT" }],
+      },
+    ],
+  });
+
+  // Update employee-group to inside + OL -> syncs salaryProfiles + unlocked 2026-12 terms, preserves locked 2026-11 terms
+  srv.handleRpc("/api/admin/employee-group", { key: "NVK|2", team: "inside", employment: "OL" });
+  const stSync = srv.handleRpc("/api/admin/state", {});
+  const sp2 = stSync.salaryProfiles.find((p) => p.key === "NVK|2");
+  assert.strictEqual(sp2.team, "inside");
+  assert.strictEqual(sp2.employment, "OL");
+  assert.strictEqual(sp2.positionCode, "OL");
+  assert.strictEqual(sp2.ftKind, "stay");
+  assert.strictEqual(sp2.hoursPerDay, 12);
+  assert.strictEqual(stSync.terms["2026-12|NVK|2"].hoursPerDay, 12, "Unlocked 2026-12 terms must sync to 12h");
+  assert.strictEqual(stSync.terms["2026-12|NVK|2"].ftKind, "stay", "Unlocked 2026-12 terms must sync to stay");
+  assert.strictEqual(stSync.terms["2026-11|NVK|2"].hoursPerDay, 9, "Locked 2026-11 terms must remain untouched");
+
+  // 4) import-salary-sheet must protect prevIsManual on salaryProfiles & enforce positionCode="OL" when ftKind="stay"
+  srv.handleRpc("/api/admin/import-salary-sheet", {
+    branch: "NVK",
+    period: "2026-12",
+    importAttendance: false,
+    rows: [
+      { branch: "NVK", id: "2", name: "VI THI LAN TVU", team: "outside", employment: "FT", positionCode: "FT", type: "monthly", hoursPerDay: 9, rate: 7500000 },
+      { branch: "NVK", id: "32", name: "PHẠM THỊ ÁNH DUNG", team: "inside", employment: "FT", positionCode: "FT", ftKind: "stay", type: "monthly", hoursPerDay: 12, rate: 8000000 },
+    ],
+  });
+  const stAfterImp = srv.handleRpc("/api/admin/state", {});
+  const sp2After = stAfterImp.salaryProfiles.find((p) => p.key === "NVK|2");
+  assert.strictEqual(sp2After.team, "inside", "import-salary-sheet must preserve manual team on salaryProfiles");
+  assert.strictEqual(sp2After.employment, "OL", "import-salary-sheet must preserve manual OL on salaryProfiles");
+  const sp32After = stAfterImp.salaryProfiles.find((p) => p.key === "NVK|32");
+  assert.strictEqual(sp32After.employment, "OL");
+  assert.strictEqual(sp32After.positionCode, "OL", "stay/12h row in import-salary-sheet must never keep positionCode: FT");
+
+  // 5) /api/admin/payroll/recalc-from-profile recalculates unlocked rows from 08:06-22:58 (14.87h) -> 12h OL & TEAM TRONG, rejects locked period
+  const recalcRes = srv.handleRpc("/api/admin/payroll/recalc-from-profile", {
+    branch: "NVK",
+    period: "2026-12",
+    employeeId: "2",
+    confirmed: true,
+  });
+  assert.strictEqual(recalcRes.ok, true);
+  assert.strictEqual(recalcRes.updatedRows, 1);
+  const stRecalc = srv.handleRpc("/api/admin/state", {});
+  const nvk12 = stRecalc.batches.find((b) => b.branch === "NVK" && b.period === "2026-12");
+  const lanRow = nvk12.employees.find((e) => e.key === "NVK|2").rows[0];
+  assert.strictEqual(lanRow.regular, 12, "08:06-22:58 recalculated as OL 12h must give 12h regular");
+  assert.strictEqual(lanRow.ot, 0);
+  assert(lanRow.shift.includes("TEAM TRONG") && lanRow.shift.includes("Ở lại (OL 12h)"), "Recalculated shift must reflect TEAM TRONG + Ở lại (OL 12h)");
+
+  assert.throws(
+    () => srv.handleRpc("/api/admin/payroll/recalc-from-profile", { branch: "NVK", period: "2026-11", employeeId: "2", confirmed: true }),
+    /đã chốt/i,
+    "Locked period recalc-from-profile must be rejected",
+  );
+
+  // 6) Index.html mismatch detector & clean OL labels
+  const idxHtmlSrc = fs.readFileSync(path.join(ROOT_DIR, "Index.html"), "utf8");
+  const fnMatch = idxHtmlSrc.match(/function dqDetectAttendanceRowMismatch\(row, empProfile\)\s*\{[\s\S]*?\n      \}/);
+  assert(fnMatch, "Index.html must define dqDetectAttendanceRowMismatch");
+  const fnCtx = {};
+  require("vm").runInNewContext(fnMatch[0], fnCtx);
+  assert.strictEqual(
+    fnCtx.dqDetectAttendanceRowMismatch({ shift: "TEAM NGOÀI - FT 9h, không OT" }, { team: "inside", employment: "OL" }).length,
+    2,
+    "Must detect both Team mismatch and FT vs OL mismatch",
+  );
+  assert.strictEqual(
+    fnCtx.dqDetectAttendanceRowMismatch({ shift: "TEAM TRONG - Ở lại (OL 12h), không OT" }, { team: "inside", employment: "OL" }).length,
+    0,
+    "Matching TEAM TRONG + OL 12h must have 0 mismatches",
+  );
+});
+
 console.log(`\nPayroll v2 Rules Result: ${passed} passed, ${process.exitCode ? 1 : 0} failed`);

@@ -17,7 +17,9 @@
 **Sau khi hoàn thành:**
 1. Chạy đầy đủ cổng kiểm thử bắt buộc (Mục 4) và xác nhận bằng kết quả thật.
 2. Cập nhật `docs/TASK_PROGRESS.md`, `docs/CHANGELOG.md` (và `docs/KNOWN_ISSUES.md` / `docs/DECISIONS.md` nếu phát sinh vấn đề hoặc quyết định mới).
-3. Sau khi toàn bộ cổng kiểm thử (Mục 4) đạt 100%, tự động chạy `clasp push` cho các thư mục dự án GAS đã sửa có `.clasp.json` (như `WEB Công Lương`, `../sheet/Cay Tram`, `../sheet/LVT`) và báo cáo kết quả.
+3. Sau khi toàn bộ cổng kiểm thử (Mục 4) đạt 100%, tự động:
+   - Chạy `clasp push` cho các thư mục dự án GAS đã sửa có `.clasp.json` (như `WEB Công Lương`, `../sheet/Cay Tram`, `../sheet/LVT`), đồng thời chạy `clasp deployments` + `clasp deploy -i <liveDeploymentId> -d "..."` cho `WEB Công Lương` (giữ nguyên link `/exec` hiện tại).
+   - Chạy `git add`, `git commit` và `git push` lên `origin` (sau khi kiểm tra `git status --short` không lẫn tệp tạm/bí mật) và báo cáo kết quả.
 
 ---
 
@@ -29,9 +31,9 @@
 | **Google Sheets / Dữ liệu** | Chế độ **Safe Mode** (`DQ_SHEETS_SAFE_MODE`, `/api/admin/sheets/health`) | Chỉ đọc và kiểm tra kết nối/định dạng; **cấm** tự ý ghi đè dữ liệu thật hoặc đổi tên Sheet/công thức. |
 | **Database (`Storage`)** | Đọc/ghi qua hàm chuẩn trong `Mã.js` và test sandbox | **Cấm** xóa dữ liệu thật hoặc sửa trực tiếp sheet `Storage`/`Previous`. |
 | **Testing & Browser** | `node tests/*.test.js`, `node tests/server.js` (`http://127.0.0.1:4173`), browser check | Tắt background server sau khi kiểm thử xong; không dùng dữ liệu giả thay thế dữ liệu thật trong production. |
-| **Git & Deployment** | `git status`, `git diff`, `clasp push` (tự động sau khi pass toàn bộ test) | **Cấm** tự ý `clasp deploy` (deploy bản production mới), `git push` hoặc tiết lộ API Key/Secret/Token nếu chưa có xác nhận rõ của chủ dự án. |
+| **Git & Deployment** | `git status`, `git diff`, `git commit`, `git push`, `clasp push` & `clasp deploy -i <liveDeploymentId>` (tự động sau khi pass toàn bộ test) | **Cấm** tự ý tạo deployment mới đổi URL (thiếu `-i`), `git push --force`, hoặc tiết lộ API Key/Secret/Token nếu chưa có xác nhận rõ của chủ dự án. |
 
-**Thao tác rủi ro cao bắt buộc xác nhận người dùng:** xóa dữ liệu, mở/chốt kỳ lương thật, ghi thanh toán hàng loạt trên production, thay đổi cấu trúc DB, triển khai (`clasp deploy`) bản GAS production mới.
+**Thao tác rủi ro cao bắt buộc xác nhận người dùng:** xóa dữ liệu, mở/chốt kỳ lương thật, ghi thanh toán hàng loạt trên production, thay đổi cấu trúc DB, tạo deployment GAS mới đổi URL `/exec`, hoặc `git push --force`.
 
 ---
 

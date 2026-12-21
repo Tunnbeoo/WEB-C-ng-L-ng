@@ -136,6 +136,7 @@ export function renderManagerApp(root, ctx) {
         out.push({
           ...e,
           team: hr.team || e.team || "",
+          employment: hr.employment || e.employment || "",
           status: hr.status || "active",
           resignType: hr.resignType || "",
           transferredFrom: hr.transferredFrom || "",

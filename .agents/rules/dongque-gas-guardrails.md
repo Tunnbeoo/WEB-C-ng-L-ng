@@ -15,3 +15,9 @@
 
 ## 4. Local Mock Server (`tests/server.js`)
 - Before adding a `case "/api/..."` handler in `handleRpc()`, check for existing duplicate `case` stubs earlier in the `switch` statement.
+
+## 5. Employment (`OL` / `FT` / `PT`) Single Source of Truth & GAS Deploy
+- Keep `OL` (Ở lại: `type: "monthly"`, `ftKind: "stay"`, `hoursPerDay: 12`, `positionCode: "OL"`), `FT` (`type: "monthly"`, `ftKind: "normal"`, `hoursPerDay < 12`), and `PT` (`type: "hourly"`) strictly separated in `Mã.js`, `tests/server.js`, `Attendance.html`, and `Index.html`. Never store or display `FT` for `stay` / `12h` employees.
+- Treat `employeeGroups[key]` (`manual: true`) as the highest-priority source for `team` and `employment`; sync changes two-way across `salaryProfiles`, `hrProfiles`, and **open** `terms` (a period `p` is locked iff any locked batch on that branch has `batch.period >= p`, never `p >= lockedFrom`).
+- In `Attendance.html`, `getPayrollProfile()` must verify `profileNameScore >= 45` when `normName` is non-empty even when `activeBranch` is set, and `tryMergeWorkbookProfiles()` must not overwrite `manual: true` profiles.
+- After completing a task and passing 100% of test gates, automatically run `clasp push`, update the live Web App deployment via `clasp deployments` + `clasp deploy -i <liveDeploymentId> -d "..."` (never omit `-i` unless explicitly creating a brand-new URL), and `git add` + `git commit` + `git push` to `origin` (after checking `git status --short` for no secrets or temp files).

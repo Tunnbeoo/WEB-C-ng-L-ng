@@ -5243,6 +5243,43 @@
         gap: 4px;
         margin-top: 4px;
       }
+      .dq-mismatch-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        margin: 8px 0 12px;
+        border-radius: 10px;
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
+        color: #92400e;
+        font-size: 13px;
+      }
+      html[data-theme="dark"] .dq-mismatch-banner {
+        background: rgba(245, 158, 11, 0.16);
+        border-color: rgba(251, 191, 36, 0.45);
+        color: #fde68a;
+      }
+      .dq-mismatch-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 4px;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
+        color: #92400e;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      html[data-theme="dark"] .dq-mismatch-chip {
+        background: rgba(245, 158, 11, 0.2);
+        border-color: rgba(251, 191, 36, 0.45);
+        color: #fde68a;
+      }
       @media (max-width: 768px) {
         .dq-daily-cell {
           min-width: 180px;
@@ -6396,7 +6433,7 @@
                 periodManuallyEdited && detectedPeriod && perInp.value && perInp.value !== detectedPeriod,
               );
               const statusBits = [
-                `Đọc được ${parsedRows.length} nhân viên (${ft12} FT 12h · ${ft9} FT <12h · ${pt} PT)`,
+                `Đọc được ${parsedRows.length} nhân viên (${ft12} Ở lại OL 12h · ${ft9} FT <12h · ${pt} PT)`,
                 hasDaily
                   ? `${dailyEmpCount} người có giờ công từng ngày (${dailyEntriesCount} dòng ngày)`
                   : "Chưa có cột giờ công từng ngày",
@@ -6586,7 +6623,7 @@
               if (frame?.contentWindow) {
                 try {
                   frame.contentWindow.postMessage(
-                    { type: "dq-payroll-profiles", profiles: adminData?.salaryProfiles || [] },
+                    { type: "dq-payroll-profiles", profiles: dqBuildAttendanceSyncProfiles() },
                     "*",
                   );
                 } catch {}
@@ -7984,15 +8021,17 @@
             ? e.terms.type === "hourly"
               ? "PT theo giờ"
               : e.terms.hoursPerDay >= 12 || e.terms.ftKind === "stay"
-                ? "FT 12h (ở lại)"
+                ? "Ở lại (OL · 12h)"
                 : "FT " + (e.terms.hoursPerDay || 9) + "h"
-            : grp.employment || "Chưa cấu hình";
+            : grp.employment === "OL"
+              ? "Ở lại (OL · 12h)"
+              : grp.employment || "Chưa cấu hình";
           const row = [
             b.period,
             b.branch,
             idPart,
             e.name || "",
-            [teamTxt, grp.employment].filter(Boolean).join(" · "),
+            [teamTxt, grp.employment || ""].filter(Boolean).join(" · "),
             empTypeTxt,
             e.days ?? "",
             e.terms?.hoursPerDay ?? "",
@@ -13963,7 +14002,7 @@
               "*",
             );
             frame.contentWindow.postMessage(
-              { type: "dq-payroll-profiles", profiles: adminData?.salaryProfiles || [] },
+              { type: "dq-payroll-profiles", profiles: dqBuildAttendanceSyncProfiles() },
               "*",
             );
             const targetBranch =
@@ -14408,7 +14447,7 @@
                 if (frame?.contentWindow) {
                   try {
                     frame.contentWindow.postMessage(
-                      { type: "dq-payroll-profiles", profiles: adminData?.salaryProfiles || [] },
+                      { type: "dq-payroll-profiles", profiles: dqBuildAttendanceSyncProfiles() },
                       "*",
                     );
                   } catch {}
@@ -14911,9 +14950,9 @@
                 branch === "LVT"
                   ? "Ca 12h LVT: 2 lượt quẹt − 3h nghỉ · FT <12h có OT."
                   : branch === "CLT"
-                    ? "Củi Lái Thiêu: Báo cáo Vào/Ra · FT 12h không OT · PT theo giờ."
+                    ? "Củi Lái Thiêu: Báo cáo Vào/Ra · Ở lại (OL 12h) không OT · PT theo giờ."
                     : branch === "CTDM"
-                      ? "Củi Thủ Dầu Một: Báo cáo Vào/Ra · FT 12h không OT · PT theo giờ."
+                      ? "Củi Thủ Dầu Một: Báo cáo Vào/Ra · Ở lại (OL 12h) không OT · PT theo giờ."
                       : "Ca 12h NVK: 4 lượt quẹt · FT 9h OT (ngày − 2) · PT theo giờ.";
               return (
                 '<section class="card ov-branch-card ' +
@@ -16206,6 +16245,9 @@
           allDates[0] ||
           "";
 
+        const empGrp = employeeGroup(e.key);
+        const rowMismatches = workRows.filter((r) => dqDetectAttendanceRowMismatch(r, empGrp).length > 0);
+        const defaultRegVal = isFT12 ? 12 : t?.type === "hourly" ? 8 : t?.hoursPerDay || 9;
         const d = modal(
           `<div class="row spread" style="margin-bottom:8px">
             <div>
@@ -16214,7 +16256,7 @@
                 t
                   ? t.type === "hourly"
                     ? "PT theo giờ (" + money(t.rate) + "/h)"
-                    : (isFT12 ? "FT 12h / ở lại (không OT mặc định)" : "FT " + (t.hoursPerDay || 9) + "h") +
+                    : (isFT12 ? "Ở lại (OL · 12h, không OT mặc định)" : "FT " + (t.hoursPerDay || 9) + "h") +
                       " · " +
                       money(t.rate)
                   : "Chưa cấu hình mức lương"
@@ -16226,9 +16268,15 @@
               ? '<div class="banner">Kỳ lương đã chốt. Cần Chủ đầu tư hoặc Kế toán mở lại kỳ trước khi lưu chỉnh sửa giờ công.</div>'
               : '<div class="banner ok">Toàn quyền điều chỉnh giờ thường, giờ OT hoặc bổ sung ngày thiếu quẹt (không cần nhân viên báo trước). ' +
                 (isFT12
-                  ? "Với nhân viên cài cứng 12h, bạn có thể tăng <b>Giờ thường</b> (vd: 12 → 15h) hoặc nhập <b>Giờ OT</b> trực tiếp."
+                  ? "Với nhân viên Ở lại (OL 12h), bạn có thể tăng <b>Giờ thường</b> (vd: 12 → 15h) hoặc nhập <b>Giờ OT</b> trực tiếp."
                   : "") +
                 "</div>") +
+            (rowMismatches.length
+              ? `<div class="dq-mismatch-banner">
+                  <div><b>Phát hiện ${rowMismatches.length} ngày công lệch hồ sơ hiện tại</b> (${esc(groupTitle(empGrp))}). Nguyên nhân thường do dữ liệu công được nhập trước khi cập nhật Team/Hình thức hoặc trùng ID giữa 2 chi nhánh.</div>
+                  ${!locked ? '<button type="button" class="secondary" id="attRecalcProfileBtn">Tính lại theo hồ sơ hiện tại</button>' : ""}
+                </div>`
+              : "") +
             `<div class="stats" id="attEditPreview" style="margin:12px 0"></div>` +
             (!locked
               ? `<div class="card" style="padding:14px;margin:0 0 12px;background:#f8faf8">
@@ -16239,15 +16287,14 @@
                         return `<option value="${esc(dtStr)}"${dtStr === defaultAddDate ? " selected" : ""}>${esc(dtStr)}${ex ? ` (${ex.regular}+${ex.ot}h)` : " (chưa có công)"}</option>`;
                       })
                       .join("")}</select></div>
-                    <div style="width:105px"><label style="margin:0 0 4px">Giờ thường</label><input id="attAddReg" type="number" step="0.25" min="0" max="24" value="12"></div>
+                    <div style="width:105px"><label style="margin:0 0 4px">Giờ thường</label><input id="attAddReg" type="number" step="0.25" min="0" max="24" value="${defaultRegVal}"></div>
                     <div style="width:90px"><label style="margin:0 0 4px">Giờ OT</label><input id="attAddOt" type="number" step="0.25" min="0" max="24" value="0"></div>
                     <div style="flex:1;min-width:160px"><label style="margin:0 0 4px">Ghi chú</label><input id="attAddNote" type="text" placeholder="Vd: Bổ sung quên chấm / Tăng cường 15h"></div>
                     <button type="button" class="secondary" id="attAddBtn">+ Áp dụng ngày này</button>
                   </div>
                   <div class="row" style="gap:10px;align-items:end;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">
                     <div style="flex:1;min-width:210px"><label style="margin:0 0 4px">Làm tròn giờ làm thủ công</label><select id="attEditRoundSelect">
-                      <option value="ft9_grace">FT ≥ 8.5h → đủ 9h (không về sớm quá 30')</option>
-                      <option value="half_nearest">Làm tròn 0.5h gần nhất</option>
+                      ${isFT12 ? '<option value="half_nearest" selected>Làm tròn 0.5h gần nhất (Ở lại OL)</option>' : '<option value="ft9_grace">FT ≥ 8.5h → đủ 9h (không về sớm quá 30\')</option><option value="half_nearest">Làm tròn 0.5h gần nhất</option>'}
                       <option value="half_up">Làm tròn lên 0.5h</option>
                       <option value="hour_nearest">Làm tròn 1h gần nhất</option>
                       <option value="hour_up">Làm tròn lên 1h</option>
@@ -16422,8 +16469,9 @@
                     r.rawRegular != null && r.rawOt != null
                       ? `${Number(r.rawRegular)}h${Number(r.rawOt) > 0 ? `+${Number(r.rawOt)} OT` : ""}${Math.abs(Number(r.rawRegular) + Number(r.rawOt) - Number(r.rawHours || 0)) > 0.01 ? ` (quẹt ${r.rawHours}h)` : ""}`
                       : `${r.rawHours}h`;
+                  const rowMismatchMsgs = dqDetectAttendanceRowMismatch(r, empGrp);
                   return `<tr data-att-idx="${idx}" style="${rowBg}">
-                    <td><b>${esc(r.date)}</b>${r.isNew ? '<small class="badge">Mới thêm</small>' : r.reset ? '<small class="badge warning">Chờ khôi phục</small>' : isEffAdj ? '<small class="badge">Đã chỉnh</small>' : ""}<small class="muted">Gốc: ${esc(origBaseText)}</small></td>
+                    <td><b>${esc(r.date)}</b>${r.isNew ? '<small class="badge">Mới thêm</small>' : r.reset ? '<small class="badge warning">Chờ khôi phục</small>' : isEffAdj ? '<small class="badge">Đã chỉnh</small>' : ""}<small class="muted">Gốc: ${esc(origBaseText)}</small>${rowMismatchMsgs.length ? `<div class="dq-mismatch-chip" title="${esc(rowMismatchMsgs.join(" · "))}">Lệch hồ sơ</div>` : ""}</td>
                     <td style="min-width:150px"><input data-f="shift" type="text" value="${esc(r.shift)}" placeholder="Ca làm" style="padding:6px 8px;font-size:12px" ${locked ? "disabled" : ""}><div class="row" style="gap:4px;margin-top:4px;flex-wrap:nowrap"><input data-f="in" type="text" value="${esc(r.in)}" placeholder="Vào" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}><input data-f="out" type="text" value="${esc(r.out)}" placeholder="Ra" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}></div></td>
                     <td style="width:98px"><input data-f="regular" type="number" step="0.01" min="0" max="24" value="${r.regular}" style="padding:7px 8px;text-align:right;font-weight:700" ${locked ? "disabled" : ""}></td>
                     <td style="width:88px"><input data-f="ot" type="number" step="0.01" min="0" max="24" value="${r.ot}" style="padding:7px 8px;text-align:right;font-weight:700" ${locked ? "disabled" : ""}></td>
@@ -16532,6 +16580,37 @@
             renderRows();
           };
         });
+
+        const recalcBtn = d.querySelector("#attRecalcProfileBtn");
+        if (recalcBtn) {
+          recalcBtn.onclick = async () => {
+            const ok = await dqConfirm({
+              title: "Tính lại giờ công theo hồ sơ hiện tại",
+              message: `Hệ thống sẽ tính lại các ngày chưa chỉnh tay của ${e.name} (${e.period}) theo phân loại hiện tại: ${groupTitle(empGrp)}.`,
+              confirmText: "Tính lại ngay",
+              variant: "warning",
+            });
+            if (!ok) return;
+            recalcBtn.disabled = true;
+            recalcBtn.textContent = "Đang tính lại…";
+            try {
+              const [, employeeId] = e.key.split("|");
+              const res = await api("/api/admin/payroll/recalc-from-profile", {
+                branch,
+                period: e.period,
+                employeeId,
+                confirmed: true,
+              });
+              d.close();
+              await admin();
+              notify(`Đã tính lại ${res.updatedRows || 0} ngày công theo hồ sơ (${groupTitle(empGrp)}).`);
+            } catch (err) {
+              notify(err.message || "Không thể tính lại giờ công.");
+              recalcBtn.disabled = false;
+              recalcBtn.textContent = "Tính lại theo hồ sơ hiện tại";
+            }
+          };
+        }
 
         const addBtn = d.querySelector("#attAddBtn");
         if (addBtn) {
@@ -16698,7 +16777,7 @@
             const eff = otInp > 0 ? otInp : rate;
             previewEl.innerHTML = `<b>Quy tắc Part-time (PT):</b> Làm bao nhiêu tính bấy nhiêu giờ (lương OT mặc định = ${money(Math.round(eff))}/giờ).`;
           } else if (hrs >= 12 || ftKind === "stay") {
-            previewEl.innerHTML = "<b>Quy tắc OT FT 12h / ở lại:</b> Không có OT (lương OT = 0 đ).";
+            previewEl.innerHTML = "<b>Quy tắc OT Ở lại (OL · 12h):</b> Không có OT mặc định (lương OT = 0 đ).";
           } else {
             const autoRate = hrs > 0 ? rate / otDays / hrs : 0;
             const eff = otInp > 0 ? otInp : autoRate;
@@ -17605,7 +17684,7 @@
               (t.type === "monthly" && (t.hoursPerDay >= 12 || t.ftKind === "stay")
                 ? e.ot > 0 && e.effectiveOtRate
                   ? money(e.effectiveOtRate) + "/giờ (OT điều chỉnh)"
-                  : "Không có OT (FT 12h)"
+                  : "Không có OT (Ở lại 12h)"
                 : e.effectiveOtRate
                   ? money(e.effectiveOtRate) + "/giờ"
                   : "—") +
@@ -17655,6 +17734,12 @@
           (e.adjustedCount ? " Có <b>" + e.adjustedCount + " ngày</b> đã điều chỉnh giờ thực tế / tăng cường." : "") +
           (e.warnings ? " Có <b>" + e.warnings + " ngày</b> được ghi cảnh báo để đối chiếu." : "") +
           "</div>" +
+          ((typeof dqDetectAttendanceRowMismatch === "function" &&
+            (e.rows || []).some((r) => dqDetectAttendanceRowMismatch(r, employeeGroup(e.key)).length > 0))
+            ? '<div class="dq-mismatch-banner"><div><b>Cảnh báo lệch hồ sơ:</b> Một số ngày công bên dưới đang ghi Team/Hình thức khác với hồ sơ hiện tại (' +
+              esc(groupTitle(employeeGroup(e.key))) +
+              '). Vào <b>Chỉnh sửa giờ công</b> để bấm "Tính lại theo hồ sơ hiện tại".</div></div>'
+            : "") +
           (canEditHere
             ? '<div class="row" style="margin:0 0 10px"><button type="button" data-detail-edit-all="1">Chỉnh sửa giờ công / + Thêm ngày thiếu</button></div>'
             : "") +
@@ -17685,7 +17770,14 @@
                   "</div>"
                 : "";
               const inOutText = r.in || r.out ? `${esc(r.in || "")}${r.in && r.out ? " – " : ""}${esc(r.out || "")}` : "";
-              const otNote = isFT12Detail && !r.adjusted && otVal > 0 ? ' <small class="muted">OT chưa tính (FT 12h)</small>' : "";
+              const otNote = isFT12Detail && !r.adjusted && otVal > 0 ? ' <small class="muted">OT chưa tính (Ở lại 12h)</small>' : "";
+              const detailMismatch =
+                typeof dqDetectAttendanceRowMismatch === "function"
+                  ? dqDetectAttendanceRowMismatch(r, employeeGroup(e.key))
+                  : [];
+              const detailMismatchHtml = detailMismatch.length
+                ? `<div class="dq-mismatch-chip">${esc(detailMismatch[0])}</div>`
+                : "";
               return (
                 '<tr><td data-l="Ngày"><b>' +
                 esc(r.date) +
@@ -17703,6 +17795,7 @@
                     : "") +
                 '</td><td data-l="Ca / vào–ra">' +
                 esc(r.shift || "—") +
+                detailMismatchHtml +
                 shiftsMarkup +
                 (inOutText ? "<small>" + inOutText + "</small>" : "") +
                 '</td><td data-l="Giờ thường">' +
@@ -19948,10 +20041,84 @@
           }
         );
       }
+      function dqBuildAttendanceSyncProfiles() {
+        const merged = new Map();
+        const salList = Array.isArray(adminData?.salaryProfiles) ? adminData.salaryProfiles : [];
+        for (const p of salList) {
+          if (!p || !p.key) continue;
+          merged.set(p.key, { ...p });
+        }
+        const hrMap = adminData?.hrProfiles && typeof adminData.hrProfiles === "object" ? adminData.hrProfiles : {};
+        for (const [k, hr] of Object.entries(hrMap)) {
+          if (!hr || !k) continue;
+          const cur = merged.get(k) || { key: k, branch: k.split("|")[0], id: k.split("|").slice(1).join("|"), name: hr.name || k };
+          if (hr.team) cur.team = hr.team;
+          if (hr.employment) cur.employment = hr.employment;
+          if (hr.name && !cur.name) cur.name = hr.name;
+          merged.set(k, cur);
+        }
+        const grpList = Array.isArray(adminData?.employeeGroups) ? adminData.employeeGroups : [];
+        for (const g of grpList) {
+          if (!g || !g.key) continue;
+          const cur = merged.get(g.key) || { key: g.key, branch: g.branch || g.key.split("|")[0], id: g.key.split("|").slice(1).join("|"), name: g.name || g.key };
+          if (g.manual || !cur.team) {
+            if (g.team) {
+              cur.team = g.team;
+              cur.group = g.team === "inside" ? "TEAM TRONG" : g.team === "maintenance" ? "SỬA CHỮA" : "TEAM NGOÀI";
+            }
+          }
+          const gEmp = String(g.employment || "").trim().toUpperCase();
+          if (gEmp && (g.manual || !cur.employment)) {
+            cur.employment = gEmp;
+            cur.workType = gEmp;
+            if (gEmp === "OL") {
+              cur.type = "monthly";
+              cur.ftKind = "stay";
+              cur.hoursPerDay = 12;
+              cur.standardHours = 12;
+              cur.positionCode = "OL";
+            } else if (gEmp === "PT") {
+              cur.type = "hourly";
+              cur.ftKind = "normal";
+              cur.hoursPerDay = 0;
+            } else if (gEmp === "FT") {
+              cur.type = "monthly";
+              cur.ftKind = "normal";
+              if (!(Number(cur.hoursPerDay) > 0 && Number(cur.hoursPerDay) < 12)) cur.hoursPerDay = 9;
+              cur.standardHours = cur.hoursPerDay;
+              if (cur.positionCode === "OL") cur.positionCode = "FT";
+            }
+          }
+          if (g.manual) cur.manual = true;
+          if (g.name && !cur.name) cur.name = g.name;
+          merged.set(g.key, cur);
+        }
+        return [...merged.values()];
+      }
+      function dqDetectAttendanceRowMismatch(row, empProfile) {
+        if (!row || !empProfile) return [];
+        const issues = [];
+        const shiftUpper = String(row.shift || "").toUpperCase();
+        const posUpper = String(row.positionCode || "").trim().toUpperCase();
+        const rowEmpUpper = String(row.employment || "").trim().toUpperCase();
+        if (empProfile.team === "inside" && /TEAM\s*NGO[ÀA]I/.test(shiftUpper)) {
+          issues.push("Lệch Team: dòng ghi TEAM NGOÀI, hồ sơ là Team trong");
+        } else if (empProfile.team === "outside" && /TEAM\s*TRONG/.test(shiftUpper)) {
+          issues.push("Lệch Team: dòng ghi TEAM TRONG, hồ sơ là Team ngoài");
+        }
+        if (empProfile.employment === "OL" && (/\bFT\b/.test(shiftUpper) || posUpper === "FT" || rowEmpUpper === "FT")) {
+          issues.push("Lệch hình thức: dòng chấm FT, hồ sơ là Ở lại (OL 12h)");
+        } else if (empProfile.employment === "FT" && (/\bOL\b|Ở\s*LẠI|O\s*LAI/.test(shiftUpper) || posUpper === "OL" || rowEmpUpper === "OL")) {
+          issues.push("Lệch hình thức: dòng chấm OL, hồ sơ là FT");
+        }
+        return issues;
+      }
+      window.dqBuildAttendanceSyncProfiles = dqBuildAttendanceSyncProfiles;
+      window.dqDetectAttendanceRowMismatch = dqDetectAttendanceRowMismatch;
       function groupRank(key) {
         const p = employeeGroup(key);
         return (
-          (p.team === "inside" ? 0 : p.team === "outside" ? 4 : 8) +
+          (p.team === "inside" ? 0 : p.team === "outside" ? 4 : p.team === "maintenance" ? 8 : 12) +
           (p.employment === "FT"
             ? 0
             : p.employment === "PT"
@@ -19967,7 +20134,9 @@
             ? "Team trong"
             : p.team === "outside"
               ? "Team ngoài"
-              : "Chưa phân team") +
+              : p.team === "maintenance"
+                ? "Sửa chữa"
+                : "Chưa phân team") +
           " · " +
           (p.employment || "Chưa phân FT/PT/OL")
         );
@@ -19983,7 +20152,7 @@
         );
       }
       function groupOptions() {
-        return '<label>Team<select data-staff-team><option value="">Tất cả team</option><option value="inside">Team trong</option><option value="outside">Team ngoài</option><option value="unknown">Chưa phân team</option></select></label><label>Hình thức<select data-staff-kind><option value="">Tất cả FT / PT / OL</option><option value="FT">FT · Full Time</option><option value="PT">PT · Part Time</option><option value="OL">OL · Ở lại</option><option value="unknown">Chưa phân FT/PT/OL</option></select></label>';
+        return '<label>Team<select data-staff-team><option value="">Tất cả team</option><option value="inside">Team trong</option><option value="outside">Team ngoài</option><option value="maintenance">Sửa chữa</option><option value="unknown">Chưa phân team</option></select></label><label>Hình thức<select data-staff-kind><option value="">Tất cả FT / PT / OL</option><option value="FT">FT · Full Time</option><option value="PT">PT · Part Time</option><option value="OL">OL · Ở lại</option><option value="unknown">Chưa phân FT/PT/OL</option></select></label>';
       }
       function groupMatches(p, team, kind) {
         return (
@@ -19993,9 +20162,11 @@
         );
       }
       function groupSummary(rows) {
+        const teams = ["inside", "outside"];
+        if (rows.some((e) => employeeGroup(e.key).team === "maintenance")) teams.push("maintenance");
         return (
           '<div class="staff-team-grid">' +
-          ["inside", "outside"]
+          teams
             .map(
               (team) =>
                 '<div class="staff-team"><h3>' +
@@ -21824,9 +21995,13 @@
               r.dataset.personKey = batch.employees[j].key;
               const p = employeeGroup(r.dataset.personKey),
                 label = groupTitle(p);
+              const hasRowMismatch = (batch.employees[j].rows || []).some(
+                (rw) => dqDetectAttendanceRowMismatch(rw, p).length > 0,
+              );
               r.cells[0].insertAdjacentHTML(
                 "beforeend",
-                groupBadge(r.dataset.personKey),
+                groupBadge(r.dataset.personKey) +
+                  (hasRowMismatch ? ' <span class="dq-mismatch-chip" title="Có ngày công lệch Team hoặc Hình thức (OL/FT) so với hồ sơ">Lệch công/HS</span>' : ""),
               );
               if (label !== previous) {
                 const heading = document.createElement("tr");
