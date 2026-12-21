@@ -1,0 +1,99 @@
+/* Đồng Quê Mobile PWA Design Tokens — aligned with Stitch DESIGN.md */
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --primary: #059669;
+  --primary-dark: #047857;
+  --primary-soft: #ecfdf5;
+  --on-primary: #ffffff;
+  --heading: #164e40;
+  --accent: #10b981;
+
+  --bg: #f8faf9;
+  --surface: #ffffff;
+  --surface-dim: #f1f5f3;
+  --surface-container: #f4f7f5;
+  --surface-container-high: #e8efeb;
+
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --border: #e2e8e5;
+  --border-subtle: #edf2ef;
+
+  --success: #10b981;
+  --success-soft: #ecfdf5;
+  --success-text: #047857;
+
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --warning-text: #92400e;
+
+  --error: #b91c1c;
+  --error-soft: #fee2e2;
+  --error-text: #991b1b;
+
+  --info: #0284c7;
+  --info-soft: #e0f2fe;
+  --info-text: #075985;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-xl: 0 16px 40px rgba(15, 23, 42, 0.16);
+  --scrim: rgba(15, 23, 42, 0.45);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #10b981;
+  --primary-dark: #34d399;
+  --primary-soft: #064e3b;
+  --on-primary: #002114;
+  --heading: #ecfdf5;
+  --accent: #34d399;
+
+  --bg: #0c1210;
+  --surface: #141c19;
+  --surface-dim: #090e0c;
+  --surface-container: #19231f;
+  --surface-container-high: #222f2a;
+
+  --text: #f1f5f3;
+  --text-secondary: #9caea6;
+  --text-muted: #7b8f86;
+
+  --border: #26342f;
+  --border-subtle: #1c2723;
+
+  --success: #10b981;
+  --success-soft: #064e3b;
+  --success-text: #6ee7b7;
+
+  --warning: #f59e0b;
+  --warning-soft: #451a03;
+  --warning-text: #fcd34d;
+
+  --error: #ef4444;
+  --error-soft: #450a0a;
+  --error-text: #fca5a5;
+
+  --info: #38bdf8;
+  --info-soft: #082f49;
+  --info-text: #7dd3fc;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --shadow-xl: 0 20px 44px rgba(0, 0, 0, 0.6);
+  --scrim: rgba(0, 0, 0, 0.65);
+}
+
+:root {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+  --nav-height: 64px;
+}

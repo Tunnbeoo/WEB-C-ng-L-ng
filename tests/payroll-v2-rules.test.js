@@ -135,7 +135,26 @@ function loadIndexSandbox() {
       },
       querySelector: () => makeFakeElement(),
       querySelectorAll: () => [],
-      createElement: (tag) => makeFakeElement(tag),
+      createElement: (tag) => {
+        const el = makeFakeElement(tag);
+        if (String(tag).toLowerCase() === "textarea") {
+          let _html = "";
+          Object.defineProperty(el, "innerHTML", {
+            get: () => _html,
+            set: (v) => {
+              _html = String(v ?? "");
+              el.value = _html
+                .replace(/&nbsp;/gi, " ")
+                .replace(/&amp;/gi, "&")
+                .replace(/&lt;/gi, "<")
+                .replace(/&gt;/gi, ">")
+                .replace(/&quot;/gi, '"')
+                .replace(/&#39;/gi, "'");
+            },
+          });
+        }
+        return el;
+      },
       addEventListener() {},
     },
     addEventListener() {},
@@ -193,7 +212,26 @@ function loadAttendanceRulesSandbox() {
       },
       querySelector: () => makeFakeElement(),
       querySelectorAll: () => [],
-      createElement: (tag) => makeFakeElement(tag),
+      createElement: (tag) => {
+        const el = makeFakeElement(tag);
+        if (String(tag).toLowerCase() === "textarea") {
+          let _html = "";
+          Object.defineProperty(el, "innerHTML", {
+            get: () => _html,
+            set: (v) => {
+              _html = String(v ?? "");
+              el.value = _html
+                .replace(/&nbsp;/gi, " ")
+                .replace(/&amp;/gi, "&")
+                .replace(/&lt;/gi, "<")
+                .replace(/&gt;/gi, ">")
+                .replace(/&quot;/gi, '"')
+                .replace(/&#39;/gi, "'");
+            },
+          });
+        }
+        return el;
+      },
       addEventListener() {},
     },
     addEventListener() {},
@@ -1127,6 +1165,167 @@ test("Req 17: FT 9h 30-min grace rule, /api/admin/payroll/round-hours & sticky m
   const nvk12b = st2.batches.find((b) => b.branch === "NVK" && b.period === "2026-12");
   assert.strictEqual(nvk12b.employees.find((e) => e.key === "NVK|7").rows.find((x) => x.date === "2026-12-10").regular, 8);
   assert.strictEqual(nvk12b.employees.find((e) => e.key === "NVK|90").rows[0].regular, 9);
+});
+
+test("Req 18: Củi Lái Thiêu (CLT) Hikvision HTML-XLS Báo Cáo Chi Chép Gốc parsing, branch auto-detect & import", () => {
+  const att = loadAttendanceRulesSandbox();
+  // 1) Branch normalization across Attendance.html, Index.html, and server.js
+  assert.strictEqual(att.dqNormalizeBranch("CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1"), "CLT");
+  assert.strictEqual(att.dqNormalizeBranch("CUI_LT_Cua1"), "CLT");
+  assert.strictEqual(att.dqNormalizeBranch("Củi LT T12.xls"), "CLT");
+  assert.strictEqual(att.dqNormalizeBranch("CUI TDM_Cửa1_Bộ Đọc Thẻ đầu vào.1"), "CTDM");
+  assert.strictEqual(att.dqNormalizeBranch("CUI RESULT"), "");
+
+  const idx = loadIndexSandbox();
+  assert.strictEqual(idx.dqNormalizeBranch("CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1"), "CLT");
+  assert.strictEqual(idx.dqNormalizeBranch("CUI RESULT"), "");
+
+  // 2) Malformed Hikvision HTML-Excel ("Báo Cáo Chi Chép Gốc"): missing opening <tr> on rows 2..N,
+  // leading apostrophe IDs ('3, '5, '20, '76, '185), overnight 00:04:52, 6s duplicate punch, 3 punches, 1 punch
+  const sampleHtml = `
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+<head><meta content='application/vnd.ms-excel;charset=UTF-8' http-equiv=Content-type /></head>
+<body>
+<table border="1" class="Detail1">
+<tr><td align="center" colspan=11><b>Báo Cáo Chi Chép Gốc</b></td></tr>
+<tr>
+<td>ID Người</td><td>Tên</td><td>Bộ phận</td><td>Thời gian</td>
+<td>Tình trạng chuyên cần</td><td>Điểm kiểm tra chấm công.</td>
+<td>Tên tùy chỉnh</td><td>Nguồn dữ liệu</td><td>Loại xử lý</td><td>Nhiệt độ</td><td>Bất thường</td>
+</tr>
+</table>
+<table border="1" class="Detail2">
+<tr>
+<td>'3</td><td>THAI</td><td>Tổ Chức Mới</td><td>2026-12-21 16:52:25</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'5</td><td>phi long</td><td>Tổ Chức Mới</td><td>2026-12-01 00:04:52</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'5</td><td>phi long</td><td>Tổ Chức Mới</td><td>2026-12-01 16:59:19</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'5</td><td>phi long</td><td>Tổ Chức Mới</td><td>2026-12-01 23:20:41</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'20</td><td>to hien duc</td><td>Tổ Chức Mới</td><td>2026-12-02 18:06:19</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'20</td><td>to hien duc</td><td>Tổ Chức Mới</td><td>2026-12-02 18:06:25</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'76</td><td>co my</td><td>Tổ Chức Mới</td><td>2026-12-04 08:23:33</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'76</td><td>co my</td><td>Tổ Chức Mới</td><td>2026-12-04 12:46:37</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'76</td><td>co my</td><td>Tổ Chức Mới</td><td>2026-12-04 23:05:24</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+<td>'185</td><td>AN</td><td>Tổ Chức Mới</td><td>2026-12-03 18:47:00</td><td>Không có</td><td>CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1</td><td>-</td><td>Nhật ký quẹt thẻ</td><td>-</td><td>-</td><td>-</td>
+</tr>
+</table>
+</body></html>`;
+
+  // Even with a generic filename without "CLT" or "Lái Thiêu", checkpoint detects CLT
+  const punches = att.extractPunches(sampleHtml, "export_raw.xls");
+  assert.strictEqual(punches.length, 10, "Must parse all 10 punches despite missing <tr> tags");
+  assert.strictEqual(punches[0].id, "3");
+  assert.strictEqual(punches[0].name, "THAI");
+  assert.strictEqual(punches[0].checkpoint, "CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1");
+  assert.strictEqual(punches[1].id, "5");
+  assert.strictEqual(punches[9].id, "185");
+  assert.strictEqual(punches[9].name, "AN");
+  assert.strictEqual(att.detectPayrollBranch(punches, "export_raw.xls"), "CLT");
+
+  // 3) Edge cases: empty HTML, non-table HTML, no Detail2 class, single table with colspan title,
+  // mid-table colspan separator (must not drift), NVK empty dept (must NOT become "Củi"), and non-11-col header
+  assert.strictEqual(att.extractPunches("", "empty.xls").length, 0);
+  assert.strictEqual(att.extractPunches("<html><body>no table</body></html>", "none.xls").length, 0);
+  const noDetail2Class = sampleHtml.replace('class="Detail2"', 'class="RawData"');
+  assert.strictEqual(att.extractPunches(noDetail2Class, "export.xls").length, 10);
+
+  const singleTableNoClasses = `<table>
+<tr><td colspan=11><b>Báo Cáo Chi Chép Gốc</b></td></tr>
+<tr><td>ID Người</td><td>Tên</td><td>Bộ phận</td><td>Thời gian</td><td>Tình trạng</td><td>Điểm kiểm tra chấm công.</td><td>Tên tùy chỉnh</td><td>Nguồn</td><td>Loại</td><td>Nhiệt độ</td><td>Bất thường</td></tr>
+<tr><td>'3</td><td>THAI</td><td>Tổ Chức Mới</td><td>2026-12-21 16:52:25</td><td>Không có</td><td>CUI LT_Cửa1</td><td>-</td><td>Thẻ</td><td>-</td><td>-</td><td>-</td></tr>
+<td>'5</td><td>phi long</td><td>Tổ Chức Mới</td><td>2026-12-01 16:59:19</td><td>Không có</td><td>CUI LT_Cửa1</td><td>-</td><td>Thẻ</td><td>-</td><td>-</td><td>-</td></tr>
+</table>`;
+  assert.strictEqual(att.extractPunches(singleTableNoClasses, "export.xls").length, 2);
+
+  const midSeparatorHtml = `<table class="Detail1">
+<tr><td>ID Người</td><td>Tên</td><td>Bộ phận</td><td>Thời gian</td><td>Tình trạng</td><td>Điểm kiểm tra chấm công.</td><td>Tên tùy chỉnh</td><td>Nguồn</td><td>Loại</td><td>Nhiệt độ</td><td>Bất thường</td></tr>
+</table>
+<table class="Detail2">
+<tr><td>'3</td><td>THAI</td><td>Tổ Chức Mới</td><td>2026-12-21 16:52:25</td><td>Không có</td><td>CUI LT_Cửa1</td><td>-</td><td>Thẻ</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td colspan=11>--- Trang 2 ---</td></tr>
+<td>'5</td><td>phi long</td><td>Tổ Chức Mới</td><td>2026-12-01 16:59:19</td><td>Không có</td><td>CUI LT_Cửa1</td><td>-</td><td>Thẻ</td><td>-</td><td>-</td><td>-</td></tr>
+</table>`;
+  assert.strictEqual(att.extractPunches(midSeparatorHtml, "export.xls").length, 2);
+
+  const nvkEmptyDeptHtml = `<table class="Detail2">
+<tr><td>'12</td><td>NGUYEN VAN A</td><td></td><td>2026-12-01 08:00:00</td><td>Không có</td><td>NVK_Cua1</td><td>-</td><td>Thẻ</td><td>-</td><td>-</td><td>-</td></tr>
+</table>`;
+  const nvkPunches = att.extractPunches(nvkEmptyDeptHtml, "NVK_T12.xls");
+  assert.strictEqual(nvkPunches.length, 1);
+  assert.strictEqual(nvkPunches[0].dept, "", "Empty Bộ phận in NVK raw-xls must stay empty, not default to Củi");
+
+  const sixColHtml = `<table class="Detail1">
+<tr><td>ID Người</td><td>Tên</td><td>Bộ phận</td><td>Thời gian</td><td>Tình trạng</td><td>Điểm kiểm tra chấm công.</td></tr>
+</table>
+<table class="Detail2">
+<tr><td>'5</td><td>phi long</td><td>Tổ Chức Mới</td><td>2026-12-01 16:59:19</td><td>Không có</td><td>CUI LT_Cửa1</td></tr>
+</table>`;
+  const sixColPunches = att.extractPunches(sixColHtml, "raw6.xls");
+  assert.strictEqual(sixColPunches.length, 1);
+  assert.strictEqual(att.detectPayrollBranch(sixColPunches, "raw6.xls"), "CLT");
+
+  // 4) Profile matching for known CLT employee (id 5 = phi long PT, id 20 = to hien duc FT 9h,
+  // duplicate name 36 minh tri vs 57 minh tri must not cross-match)
+  const p5 = att.getPayrollProfile("5", "phi long", punches[1].deptHint);
+  assert(p5 && p5.branch === "CLT" && p5.workType === "PT", "ID 5 phi long must match CLT PT profile");
+  const p20 = att.getPayrollProfile("20", "to hien duc", punches[4].deptHint);
+  assert(p20 && p20.branch === "CLT" && p20.workType === "FT", "ID 20 to hien duc must match CLT FT profile");
+  const p36 = att.getPayrollProfile("36", "minh tri", punches[0].deptHint);
+  assert(p36 && p36.branch === "CLT" && p36.id === "36", "ID 36 minh tri must match CLT profile");
+  assert.strictEqual(att.getPayrollProfile("57", "minh tri", punches[0].deptHint), null, "ID 57 minh tri must NOT inherit ID 36 profile");
+
+  // 5) End-to-end /api/admin/import into 2026-12|CLT
+  const srv = createServerState();
+  const imp = srv.handleRpc("/api/admin/import", {
+    branch: "CLT",
+    period: "2026-12",
+    replace: true,
+    detail: [
+      {
+        "ID Người": "5",
+        Tên: "phi long",
+        "Bộ phận": "Tổ Chức Mới",
+        Ngày: "01/12/2026",
+        "Loại ca": "TEAM NGOÀI - PT theo giờ (17-23)",
+        "Giờ vào": "16:59",
+        "Giờ ra": "23:20",
+        "Giờ thường": 6,
+        "Giờ OT": 0.35,
+        "Giờ tính công (đã gồm OT)": 6.35,
+      },
+      {
+        "ID Người": "3",
+        Tên: "THAI",
+        "Bộ phận": "Tổ Chức Mới",
+        Ngày: "21/12/2026",
+        "Loại ca": "KHÁC/CHƯA XÁC ĐỊNH - linh động (chưa có HS)",
+        "Giờ vào": "16:52",
+        "Giờ ra": "",
+        "Giờ thường": 0,
+        "Giờ OT": 0,
+        "Giờ tính công (đã gồm OT)": 0,
+        "Cảnh báo": "Thiếu giờ ra (chỉ có 1 lượt quẹt)",
+      },
+    ],
+  });
+  assert.strictEqual(imp.count, 2);
+  const st = srv.handleRpc("/api/admin/state", {});
+  const clt12 = st.batches.find((b) => b.branch === "CLT" && b.period === "2026-12");
+  assert(clt12, "CLT 2026-12 batch must be stored");
+  assert(clt12.employees.some((e) => e.key === "CLT|5" && e.name === "phi long"));
+  assert(clt12.employees.some((e) => e.key === "CLT|3" && e.name === "THAI"));
+
+  // 6) File input accept includes .html,.htm on both Index.html and Attendance.html
+  assert(attHtml.includes('id="fileInput" type="file" accept=".xls,.xlsx,.csv,.txt,.html,.htm"'));
+  assert(indexHtml.includes('id="attendanceUpload" type="file" accept=".xls,.xlsx,.csv,.txt,.html,.htm"'));
 });
 
 console.log(`\nPayroll v2 Rules Result: ${passed} passed, ${process.exitCode ? 1 : 0} failed`);

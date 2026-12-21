@@ -217,7 +217,8 @@ function dqNormalizeBranch(v) {
     s === "CLT" ||
     /\bCLT\b/.test(s) ||
     s.includes("LAI THIEU") ||
-    s.includes("CUI LT")
+    s.includes("CUI LT") ||
+    (s.includes("CUI") && /(?:^|[^A-Z0-9])LT(?:$|[^A-Z0-9])/.test(s))
   )
     return "CLT";
   if (s === "LVT" || /\bLVT\b/.test(s) || s.includes("LE VAN THO")) return "LVT";
@@ -2298,7 +2299,73 @@ function dqComputeAlerts(d, uAccess, opts) {
 
 let db = createMockDb();
 
-function handleRpc(action, data = {}) {
+const MOBILE_DIR = path.join(ROOT_DIR, "mobile-app");
+const DQ_BRANCH_LABELS = {
+  NVK: "NVK · Cây Trâm",
+  LVT: "LVT",
+  CLT: "Củi Lái Thiêu",
+  CTDM: "Củi Thủ Dầu Một",
+};
+const DEFAULT_EMPLOYEE_USER = {
+  id: "NVK-01",
+  key: "NVK|01",
+  name: "Nguyễn Văn A (Demo NV)",
+  role: "employee",
+  roleKey: "nhan_vien_dong_que",
+  roleGroup: "employee",
+  roleLabel: "Nhân viên Đồng Quê",
+  isPortalUser: false,
+  isGlobal: false,
+  branches: ["NVK"],
+  teamScope: "self",
+  changePassword: false,
+};
+
+function dqDemoEmployeeEntry() {
+  return {
+    branch: "NVK",
+    period: "2026-12",
+    key: "NVK|01",
+    name: "Nguyễn Văn A (Demo NV)",
+    team: "outside",
+    employment: "FT",
+    salaryType: "monthly",
+    days: 26,
+    regular: 208,
+    ot: 12,
+    holidayDays: 1,
+    rate: 7800000,
+    base: 7800000,
+    overtime: 675000,
+    allowance: 500000,
+    bonus: 300000,
+    advance: 1000000,
+    adjustment: 150000,
+    bhxh: 630000,
+    estimate: 7495000,
+    retention: { monthHold: 0, balance: 1500000 },
+    payment: {
+      paid: 5000000,
+      remaining: 2495000,
+      records: [
+        { id: "pay_demo_1", at: "2026-12-15T10:30:00.000Z", amount: 5000000, byName: "Kế toán (Demo)", note: "Tạm ứng lương đợt 1" },
+      ],
+    },
+    dailyRows: [
+      { date: "2026-12-01", in: "08:00", out: "17:00", hours: 8, note: "" },
+      { date: "2026-12-02", in: "08:02", out: "17:05", hours: 8, note: "" },
+      { date: "2026-12-03", in: "08:00", out: "19:00", hours: 10, note: "OT 2h" },
+      { date: "2026-12-04", in: "08:00", out: "", hours: 0, note: "Thiếu giờ ra" },
+      { date: "2026-12-24", in: "08:00", out: "17:00", hours: 8, isHoliday: true, note: "Lễ x2" },
+    ],
+    deductions: [
+      { id: "ded_demo_1", category: "advance", categoryLabel: "Tạm ứng", amount: 1000000, date: "2026-12-10", note: "Tạm ứng giữa tháng", status: "confirmed" },
+      { id: "ded_demo_2", category: "uniform", categoryLabel: "Đồng phục", amount: 150000, date: "2026-12-05", note: "Áo đồng phục bổ sung", status: "confirmed" },
+    ],
+  };
+}
+
+function handleRpc(action, data = {}, token = "") {
   switch (action) {
     case "/api/status":
       return {
@@ -2313,12 +2380,21 @@ function handleRpc(action, data = {}) {
         salt: "0".repeat(64),
         iterations: 600000,
       };
-    case "/api/login":
+    case "/api/login": {
+      const loginId = String((data && data.id) || "").trim();
+      if (/^(NVK|LVT|CLT|CTDM)-/i.test(loginId) || loginId.toLowerCase() === "employee") {
+        db.loggedOut = false;
+        return {
+          token: "local-mock-emp-token",
+          user: { ...DEFAULT_EMPLOYEE_USER, id: loginId || "NVK-01" },
+        };
+      }
       db.loggedOut = false;
       return {
         token: "local-mock-token",
         user: db.user,
       };
+    }
     case "/api/logout":
       db.loggedOut = true;
       return { ok: true };
@@ -3164,17 +3240,63 @@ function handleRpc(action, data = {}) {
       return { ok: true };
     }
     case "/api/admin/import": {
-      const branch = String(data.branch || "NVK").toUpperCase();
+      const branch = dqNormalizeBranch(data.branch) || String(data.branch || "NVK").toUpperCase();
       const period = String(data.period || "2026-11");
       const nowIso = new Date().toISOString();
-      const employees = (Array.isArray(data.employees) ? data.employees : []).map((e) => ({
-        ...e,
-        problems: Array.isArray(e.problems) ? e.problems : [],
-        regular: Number(e.regular ?? e.regularHours ?? 0),
-        ot: Number(e.ot ?? 0),
-        warnings: Number(e.warnings ?? 0),
-        adjustedCount: Number(e.adjustedCount ?? 0),
-      }));
+      let employees = [];
+      if (Array.isArray(data.employees) && data.employees.length) {
+        employees = data.employees.map((e) => ({
+          ...e,
+          problems: Array.isArray(e.problems) ? e.problems : [],
+          regular: Number(e.regular ?? e.regularHours ?? 0),
+          ot: Number(e.ot ?? 0),
+          warnings: Number(e.warnings ?? 0),
+          adjustedCount: Number(e.adjustedCount ?? 0),
+        }));
+      } else if (Array.isArray(data.detail) && data.detail.length) {
+        const byKey = new Map();
+        for (const r of data.detail) {
+          const rawId = String(r?.["ID Người"] ?? r?.id ?? "").trim().replace(/^'+/, "");
+          if (!rawId) continue;
+          const id = /^\d+$/.test(rawId) ? String(parseInt(rawId, 10)) : rawId;
+          const empKey = `${branch}|${id}`;
+          const name = String(r?.["Tên"] ?? r?.name ?? id).trim();
+          const dm = String(r?.["Ngày"] ?? r?.date ?? "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+          const dateIso = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : String(r?.date || "").slice(0, 10);
+          const reg = Number(r?.["Giờ thường"] ?? r?.regular ?? 0) || 0;
+          const ot = Number(r?.["Giờ OT"] ?? r?.ot ?? 0) || 0;
+          const warn = String(r?.["Cảnh báo"] ?? r?.warning ?? "").trim();
+          if (!byKey.has(empKey)) {
+            byKey.set(empKey, {
+              key: empKey,
+              id,
+              name,
+              dept: String(r?.["Bộ phận"] ?? r?.dept ?? "").trim(),
+              team: String(r?.["Team"] ?? r?.team ?? "").trim(),
+              regular: 0,
+              ot: 0,
+              warnings: 0,
+              adjustedCount: 0,
+              problems: [],
+              rows: [],
+            });
+          }
+          const emp = byKey.get(empKey);
+          emp.regular = Math.round((emp.regular + reg) * 100) / 100;
+          emp.ot = Math.round((emp.ot + ot) * 100) / 100;
+          if (warn) emp.warnings += 1;
+          emp.rows.push({
+            date: dateIso,
+            shift: String(r?.["Loại ca"] ?? r?.shift ?? ""),
+            in: String(r?.["Giờ vào"] ?? r?.in ?? ""),
+            out: String(r?.["Giờ ra"] ?? r?.out ?? ""),
+            regular: reg,
+            ot,
+            warning: warn,
+          });
+        }
+        employees = [...byKey.values()];
+      }
       const bIdx = db.batches.findIndex(
         (b) => b.branch === branch && b.period === period,
       );
@@ -4940,6 +5062,92 @@ function handleRpc(action, data = {}) {
       return { templates: [], logs: [], employees: [] };
     case "/api/employee/payroll":
       return { entries: [] };
+    case "/api/me": {
+      const empKey = DEFAULT_EMPLOYEE_USER.key;
+      const entries = (db.batches || [])
+        .filter((b) => b && b.published && Array.isArray(b.rows) && b.rows.some((r) => r.key === empKey))
+        .map((b) => {
+          const kRows = b.rows.filter((r) => r.key === empKey);
+          const c = calculateEmployee(b, empKey, db.terms[`${b.period}|${empKey}`], kRows);
+          return {
+            ...c,
+            retention: { monthHold: 0, balance: 0 },
+            payment: { paid: 0, remaining: c.estimate || 0, records: [] },
+            dailyRows: kRows.map((r) => ({ date: r.date, in: r.in || "", out: r.out || "", hours: r.hours || 0, note: r.note || "" })),
+          };
+        });
+      return {
+        entries: entries.length ? entries : [dqDemoEmployeeEntry()],
+        requests: (db.requests || []).filter((r) => r.key === empKey),
+        notifications: db.notifications || [],
+      };
+    }
+    case "/api/requests": {
+      const reqItem = {
+        id: "req_" + Date.now(),
+        key: DEFAULT_EMPLOYEE_USER.key,
+        name: DEFAULT_EMPLOYEE_USER.name,
+        branch: "NVK",
+        period: String(data.period || "2026-12"),
+        date: String(data.date || ""),
+        note: String(data.note || data.reason || "").trim(),
+        status: "pending",
+        at: new Date().toISOString(),
+      };
+      db.requests = db.requests || [];
+      db.requests.push(reqItem);
+      return { ok: true, id: reqItem.id, request: reqItem };
+    }
+    case "/api/admin/request": {
+      const reqItem = (db.requests || []).find((r) => r.id === data.id);
+      if (reqItem) {
+        reqItem.status = data.status === "approved" || data.action === "approve" ? "approved" : "rejected";
+        reqItem.respondedAt = new Date().toISOString();
+        reqItem.responseNote = String(data.note || "");
+      }
+      return { ok: true, request: reqItem || null };
+    }
+    case "/api/mobile/schema":
+      return {
+        schemaVersion: 1,
+        serverTime: new Date().toISOString(),
+        webAppUrl: "/api/exec",
+        branches: DQ_BRANCHES,
+        branchLabels: DQ_BRANCH_LABELS,
+        roles: DQ_ROLES,
+      };
+    case "/api/mobile/sync": {
+      const syncedAt = new Date().toISOString();
+      if (token === "local-mock-emp-token") {
+        const me = handleRpc("/api/me", data, token);
+        return {
+          schemaVersion: 1,
+          syncedAt,
+          scope: "employee",
+          user: DEFAULT_EMPLOYEE_USER,
+          branches: ["NVK"],
+          branchLabels: DQ_BRANCH_LABELS,
+          payrollEntries: me.entries,
+          requests: me.requests,
+          notifications: me.notifications,
+        };
+      }
+      return {
+        schemaVersion: 1,
+        syncedAt,
+        scope: "portal",
+        user: db.user,
+        branches: DQ_BRANCHES,
+        branchLabels: DQ_BRANCH_LABELS,
+        batches: db.batches || [],
+        employeeGroups: db.employeeGroups || [],
+        salaryProfiles: db.salaryProfiles || [],
+        users: db.users || [],
+        payments: db.payments || [],
+        requests: db.requests || [],
+        notifications: db.notifications || [],
+      };
+    }
     case "/api/reset-mock":
       db = createMockDb();
       return { ok: true };
@@ -5021,10 +5229,85 @@ function readJsonBody(req) {
   });
 }
 
+const MOBILE_MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+};
+
+function serveMobileStatic(urlPath, res) {
+  let rel = urlPath.slice("/mobile".length);
+  try {
+    rel = decodeURIComponent(rel);
+  } catch (e) {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Bad Request");
+  }
+  if (!rel || rel === "/") rel = "/index.html";
+  const safeRel = rel.replace(/^\/+/, "");
+  const resolved = path.resolve(MOBILE_DIR, safeRel);
+  const mobileRootWithSep = MOBILE_DIR.endsWith(path.sep) ? MOBILE_DIR : MOBILE_DIR + path.sep;
+  if (resolved !== MOBILE_DIR && !resolved.startsWith(mobileRootWithSep)) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Forbidden");
+  }
+  if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Not found");
+  }
+  const ext = path.extname(resolved).toLowerCase();
+  const contentType = MOBILE_MIME_TYPES[ext] || "application/octet-stream";
+  res.writeHead(200, {
+    "Content-Type": contentType,
+    "Cache-Control": "no-store",
+  });
+  return res.end(fs.readFileSync(resolved));
+}
+
 function createServer() {
   return http.createServer(async (req, res) => {
     const urlPath = (req.url || "/").split("?")[0];
     try {
+      if (req.method === "OPTIONS" && urlPath === "/api/exec") {
+        res.writeHead(204, {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Methods": "POST, OPTIONS",
+        });
+        return res.end();
+      }
+      if (req.method === "POST" && urlPath === "/api/exec") {
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+        try {
+          const body = await readJsonBody(req);
+          const action = body && typeof body.action === "string" ? body.action : "";
+          if (!action.startsWith("/api/")) {
+            throw new Error("Endpoint không hợp lệ.");
+          }
+          const payload =
+            body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+              ? body.payload
+              : body;
+          const data = handleRpc(action, payload, body.token || "");
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          return res.end(JSON.stringify({ ok: true, data }));
+        } catch (err) {
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          return res.end(JSON.stringify({ ok: false, error: String((err && err.message) || err || "Lỗi xử lý") }));
+        }
+      }
+      if (req.method === "GET" && urlPath === "/mobile") {
+        res.writeHead(302, { Location: "/mobile/" });
+        return res.end();
+      }
+      if (req.method === "GET" && urlPath.startsWith("/mobile/")) {
+        return serveMobileStatic(urlPath, res);
+      }
       if (req.method === "GET" && (urlPath === "/" || urlPath === "/index.html" || urlPath === "/Index.html")) {
         return serveIndex(res);
       }

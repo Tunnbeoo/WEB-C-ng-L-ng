@@ -1496,11 +1496,11 @@
           <div class="field">
             <label class="label">1. File chấm công</label>
             <label class="drop" id="dropzone">
-              <input id="fileInput" type="file" accept=".xls,.xlsx,.csv,.txt" />
+              <input id="fileInput" type="file" accept=".xls,.xlsx,.csv,.txt,.html,.htm" />
               <strong id="fileName">Bấm để chọn hoặc kéo file vào đây</strong>
               <span
-                >Hỗ trợ .xls thô (NVK/LVT), .xls/.csv Báo Cáo Vào/Ra & Ghi Chép Truy Cập (Củi)
-                và .xlsx chi tiết</span
+                >Hỗ trợ .xls/.html Báo Cáo Chi Chép Gốc (NVK/LVT/Củi Lái Thiêu),
+                .xls/.csv Báo Cáo Vào/Ra &amp; Ghi Chép Truy Cập (Củi) và .xlsx chi tiết</span
               >
             </label>
             <div class="hint" id="profileSeedSummary">
@@ -4951,7 +4951,9 @@
         if (
           s === "CLT" ||
           /\bCLT\b/.test(s) ||
-          (s.includes("CUI") && s.includes("LAI THIEU")) ||
+          (s.includes("CUI") &&
+            (s.includes("LAI THIEU") ||
+              /(?:^|[^A-Z0-9])LT(?:$|[^A-Z0-9])/.test(s))) ||
           s.includes("LAI THIEU") ||
           s.includes("CUI MOI")
         )
@@ -6960,30 +6962,131 @@
         return out;
       }
 
-      function extractPunches(text) {
-        // File máy chấm công hiện tại là HTML giả .xls. Detail2 có thể thiếu <tr> mở, nên đọc TD rồi nhóm 11 cột.
-        const section =
-          (text.match(
-            /<table[^>]*class=["']?Detail2["']?[^>]*>([\s\S]*?)<\/table>/i,
-          ) || [])[1] || text;
-        const td = [...section.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(
-          (m) => htmlDecode(m[1].replace(/<[^>]+>/g, "").trim()),
+      function extractPunches(text, fileName = "") {
+        // File máy chấm công HTML giả .xls (NVK/LVT/Củi Lái Thiêu - Báo Cáo Chi Chép Gốc).
+        // Detail2 có thể thiếu <tr> mở ở dòng 2 trở đi nhưng vẫn đóng </tr>; tách theo </tr> để tránh lệch cột khi có dòng gộp/tiêu đề.
+        let colCount = 11,
+          colId = 0,
+          colName = 1,
+          colDept = 2,
+          colTime = 3,
+          colCheckpoint = 5,
+          headerFound = false;
+        const parseCells = (chunk) =>
+          [...chunk.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((m) =>
+            htmlDecode(m[1].replace(/<[^>]+>/g, "").trim()),
+          );
+        const tryApplyHeader = (cells) => {
+          if (cells.length < 4) return false;
+          const normCells = cells.map((c) => normalizeProfileName(c));
+          const ci = normCells.findIndex((c) =>
+            /^ID(\s|$)|^MA\s*N(HAN\s*)?V/.test(c),
+          );
+          const ct = normCells.findIndex(
+            (c) =>
+              (c.includes("THOI GIAN") ||
+                /^TH\s*I\s+GIAN$/.test(c) ||
+                c === "GIO QUET" ||
+                c === "THOI DIEM") &&
+              !c.includes("VAO") &&
+              !c.includes("RA"),
+          );
+          if (ci < 0 || ct < 0) return false;
+          colCount = cells.length;
+          colId = ci;
+          const cn = normCells.findIndex(
+            (c) =>
+              c === "TEN" ||
+              c === "TEN NHAN VIEN" ||
+              c === "HO TEN" ||
+              c === "HO VA TEN",
+          );
+          if (cn >= 0) colName = cn;
+          const cd = normCells.findIndex(
+            (c) =>
+              c.includes("BO PHAN") ||
+              /^B\s+PH\s+N$/.test(c) ||
+              c.includes("PHONG BAN"),
+          );
+          colDept = cd;
+          colTime = ct;
+          const cc = normCells.findIndex(
+            (c) =>
+              c.includes("DIEM KIEM TRA") ||
+              c.includes("KIEM TRA CHAM CONG") ||
+              c.includes("CHAM CONG"),
+          );
+          colCheckpoint = cc;
+          headerFound = true;
+          return true;
+        };
+        const detail1Match = text.match(
+          /<table[^>]*class=["']?Detail1["']?[^>]*>([\s\S]*?)<\/table>/i,
         );
+        if (detail1Match) {
+          const headerRows = [
+            ...detail1Match[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi),
+          ];
+          for (let r = headerRows.length - 1; r >= 0; r--) {
+            if (tryApplyHeader(parseCells(headerRows[r][1]))) break;
+          }
+        }
+        const detail2Match = text.match(
+          /<table[^>]*class=["']?Detail2["']?[^>]*>([\s\S]*?)<\/table>/i,
+        );
+        const section = detail2Match
+          ? detail2Match[1]
+          : detail1Match
+            ? text.replace(detail1Match[0], "")
+            : text;
         const out = [];
-        for (let i = 0; i + 10 < td.length; i += 11) {
-          const rawId = String(td[i] || "").trim(),
-            dt = parseDateTime(td[i + 3]);
+        const pushRowCells = (cells) => {
+          const minNeeded = Math.max(colId, colTime) + 1;
+          if (cells.length < minNeeded) return;
+          const rawId = String(cells[colId] || "").trim(),
+            dt = parseFlexibleDateTime(cells[colTime], false);
           if (rawId && dt) {
-            const id = /^\d+$/.test(rawId)
-              ? String(parseInt(rawId, 10))
-              : normalizeEmpId(rawId);
+            const id = normalizeEmpId(rawId);
+            if (!id) return;
+            const rawName =
+              colName >= 0 && colName < cells.length
+                ? String(cells[colName] || "").trim()
+                : "";
+            const dept =
+              colDept >= 0 && colDept < cells.length
+                ? normalizeDisplayDept(cells[colDept])
+                : "";
+            const checkpoint =
+              colCheckpoint >= 0 && colCheckpoint < cells.length
+                ? String(cells[colCheckpoint] || "").trim()
+                : "";
+            const deptHint = [dept, checkpoint, fileName]
+              .filter(Boolean)
+              .join(" ");
             out.push({
               id,
-              name: td[i + 1].trim(),
-              dept: td[i + 2].trim(),
+              name: rawName || id,
+              dept,
+              deptHint,
+              checkpoint,
               time: dt,
               source: "raw-xls",
+              hasExplicitId: true,
             });
+          }
+        };
+        if (/<\/tr>/i.test(section)) {
+          const chunks = section.split(/<\/tr>/i);
+          for (let idx = 0; idx < chunks.length; idx++) {
+            const cells = parseCells(chunks[idx]);
+            if (!cells.length) continue;
+            if (!headerFound && idx < 8 && tryApplyHeader(cells)) continue;
+            pushRowCells(cells);
+          }
+        } else {
+          const td = parseCells(section);
+          for (let i = 0; i + colCount - 1 < td.length; i += colCount) {
+            pushRowCells(td.slice(i, i + colCount));
           }
         }
         return out;
@@ -9770,7 +9873,14 @@
               punches = parseDailyHoursMatrixRows(sheets, rawFileName, is1904);
             }
           } else {
-            const text = new TextDecoder("utf-8").decode(ab);
+            const u8Text = new Uint8Array(ab);
+            const enc =
+              u8Text.length >= 2 && u8Text[0] === 0xff && u8Text[1] === 0xfe
+                ? "utf-16le"
+                : u8Text.length >= 2 && u8Text[0] === 0xfe && u8Text[1] === 0xff
+                  ? "utf-16be"
+                  : "utf-8";
+            const text = new TextDecoder(enc).decode(ab);
             if (
               /Frameset/i.test(text) &&
               (/shLink/i.test(text) ||
@@ -9782,7 +9892,7 @@
               );
             }
             if (/<(table|td|tr)\b/i.test(text)) {
-              punches = extractPunches(text);
+              punches = extractPunches(text, rawFileName);
               if (!punches.length) {
                 const htmlRows = [...text.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(
                   (tr) =>
@@ -9817,10 +9927,26 @@
           $("#attendanceMonth").value = "";
           $("#fileName").textContent = rawFileName;
           const guess = detectPayrollBranch(punches, rawFileName);
+          const explicitFileBranch =
+            dqNormalizeBranch(rawFileName) ||
+            punches
+              .slice(0, 50)
+              .map((p) => dqNormalizeBranch(p.deptHint || p.dept || ""))
+              .find(Boolean) ||
+            "";
           if ($("#payrollBranch")) {
             $("#payrollBranch").dataset.guess = guess;
-            if ($("#payrollBranch").value === "AUTO" && DQ_BRANCHES.includes(guess)) {
-              // Giữ AUTO nhưng lưu gợi ý để người dùng thấy ngay & xác nhận khi gửi.
+            if (
+              DQ_BRANCHES.includes(explicitFileBranch) &&
+              $("#payrollBranch").value !== "AUTO" &&
+              $("#payrollBranch").value !== explicitFileBranch
+            ) {
+              const targetOpt = Array.from($("#payrollBranch").options || []).find(
+                (o) => o.value === explicitFileBranch,
+              );
+              if (targetOpt && !targetOpt.disabled) {
+                $("#payrollBranch").value = explicitFileBranch;
+              }
             }
           }
           calculate();

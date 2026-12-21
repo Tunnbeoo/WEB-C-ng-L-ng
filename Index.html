@@ -5482,8 +5482,11 @@
         if (
           s === "CLT" ||
           /\bCLT\b/.test(s) ||
-          (s.includes("CUI") && s.includes("LAI THIEU")) ||
-          s.includes("LAI THIEU")
+          (s.includes("CUI") &&
+            (s.includes("LAI THIEU") ||
+              /(?:^|[^A-Z0-9])LT(?:$|[^A-Z0-9])/.test(s))) ||
+          s.includes("LAI THIEU") ||
+          s.includes("CUI MOI")
         )
           return "CLT";
         if (s === "LVT" || /\bLVT\b/.test(s) || s.includes("LE VAN THO"))
@@ -13890,7 +13893,7 @@
           document.body.classList.add("attendance-mode");
           const access = userAccess();
           $("#app").innerHTML =
-            '<div class="attendance-toolbar"><button id="backToAdmin">← Quản trị lương</button><label class="attendance-upload">Chọn file chấm công<input id="attendanceUpload" type="file" accept=".xls,.xlsx,.csv,.txt" disabled></label>' +
+            '<div class="attendance-toolbar"><button id="backToAdmin">← Quản trị lương</button><label class="attendance-upload">Chọn file chấm công<input id="attendanceUpload" type="file" accept=".xls,.xlsx,.csv,.txt,.html,.htm" disabled></label>' +
             (access.permissions.canImportSalary
               ? '<button type="button" class="secondary" data-open-salary-import>+ Nạp bảng lương (.xlsx/.xls/.csv)</button>'
               : "") +

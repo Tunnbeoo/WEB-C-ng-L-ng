@@ -5,3 +5,4 @@ tests/**
 .agents/**
 docs/**
 AGENTS.md
+mobile-app/**

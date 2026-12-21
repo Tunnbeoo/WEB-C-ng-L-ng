@@ -66,7 +66,8 @@ function dqNormalizeBranch_(v) {
     s === "CLT" ||
     /\bCLT\b/.test(s) ||
     s.includes("LAI THIEU") ||
-    s.includes("CUI LT")
+    s.includes("CUI LT") ||
+    (s.includes("CUI") && /(?:^|[^A-Z0-9])LT(?:$|[^A-Z0-9])/.test(s))
   )
     return "CLT";
   if (s === "LVT" || /\bLVT\b/.test(s) || s.includes("LE VAN THO"))
@@ -49129,30 +49130,88 @@ function dqSyncSchedule_(source) {
         "Chế độ an toàn Google Sheets đang bật: chỉ đọc và kiểm tra kết nối, không ghi đè dữ liệu thật.",
     };
   }
-  const book = SpreadsheetApp.openById(source.id),
+  const now = new Date(),
+    book = SpreadsheetApp.openById(source.id),
     staff = book.getSheetByName("02_HoSoNhanVien"),
     responses = book.getSheetByName("Đăng kí lịch"),
     schedule = book.getSheetByName("04_LichLam");
   if (!staff || !responses || !schedule)
     throw Error(source.key + ": thiếu hồ sơ, đăng ký hoặc 04_LichLam.");
-  dqCompactRegistration_(book, responses, new Date());
-  const people = staff
-    .getDataRange()
-    .getValues()
-    .slice(1)
-    .filter((r) => r[0] && r[2])
-    .map((r) => ({
-      code: String(r[0]),
-      id: String(r[1] ?? "").trim(),
-      name: r[2],
-    }));
+  const staffValues = staff.getDataRange().getValues(),
+    staffHeaderIdx = (() => {
+      const limit = Math.min(5, staffValues.length);
+      for (let r = 0; r < limit; r++) {
+        const row = (staffValues[r] || []).map((v) => String(v || "").trim());
+        if (
+          row.some((h) => /^m[ãa]\s*nv$/i.test(h)) &&
+          row.some((h) => /họ\s*tên|ho\s*ten|^tên$|^ten$/i.test(h))
+        ) {
+          return r;
+        }
+      }
+      return 0;
+    })(),
+    staffHeaders = (staffValues[staffHeaderIdx] || []).map((v) =>
+      String(v || "").trim(),
+    ),
+    codeColIdx = (() => {
+      const idx = staffHeaders.findIndex((h) =>
+        /^m[ãa]\s*nv$|^m[ãa]\s*nh[âa]n\s*vi[êe]n$/i.test(h),
+      );
+      return idx >= 0 ? idx : 0;
+    })(),
+    nameColIdx = (() => {
+      const idx = staffHeaders.findIndex((h) =>
+        /họ\s*tên|ho\s*ten|^tên$|^ten$/i.test(h),
+      );
+      return idx >= 0 ? idx : 2;
+    })(),
+    statusColIdx = (() => {
+      const idx = staffHeaders.findIndex((h) =>
+        /trạng thái|trang thai|tình trạng|tinh trang|status/i.test(h),
+      );
+      return idx >= 0 ? idx : 9;
+    })(),
+    isStaffInactive = (row) => {
+      const raw = String((row && row[statusColIdx]) || "").trim();
+      return Boolean(
+        raw &&
+          /nghỉ|nghi|thôi việc|thoi viec|ngưng hợp tác|ngung hop tac|không còn làm|khong con lam/i.test(
+            raw,
+          ),
+      );
+    },
+    people = staffValues
+      .slice(staffHeaderIdx + 1)
+      .filter(
+        (r) =>
+          String(r[codeColIdx] || "").trim() &&
+          String(r[nameColIdx] || "").trim() &&
+          !isStaffInactive(r),
+      )
+      .map((r) => ({
+        code: String(r[codeColIdx]).trim(),
+        id: String(r[1] ?? "").trim(),
+        name: r[nameColIdx],
+      }));
   const raw = responses.getDataRange().getValues(),
     headers = raw[0] || [],
-    shiftColumns = headers
-      .map((v, i) => (/Ca Làm Việc.*\[/.test(String(v)) ? i : -1))
-      .filter((i) => i >= 0)
-      .slice(0, 7);
-  if (shiftColumns.length !== 7)
+    dayCols = Array.from({ length: 7 }, () => []);
+  headers.forEach((v, i) => {
+    if (i < 3) return;
+    const m = String(v || "").match(
+      /Ca Làm Việc.*\[(?:Thứ\s*([2-7])|Chủ\s*Nhật|CN)\s+/i,
+    );
+    if (m) dayCols[m[1] ? +m[1] - 2 : 6].push(i);
+  });
+  const hasAllDayCols = dayCols.every((c) => c.length > 0),
+    shiftColumns = hasAllDayCols
+      ? null
+      : headers
+          .map((v, i) => (/Ca Làm Việc.*\[/.test(String(v)) ? i : -1))
+          .filter((i) => i >= 0)
+          .slice(-7);
+  if (!hasAllDayCols && shiftColumns.length !== 7)
     throw Error(source.key + ": chưa xác định được 7 cột ca Form.");
   const plan = dqRegistrationPlan_(
     people,
@@ -49162,21 +49221,62 @@ function dqSyncSchedule_(source) {
       .map((r) => ({
         at: r[0],
         name: r[1],
-        shifts: shiftColumns.map((i) => String(r[i] || "")),
+        shifts: shiftColumns
+          ? shiftColumns.map((i) => String(r[i] || ""))
+          : dayCols.map((indices) => {
+              for (let k = indices.length - 1; k >= 0; k--) {
+                const v = r[indices[k]];
+                if (v !== "" && v != null) return String(v);
+              }
+              return "";
+            }),
       })),
   );
-  const today = Utilities.formatDate(
-      new Date(),
-      "Asia/Ho_Chi_Minh",
-      "yyyy-MM-dd",
-    ),
-    next = dqRegistrationWeek_(new Date());
+  const open = dqFormOpenNow_(now),
+    winInfo = dqCurrentRegistrationWindow_(now, false),
+    today = Utilities.formatDate(now, "Asia/Ho_Chi_Minh", "yyyy-MM-dd"),
+    targetWeek = dqRegistrationWeek_(now) || winInfo.closedWeek;
   // Không xoay lịch sang tuần khác giữa tuần; giữ lịch đã có, chỉ ghi ca đúng ngày ở tiêu đề.
-  let grid = schedule.getDataRange().getValues(),
-    dates = (grid[1] || [])
-      .slice(3, 10)
-      .map((v) => dqScheduleDate_(v, new Date()));
-  if (next && dates[0] !== next && plan.rows.some((r) => r.week === next)) {
+  let grid = schedule.getDataRange().getValues();
+  // Xóa hẳn các dòng trên 04_LichLam thuộc nhân viên không còn trong 02_HoSoNhanVien đang hoạt động
+  // (hoặc dòng trống mã NV nhưng vẫn còn ca). Giữ an toàn nếu 02_HoSoNhanVien rỗng hoặc vùng ca D:J có công thức.
+  if (people.length > 0 && grid.length > 2) {
+    const activeCodes = new Set(people.map((p) => p.code));
+    const numCols = Math.max(schedule.getLastColumn(), 10);
+    const frozenRows = Math.max(2, schedule.getFrozenRows());
+    let removedOrphans = 0;
+    for (let r = grid.length - 1; r >= 2; r--) {
+      const row = grid[r] || [];
+      const hasAny = row.some((v) => v !== "" && v !== null && v !== undefined);
+      if (!hasAny) continue;
+      const code = String(row[0] || "").trim();
+      if (!code || !activeCodes.has(code)) {
+        const shiftFormulas =
+          numCols >= 4
+            ? schedule
+                .getRange(r + 1, 4, 1, Math.min(7, numCols - 3))
+                .getFormulas()[0]
+            : [];
+        if (shiftFormulas.some(Boolean)) continue;
+        const rowRange = schedule.getRange(r + 1, 1, 1, numCols);
+        if (schedule.getMaxRows() > frozenRows + 1) {
+          schedule.deleteRow(r + 1);
+        } else {
+          rowRange.clearContent();
+        }
+        removedOrphans++;
+      }
+    }
+    if (removedOrphans > 0) grid = schedule.getDataRange().getValues();
+  }
+  let dates = (grid[1] || [])
+    .slice(3, 10)
+    .map((v) => dqScheduleDate_(v, now));
+  if (
+    targetWeek &&
+    dates[0] !== targetWeek &&
+    plan.rows.some((r) => r.week === targetWeek)
+  ) {
     if (
       !dates[0] ||
       dates.some(
@@ -49200,7 +49300,7 @@ function dqSyncSchedule_(source) {
     schedule.getRange(2, 4, 1, 7).setValues([
       Array.from({ length: 7 }, (_, i) => {
         const date = new Date(
-          Date.parse(next + "T00:00:00+07:00") + i * 86400000,
+          Date.parse(targetWeek + "T00:00:00+07:00") + i * 86400000,
         );
         return textHeaders
           ? (i === 6 ? "CN" : "Thứ " + (i + 2)) +
@@ -49213,7 +49313,7 @@ function dqSyncSchedule_(source) {
       schedule.getRange(2, 4, 1, 7).setNumberFormat("dd/MM/yyyy");
     grid = schedule.getDataRange().getValues();
     dates = Array.from({ length: 7 }, (_, i) =>
-      new Date(Date.parse(next + "T00:00:00Z") + i * 86400000)
+      new Date(Date.parse(targetWeek + "T00:00:00Z") + i * 86400000)
         .toISOString()
         .slice(0, 10),
     );
@@ -49240,12 +49340,22 @@ function dqSyncSchedule_(source) {
     if (!dqSyncSame_([r.shifts], range.getValues(), 7))
       range.setValues([r.shifts.map(dqSyncText_)]);
   });
-  if (next && dates[0] !== next)
+  if (targetWeek && dates[0] !== targetWeek)
     plan.errors.push(
       "Tiêu đề 04_LichLam chưa phải tuần " +
-        next +
+        targetWeek +
         "; chưa ghi sang tuần khác.",
     );
+  const localNow = new Date(+now + 7 * 3600000),
+    localDay = localNow.getUTCDay(),
+    localMinutes = localNow.getUTCHours() * 60 + localNow.getUTCMinutes(),
+    alreadyNextWeekEmpty = dqIsAlreadyNextWeekEmpty_(raw, now),
+    allowRolloverReset =
+      !open &&
+      (alreadyNextWeekEmpty ||
+        (dates[0] === winInfo.closedWeek &&
+          (localDay !== 6 || localMinutes >= 22 * 60 + 30)));
+  dqCompactRegistration_(book, responses, now, allowRolloverReset);
   return {
     quan: source.key,
     ngayKiemTra: today,
@@ -49254,8 +49364,9 @@ function dqSyncSchedule_(source) {
   };
 }
 // Keep the linked response tab at seven days; preserve a hidden snapshot before cleanup.
-function dqCurrentRegistrationWindow_(at) {
-  const local = new Date(+at + 7 * 3600000),
+function dqCurrentRegistrationWindow_(at, allowRolloverReset) {
+  const ts = at != null ? +new Date(at) : Date.now(),
+    local = new Date(ts + 7 * 3600000),
     day = local.getUTCDay();
   const monday = new Date(
     Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()),
@@ -49263,15 +49374,34 @@ function dqCurrentRegistrationWindow_(at) {
   monday.setUTCDate(
     monday.getUTCDate() - ((day + 6) % 7) - (day === 1 ? 7 : 0),
   );
+  const start = +monday + 86400000 - 7 * 3600000,
+    end = +monday + 5 * 86400000 + 22 * 3600000 - 7 * 3600000,
+    closedWeek = new Date(+monday + 7 * 86400000).toISOString().slice(0, 10),
+    nextWeek = new Date(+monday + 14 * 86400000).toISOString().slice(0, 10);
+  if (dqFormOpenNow_(ts)) {
+    return {
+      start,
+      end,
+      week: closedWeek,
+      closedWeek,
+      nextWeek,
+      closed: false,
+    };
+  }
+  const reset = allowRolloverReset === true;
   return {
-    start: +monday + 86400000 - 7 * 3600000,
-    end: +monday + 5 * 86400000 + 22 * 3600000 - 7 * 3600000,
-    week: new Date(+monday + 7 * 86400000).toISOString().slice(0, 10),
+    start: reset ? start + 7 * 86400000 : start,
+    end: reset ? end + 7 * 86400000 : end,
+    week: reset ? nextWeek : closedWeek,
+    closedWeek,
+    nextWeek,
+    closed: reset,
   };
 }
-function dqCompactPlan_(raw, at) {
-  const w = dqCurrentRegistrationWindow_(at),
+function dqCompactPlan_(raw, at, allowRolloverReset) {
+  const w = dqCurrentRegistrationWindow_(at, allowRolloverReset),
     headers = raw[0] || [],
+    metaHeaders = [0, 1, 2].map((i) => headers[i] ?? ""),
     days = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(Date.parse(w.week + "T00:00:00Z") + i * 86400000);
       return (
@@ -49284,75 +49414,235 @@ function dqCompactPlan_(raw, at) {
         "]"
       );
     });
+  if (w.closed === true) {
+    return {
+      week: w.week,
+      reset: true,
+      values: [[...metaHeaders, ...days]],
+    };
+  }
+  const keptRawRows = raw
+    .slice(1)
+    .filter((r) => r[0] instanceof Date && +r[0] >= w.start && +r[0] < w.end);
   const cols = Array.from({ length: 7 }, () => []);
   headers.forEach((v, j) => {
     if (j < 3) return;
     const s = String(v || ""),
       m = s.match(/Ca Làm Việc.*\[(?:Thứ\s*([2-7])|Chủ\s*Nhật|CN)\s+/i);
     if (m) cols[m[1] ? +m[1] - 2 : 6].push(j);
-    else if (raw.slice(1).some((r) => r[j] !== "" && r[j] != null))
+    else if (keptRawRows.some((r) => r[j] !== "" && r[j] != null))
       throw Error("Cột không xác định có dữ liệu: " + s + "; chưa dọn.");
   });
   if (cols.some((c) => !c.length))
     throw Error("Thiếu một ngày trong phản hồi Form; chưa dọn.");
-  const rows = raw
-    .slice(1)
-    .filter((r) => r[0] instanceof Date && +r[0] >= w.start && +r[0] < w.end)
-    .map((r) => [
-      ...r.slice(0, 3),
-      ...cols.map((indices) => {
-        for (let k = indices.length - 1; k >= 0; k--) {
-          const v = r[indices[k]];
-          if (v !== "" && v != null) return v;
-        }
-        return "";
-      }),
-    ]);
-  return { week: w.week, values: [[...headers.slice(0, 3), ...days], ...rows] };
+  const rows = keptRawRows.map((r) => [
+    ...r.slice(0, 3),
+    ...cols.map((indices) => {
+      for (let k = indices.length - 1; k >= 0; k--) {
+        const v = r[indices[k]];
+        if (v !== "" && v != null) return v;
+      }
+      return "";
+    }),
+  ]);
+  return {
+    week: w.week,
+    reset: false,
+    values: [[...metaHeaders, ...days], ...rows],
+  };
 }
-function dqCompactRegistration_(book, sh, at) {
-  const raw = sh.getDataRange().getValues(),
-    plan = dqCompactPlan_(raw, at);
-  sh.showColumns(1, 10);
-  if (sh.getMaxColumns() > 10) sh.hideColumns(11, sh.getMaxColumns() - 10);
+function dqIsAlreadyNextWeekEmpty_(raw, at) {
+  const refAt = at != null ? new Date(at) : new Date();
+  if (dqFormOpenNow_(refAt)) return false;
+  if (
+    raw.length > 1 &&
+    raw.slice(1).some((r) => r.some((v) => v !== "" && v != null))
+  )
+    return false;
+  const winInfo = dqCurrentRegistrationWindow_(refAt, false),
+    headersRow = raw[0] || [],
+    matchesWeek = (slice) => {
+      if (slice.length !== 7) return false;
+      return slice.every((h, i) => {
+        const m = String(h || "").match(
+          /Ca Làm Việc.*\[(?:Thứ\s*[2-7]|Chủ\s*Nhật|CN)\s+(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s*\]/i,
+        );
+        if (!m) return false;
+        const expected = new Date(
+          Date.parse(winInfo.nextWeek + "T00:00:00Z") + i * 86400000,
+        )
+          .toISOString()
+          .slice(0, 10);
+        return dqScheduleDate_(m[1], refAt) === expected;
+      });
+    };
+  const dToJ = headersRow.slice(3, 10),
+    shiftCols = headersRow
+      .map((v, idx) =>
+        idx >= 3 && /Ca Làm Việc/i.test(String(v || "")) ? idx : -1,
+      )
+      .filter((i) => i >= 0),
+    rightmost7 =
+      shiftCols.length >= 7
+        ? shiftCols.slice(-7).map((i) => headersRow[i])
+        : [];
+  return matchesWeek(dToJ) || matchesWeek(rightmost7);
+}
+function dqCompactRegistration_(book, sh, at, allowRolloverReset) {
+  const refAt = at != null ? new Date(at) : new Date(),
+    raw = sh.getDataRange().getValues(),
+    effectiveAllowReset =
+      allowRolloverReset === true || dqIsAlreadyNextWeekEmpty_(raw, refAt),
+    plan = dqCompactPlan_(raw, refAt, effectiveAllowReset);
+  const headersRow = raw[0] || [],
+    initShiftCols = headersRow
+      .map((v, idx) =>
+        idx >= 3 && /Ca Làm Việc/i.test(String(v || "")) ? idx + 1 : -1,
+      )
+      .filter((c) => c > 0),
+    activeInitSet = new Set(initShiftCols.slice(-7));
+  let deadHeaderExists = false;
+  for (let c = 11; c <= headersRow.length; c++) {
+    if (
+      !activeInitSet.has(c) &&
+      headersRow[c - 1] !== "" &&
+      headersRow[c - 1] != null
+    ) {
+      deadHeaderExists = true;
+      break;
+    }
+  }
   if (
     dqSyncSame_(plan.values, raw, 10) &&
-    !raw.slice(1).some((r) => r.slice(10).some((v) => v !== "" && v != null))
-  )
+    !raw.slice(1).some((r) => r.slice(10).some((v) => v !== "" && v != null)) &&
+    !deadHeaderExists &&
+    sh.getLastRow() <= plan.values.length
+  ) {
+    if (sh.getMaxColumns() < 10)
+      sh.insertColumnsAfter(sh.getMaxColumns(), 10 - sh.getMaxColumns());
+    sh.showColumns(1, 10);
+    if (sh.getMaxColumns() > 10) sh.hideColumns(11, sh.getMaxColumns() - 10);
+    sh.setFrozenRows(1);
+    if (sh.getMaxRows() > 0) sh.showRows(1, sh.getMaxRows());
     return;
-  const stamp = Utilities.formatDate(at, "Asia/Ho_Chi_Minh", "yyyyMMdd_HHmmss"),
-    name = "__DangKyLuu_" + stamp;
-  if (book.getSheetByName(name))
-    throw Error("Đang dọn cùng thời điểm; thử lại lượt sau.");
-  const backup = sh.copyTo(book).setName(name);
-  backup.hideSheet();
-  if (JSON.stringify(sh.getDataRange().getValues()) !== JSON.stringify(raw))
-    throw Error(
-      "Có đăng ký mới trong lúc sao lưu; chưa dọn, thử lại lượt sau.",
+  }
+  const hasExistingData = raw.some((r) =>
+    r.some((v) => v !== "" && v != null),
+  );
+  let name = "";
+  if (hasExistingData) {
+    const stamp = Utilities.formatDate(
+      refAt,
+      "Asia/Ho_Chi_Minh",
+      "yyyyMMdd_HHmmss",
     );
+    name = "__DangKyLuu_" + stamp;
+    if (book.getSheetByName(name))
+      throw Error("Đang dọn cùng thời điểm; thử lại lượt sau.");
+    const backup = sh.copyTo(book).setName(name);
+    backup.hideSheet();
+    if (JSON.stringify(sh.getDataRange().getValues()) !== JSON.stringify(raw))
+      throw Error(
+        "Có đăng ký mới trong lúc sao lưu; chưa dọn, thử lại lượt sau.",
+      );
+  }
   try {
-    if (raw.length > 1)
-      sh.getRange(
-        2,
-        1,
-        raw.length - 1,
-        Math.max(10, sh.getLastColumn()),
-      ).clearContent();
+    const prevLastRow = Math.max(raw.length, sh.getLastRow());
+    sh.setFrozenRows(1);
+    if (sh.getMaxRows() > 0) sh.showRows(1, sh.getMaxRows());
+    const curMaxCols0 = sh.getMaxColumns(),
+      hdr0 =
+        curMaxCols0 > 0
+          ? sh.getRange(1, 1, 1, curMaxCols0).getValues()[0]
+          : [],
+      shiftCols0 = hdr0
+        .map((v, idx) =>
+          idx >= 3 && /Ca Làm Việc/i.test(String(v || "")) ? idx + 1 : -1,
+        )
+        .filter((c) => c > 0),
+      olderShiftCols = shiftCols0.length > 7 ? shiftCols0.slice(0, -7) : [];
+    for (let i = olderShiftCols.length - 1; i >= 0; i--) {
+      try {
+        sh.deleteColumn(olderShiftCols[i]);
+      } catch (_) {}
+    }
+    for (let c = sh.getMaxColumns(); c > 10; c--) {
+      try {
+        sh.deleteColumn(c);
+      } catch (_) {}
+    }
+    if (sh.getMaxColumns() < 10)
+      sh.insertColumnsAfter(sh.getMaxColumns(), 10 - sh.getMaxColumns());
+    sh.showColumns(1, 10);
+    const remMaxCols = sh.getMaxColumns();
+    if (remMaxCols > 10) {
+      const curHdr = sh.getRange(1, 1, 1, remMaxCols).getValues()[0],
+        curShiftCols = curHdr
+          .map((v, idx) =>
+            idx >= 3 && /Ca Làm Việc/i.test(String(v || "")) ? idx + 1 : -1,
+          )
+          .filter((c) => c > 0),
+        activeRightmost = new Set(curShiftCols.slice(-7)),
+        remMaxRows = sh.getMaxRows();
+      if (remMaxRows > 1) {
+        const extraData = sh.getRange(2, 11, remMaxRows - 1, remMaxCols - 10);
+        extraData.clearContent();
+        if (typeof extraData.clearDataValidations === "function")
+          extraData.clearDataValidations();
+      }
+      for (let c = 11; c <= remMaxCols; c++) {
+        if (!activeRightmost.has(c)) {
+          const hdrCell = sh.getRange(1, c);
+          hdrCell.clearContent();
+          if (typeof hdrCell.clearDataValidations === "function")
+            hdrCell.clearDataValidations();
+        }
+      }
+      sh.hideColumns(11, remMaxCols - 10);
+    }
+    const clearRows = Math.max(0, sh.getMaxRows() - 1),
+      clearCols = Math.max(10, sh.getMaxColumns());
+    if (clearRows > 0) {
+      const bodyRng = sh.getRange(2, 1, clearRows, clearCols);
+      bodyRng.clearContent();
+      if (typeof bodyRng.clearDataValidations === "function")
+        bodyRng.clearDataValidations();
+    }
+    if (sh.getMaxRows() < plan.values.length)
+      sh.insertRowsAfter(
+        sh.getMaxRows(),
+        plan.values.length - sh.getMaxRows(),
+      );
     sh.getRange(1, 1, plan.values.length, 10).setValues(plan.values);
-    // Linked Form columns cannot be deleted. Keep their bindings hidden for future submissions.
+    if (plan.values.length === 1 && sh.getMaxRows() > 2) {
+      const delCount = Math.min(
+        Math.max(0, prevLastRow - 1),
+        sh.getMaxRows() - 2,
+      );
+      if (delCount > 0) sh.deleteRows(2, delCount);
+    }
     SpreadsheetApp.flush();
-    if (!dqSyncSame_(plan.values, sh.getDataRange().getValues(), 10))
+    const after = sh.getDataRange().getValues();
+    if (
+      !dqSyncSame_(plan.values, after, 10) ||
+      after
+        .slice(1)
+        .some((r) => r.slice(10).some((v) => v !== "" && v != null))
+    )
       throw Error("Chưa xác minh được bảng đăng ký sau khi dọn.");
   } catch (e) {
-    if (sh.getMaxColumns() < raw[0].length)
+    if (raw.length && sh.getMaxRows() < raw.length)
+      sh.insertRowsAfter(sh.getMaxRows(), raw.length - sh.getMaxRows());
+    if (raw[0] && raw[0].length && sh.getMaxColumns() < raw[0].length)
       sh.insertColumnsAfter(
         sh.getMaxColumns(),
         raw[0].length - sh.getMaxColumns(),
       );
-    sh.getRange(1, 1, raw.length, raw[0].length).setValues(raw);
+    if (raw.length && raw[0] && raw[0].length)
+      sh.getRange(1, 1, raw.length, raw[0].length).setValues(raw);
     throw Error(
-      "Dọn chưa thành công, đã khôi phục dữ liệu; bản lưu " +
-        name +
+      "Dọn chưa thành công, đã khôi phục dữ liệu" +
+        (name ? "; bản lưu " + name : "") +
         ": " +
         e.message,
     );
@@ -49363,8 +49653,8 @@ function dqCompactRegistration_(book, sh, at) {
       plan.week +
       ", " +
       (plan.values.length - 1) +
-      " phản hồi; đã lưu bảng cũ: " +
-      name,
+      " phản hồi" +
+      (name ? "; đã lưu bảng cũ: " + name : ""),
   );
 }
 function DQ_DONG_BO_LICH_LUONG() {

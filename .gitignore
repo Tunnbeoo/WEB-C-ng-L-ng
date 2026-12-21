@@ -1,2 +1,6 @@
 *.zip
 node_modules/
+mobile-app/node_modules/
+mobile-app/www/
+mobile-app/ios/
+mobile-app/android/

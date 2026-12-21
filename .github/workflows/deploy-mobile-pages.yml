@@ -1,0 +1,65 @@
+name: Deploy Đồng Quê Mobile PWA to GitHub Pages
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/deploy-mobile-pages.yml"
+  workflow_dispatch:
+    inputs:
+      gas_exec_url:
+        description: "URL Web App Google Apps Script (/exec) gắn sẵn vào App"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Inject GAS /exec URL into config.js (if provided)
+        if: ${{ inputs.gas_exec_url != '' }}
+        env:
+          GAS_URL: ${{ inputs.gas_exec_url }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const url = process.env.GAS_URL || "";
+            fs.writeFileSync("mobile-app/js/config.js", "export const DEFAULT_GAS_EXEC_URL = " + JSON.stringify(url) + ";\n");
+          '
+
+      - name: Prepare static mobile-app/www bundle
+        run: node mobile-app/scripts/prepare-www.js
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "mobile-app/www"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,5 +1,44 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-21] — Mobile PWA độc lập (`mobile-app/`) kết nối dữ liệu chung GAS
+- **Mobile PWA (`mobile-app/`)**:
+  - Xây dựng ứng dụng PWA độc lập (`index.html`, `manifest.json`, `sw.js`, `assets/icon.svg`, `css/tokens.css`, `css/app.css`, `js/api.js`, `js/format.js`, `js/app.js`, `js/views/login.js`, `js/views/manager.js`, `js/views/employee.js`, `README.md`) theo Design System Stitch (`Emerald` Light/Dark, `Inter`, `tabular-nums`).
+  - Hỗ trợ trọn bộ 2 vai trò dùng chung dữ liệu `Storage` qua `doPost(e)` của `Mã.js` (xác thực PBKDF2-SHA256 600.000 vòng): **Quản lý** (5 tab đáy: `Tổng quan`, `Chấm công`, `Bảng lương`, `Nhân sự`, `Thêm`) và **Cổng Nhân viên** (3 tab đáy: `Giờ công`, `Lương`, `Khấu trừ`).
+  - Hỗ trợ đóng gói thành App Native nội bộ (`.ipa` cho iOS & `.apk` cho Android) bằng Capacitor (`capacitor.config.json`, `package.json`, `scripts/prepare-www.js`, `js/config.js`) và GitHub Actions (`.github/workflows/build-mobile-app.yml`).
+- **Cấu hình & Mock Server (`.claspignore`, `tests/server.js`)**:
+  - Thêm `mobile-app/**` vào `.claspignore` để không đẩy nhầm lên Google Apps Script.
+  - Bổ sung `/api/exec`, phục vụ tĩnh `/mobile/` (chặn path traversal), và mock `/api/me`, `/api/requests`, `/api/mobile/schema`, `/api/mobile/sync`, `/api/admin/request` trong `tests/server.js`.
+- **Kiểm thử**: Thêm `tests/mobile-pwa.test.js` (`5/5` PASS), `16/16` suites `tests/*.test.js` PASS (`0` failed), kiểm thử trình duyệt thật `http://127.0.0.1:4173/mobile/` ở `390×844` (Light/Dark, Quản lý & Nhân viên, `0` lỗi console/HTTP).
+
+## [2026-12-21] — Tích hợp file chấm công Củi Lái Thiêu (`CLT` - `Báo Cáo Chi Chép Gốc` HTML-Excel)
+- **Phân tích định dạng file Củi Lái Thiêu**: file xuất HTML-Excel (`application/vnd.ms-excel;charset=UTF-8`, `Báo Cáo Chi Chép Gốc`), tách 2 bảng `Detail1`/`Detail2`, các dòng từ dòng thứ 2 trong `Detail2` thiếu thẻ `<tr>` mở nhưng vẫn giữ `</tr>` đóng, cột `ID Người` có dấu `'` đầu (`'3`, `'5`, ..., `'185`), cột `Bộ phận` ghi `Tổ Chức Mới`, cột `Điểm kiểm tra chấm công.` ghi `CUI LT_Cửa1_Bộ Đọc Thẻ đầu vào.1`.
+- **Chấm công (`Attendance.html`)**:
+  - Cập nhật `extractPunches(text, fileName)` dò cột động từ `Detail1` (hoặc 8 dòng đầu khi không có `Detail1`), tách dòng theo `</tr>` để xử lý cả dòng thiếu `<tr>` mở và cô lập các dòng gộp `<td colspan=...>` không gây lệch cột, giữ nguyên `dept` rỗng khi trống (không gán cứng `"Củi"`), lưu `checkpoint` + `deptHint`.
+  - Bổ sung nhận diện BOM `UTF-16LE` / `UTF-16BE` trong `loadFile`, tự động chuyển chi nhánh sang `CLT` khi phát hiện `CUI LT`, mở rộng `accept` thêm `.html,.htm`.
+- **Frontend & Backend (`Index.html`, `Mã.js`, `tests/server.js`)**:
+  - Mở rộng `dqNormalizeBranch` / `dqNormalizeBranch_` nhận diện `CUI LT` / `CUI MOI` → `CLT` và bổ sung `.html,.htm` trên `#attendanceUpload`.
+- **Kiểm thử**: Bổ sung `Req 18` trong `tests/payroll-v2-rules.test.js` (`15/15` suites PASS, `0` failed), `node -c` & `vm.Script` sạch, kiểm thử trình duyệt thật `http://127.0.0.1:4173` (Light/Dark/Mobile `390×844`).
+
+## [2026-12-19] — 04_LichLam xóa dòng nhân viên không còn trong 02_HoSoNhanVien (`NVK` / `LVT` / `WEB Công Lương`)
+- **Sheet Bound Scripts (`sheet/Cay Tram/Mã.js`, `sheet/LVT/Mã.js`)**:
+  - `taoLichLamGiuCu_`: bỏ khối giữ dòng mồ côi, yêu cầu có đủ `Mã NV` + `Họ tên` và trạng thái đang hoạt động; thêm `donDongNgoaiHoSoLichLam_` để vẫn dọn dòng không còn trên `02_HoSoNhanVien` khi `03_DangKyLich` trống hoặc chỉ có ngày lỗi/trống (bảo vệ nếu `02` trống hoàn toàn).
+  - `danhSachMaNVNghi_()`, `danhSachMaNVHoatDong_()` & `kiemTraGiuCu_`: cho phép xóa dòng NV đã xóa khỏi `02_HoSoNhanVien` / xóa tên / `Nghỉ` mà không bị `capNhatAnToan_` rollback `04_LichLam`.
+- **Backend (`WEB Công Lương/Mã.js`)**:
+  - `dqSyncSchedule_`: tự động dò dòng tiêu đề & cột `Mã NV`/`Họ tên`/`Trạng thái` của `02_HoSoNhanVien`, lọc bỏ NV `Nghỉ`/trống tên, và xóa dòng mồ côi trên `04_LichLam` (không còn trong `02` đang hoạt động hoặc trống `Mã NV`) kể cả khi cột tên có công thức `VLOOKUP`, đồng thời chỉ bảo vệ công thức trong vùng ca `D:J`, không xóa nhầm NV đang hoạt động bị trống tên trên `04`, và giữ an toàn `DQ_SHEETS_SAFE_MODE`.
+- **Kiểm thử**: `TC4`, `TC4f`–`TC4i` (gồm cả `capNhatHeThong()` end-to-end) trong `tests/registration-rollover.test.js` (`17/17` PASS); `node -c` sạch & `15/15` suites (`tests/*.test.js`) PASS. Chưa deploy.
+
+## [2026-12-19] — Sửa lỗi dồn cột & tự động dọn/đặt lại sheet `"Đăng kí lịch"` khi chuyển tuần (`NVK` / `LVT` / `WEB Công Lương`)
+- **Nguyên nhân**: Google Form đổi câu hỏi tuần mới (`02_Form_TuDongDoiTuan.gs`) gắn thêm 7 cột mới (`AM–AS`) trong khi vẫn giữ các cột gắn Form cũ (`D–J`, `K–AL`); `sheet/Cay Tram/Mã.js` & `sheet/LVT/Mã.js` (`dongBoCotHienThiDangKyLich_`, `anDangKyFormCu_`, `xuLyLichTuanChot_GiuCu_`) chỉ sao chép `AM–AS` về các cột `D–J` cũ và ẩn dòng (`hideRows`) thay vì xóa/dọn cột & dòng cũ hay đặt lại `"Đăng kí lịch"` sau mốc chốt Thứ 7 `22:01`; `WEB Công Lương/Mã.js` (`dqCompactRegistration_`) trước đây chỉ ẩn `K–AL`, bị bỏ qua khi `DQ_SHEETS_SAFE_MODE = true`, và thiếu `deleteColumn` / dọn tiêu đề dòng 1 / đặt lại sau chốt tuần.
+- **Sheet Bound Scripts (`sheet/Cay Tram/Mã.js`, `sheet/LVT/Mã.js`)**:
+  - Thêm `giaiNgayHeaderCa_` (an toàn qua mốc chuyển năm Tháng 12 → Tháng 1), `taoTieuDeCaTuan_`, `tinhTuanDangKyTuMoc_`, `donCotVaDuLieuDangKyLich_`, `datLaiDangKyLichTuanMoi`.
+  - Cập nhật `dongBoCotHienThiDangKyLich_`, `anDangKyFormCu_`, `xuLyLichTuanChot_GiuCu_` (bao gồm cả tuần chuyển giao `0` phản hồi) để xóa các cột cũ/dư từ phải sang trái (`shiftCols.slice(0, -7)` rồi `getMaxColumns()..targetCols+1`) và xóa/dọn trực tiếp các dòng cũ; fallback xóa nội dung/validation + ẩn cột gắn Form không xóa được nhưng bảo toàn tiêu đề dòng 1 trên 7 cột cuối `shiftCols.slice(-7)` nếu không xóa được.
+- **Backend (`WEB Công Lương/Mã.js`)**:
+  - Cập nhật `dqSyncSchedule_`, `dqCurrentRegistrationWindow_`, `dqCompactPlan_`, `dqCompactRegistration_` và thêm `dqIsAlreadyNextWeekEmpty_`: đồng bộ `04_LichLam` trước khi dọn `"Đăng kí lịch"`, chặn xung đột Thứ 7 `22:01–22:29` và tránh lùi tuần ở tuần `0` phản hồi, giữ nguyên mặc định `DQ_SHEETS_SAFE_MODE = true`.
+- **Kiểm thử & Biện pháp ngăn tái diễn**:
+  - Thêm `tests/registration-rollover.test.js` (`12/12` PASS, `TC1a–TC4e`) và giữ mặc định `DQ_SHEETS_SAFE_MODE = true`.
+  - `node -c` sạch trên `Mã.js`, `tests/server.js`, `..\sheet\Cay Tram\Mã.js`, `..\sheet\LVT\Mã.js`, `tests/registration-rollover.test.js`; `Index.html` (`7` block) & `Attendance.html` (`3` block) có `0` `<?` và biên dịch sạch dưới `vm.Script`; `15/15` suites (`tests/*.test.js`, `133` checks) **100% PASS, 0 failed**.
+  - Không ghi/sửa Google Sheets production và không chạy `clasp push`.
+
 ## [2026-12-17] — FT 9h (duyệt đủ 9h nếu không về sớm quá 30'), Làm tròn giờ làm thủ công & Nút `✕ Đóng` cố định trên Modal
 - **Chấm công (`Attendance.html`)**: FT thường (`isFTRegularProfile`) đạt `>= ftStd - 0.5h` (`>= 8.5h` với ca `9h`) được tự động tính đủ `9h` chuẩn; về sớm hơn `30'` giữ nguyên giờ thực tế.
 - **Backend (`Mã.js`, `tests/server.js`)**: Thêm endpoint `/api/admin/payroll/round-hours` hỗ trợ làm tròn hàng loạt theo kỳ với 5 chế độ (`ft9_grace`, `half_nearest`, `half_up`, `hour_nearest`, `hour_up`) và phạm vi `ft`/`all`, lưu `rawRegular` để khôi phục.
