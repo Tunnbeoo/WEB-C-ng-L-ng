@@ -1,5 +1,17 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-22] — Chi tiết công từng ngày trên Mobile App, Auto-Deploy GAS & Nạp file Đồng phục (`Cấp Phát` / `Tổng Hợp` · `đã thu` / `chưa thu` · ghép tên)
+- **Mobile App (`mobile-app/js/views/manager.js`, `mobile-app/js/views/employee.js`, `mobile-app/sw.js`)**:
+  - Sửa lỗi hiển thị *"Chưa có dòng công chi tiết từng ngày"* trên Mobile App do đọc `emp.batch?.rows` (bị strip trong `/api/admin/state`) và `entry.dailyRows` thay vì `emp.rows` / `entry.rows`.
+  - Hiển thị đầy đủ giờ vào/ra, nhiều ca, `r.regular`, `r.ot`, nhãn `Lễ x2`, cảnh báo/ghi chú và số ngày làm thực tế; nâng cache SW lên `dq-mobile-v2`.
+- **Tự động hóa GAS (`.github/workflows/deploy-gas.yml`, `.claspignore`)**:
+  - Thêm workflow CI/CD tự động kiểm tra cú pháp, `vm.Script`, chạy toàn bộ `tests/*.test.js`, sau đó tự động `clasp push --force` & `clasp deploy -i <liveDeploymentId>` (giữ nguyên URL `/exec`) mỗi khi push `master` (dùng secret `CLASP_RC_JSON`); thêm `.github/**` vào `.claspignore`.
+- **Nạp file Đồng phục (`Index.html`, `Mã.js`, `tests/server.js`)**:
+  - Thêm `DQPayrollDaily.parseAdvanceUniformSheets` & `DQPayrollDaily.matchUniformEmployee` hỗ trợ cấu trúc `Cấp Phát` + `Tổng Hợp` + `DM Giá` song song với mẫu cũ.
+  - Tự động đọc cột `Ghi chú thu/ chưa thu` (`đã thu` → **không trừ vào bảng lương**, chỉ ghi sổ đồng phục kèm phương thức `tài khoản`/`tiền mặt`; `chưa thu` → **trừ trực tiếp vào bảng lương**), khử trùng lặp dòng trên `Tổng Hợp`, bỏ qua dòng chuyển chi nhánh (`LVT | LVT`).
+  - Tự động ghép nhân viên theo tên từ bảng chấm công khi không nhớ ID số (`MD`, `thanhtu`, `gianghi`, `thiloan`, `hanni`), kèm bảng xem trước & dropdown chọn lại NV trên `#dedImportBtn`.
+- **Kiểm thử**: Bổ sung Test 7 (`tests/mobile-pwa.test.js` `7/7` PASS) và `Req 20` (`tests/payroll-v2-rules.test.js` `17/17` PASS); `16/16` suites `tests/*.test.js` PASS (`0` failed), `node -c` & `vm.Script` sạch.
+
 ## [2026-12-22] — Tách triệt để `Ở lại (OL · 12h)` vs `FT`, chuẩn hóa Single Source of Truth `Team` & đối chiếu/tính lại giờ công
 - **Backend & Mock Server (`Mã.js`, `tests/server.js`)**:
   - Chuẩn hóa `44` bản ghi `seed.salaryProfiles` (`ftKind: "stay"` / `12h` → `employment: "OL"`).

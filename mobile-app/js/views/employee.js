@@ -43,8 +43,19 @@ export function renderEmployeePortal(root, ctx) {
     if (!entry) {
       return `<div class="card empty-state">Kỳ lương ${escHtml(fmtPeriod(selectedPeriod || "2026-12"))} chưa được công bố.</div>`;
     }
-    const daily = Array.isArray(entry.dailyRows) ? entry.dailyRows : [];
-    const holidayDays = Number(entry.holidayDays || daily.filter((r) => r.isHoliday).length || 0);
+    const rawDaily =
+      Array.isArray(entry.rows) && entry.rows.length
+        ? entry.rows
+        : Array.isArray(entry.dailyRows)
+          ? entry.dailyRows
+          : [];
+    const daily = rawDaily
+      .slice()
+      .sort((a, b) => String(a?.date || "").localeCompare(String(b?.date || "")));
+    const holidaySet = new Set(Array.isArray(entry.holidayDates) ? entry.holidayDates : []);
+    const holidayDays = Number(
+      entry.holidayDays || daily.filter((r) => r.isHoliday || holidaySet.has(r.date)).length || 0,
+    );
     return `
       <div class="kpi-grid">
         <div class="kpi-card">
@@ -75,18 +86,32 @@ export function renderEmployeePortal(root, ctx) {
           daily.length
             ? daily
                 .map((r) => {
-                  const missing = !r.in || !r.out;
-                  const badge = r.isHoliday
-                    ? `<span class="badge badge-success">Lễ x2</span>`
-                    : missing
-                      ? `<span class="badge badge-warning">Thiếu giờ</span>`
-                      : `<span class="badge badge-neutral">${escHtml(fmtHours(r.hours || 0))}</span>`;
+                  const reg = Number(r.regular ?? r.hours ?? 0);
+                  const ot = Number(r.ot || 0);
+                  const isHoliday = Boolean(r.isHoliday || holidaySet.has(r.date));
+                  const isSynthetic = /tong cong|phan bo/i.test(
+                    String(r.note || "")
+                      .normalize("NFD")
+                      .replace(/[\u0300-\u036f]/g, ""),
+                  );
+                  const hasValidShift = Array.isArray(r.shifts) && r.shifts.some((s) => s && s.in && s.out);
+                  const missing = !isSynthetic && !hasValidShift && (!r.in || !r.out);
+                  const timeText =
+                    Array.isArray(r.shifts) && r.shifts.length > 1
+                      ? r.shifts.map((s) => `${s.in || "—"}–${s.out || "—"}`).join(" · ")
+                      : `Vào: ${r.in || "—"} · Ra: ${r.out || "—"}`;
+                  const hoursLabel = ot > 0 ? `${fmtHours(reg)} + ${fmtHours(ot)} OT` : fmtHours(reg);
+                  const badge = isHoliday
+                    ? `<span class="badge badge-success num">Lễ x2 · ${escHtml(hoursLabel)}</span>`
+                    : r.warning || missing
+                      ? `<span class="badge badge-warning num">${escHtml(hoursLabel)}</span>`
+                      : `<span class="badge badge-neutral num">${escHtml(hoursLabel)}</span>`;
                   return `
                     <div class="item-card">
                       <div class="item-top">
                         <div>
                           <div class="item-title num">${escHtml(fmtDate(r.date))}</div>
-                          <div class="item-meta num">Vào: ${escHtml(r.in || "—")} · Ra: ${escHtml(r.out || "—")}</div>
+                          <div class="item-meta num">${escHtml(timeText)}</div>
                         </div>
                         ${badge}
                       </div>

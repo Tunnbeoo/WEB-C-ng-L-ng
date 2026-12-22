@@ -4615,27 +4615,170 @@ function handleRpc(action, data = {}, token = "") {
       if (!access.permissions?.canCreateDeduction) {
         throw Object.assign(new Error("Không có quyền nhập hàng loạt tạm ứng/đồng phục."), { status: 403 });
       }
-      const br = dqNormalizeBranch(data?.branch) || String(data?.branch || "NVK").toUpperCase();
+      const defaultBr = dqNormalizeBranch(data?.branch) || String(data?.branch || "NVK").toUpperCase();
       const per = String(data?.period || "").trim();
       const now = new Date().toISOString();
       const advRows = Array.isArray(data?.advances) ? data.advances : [];
       const uniRows = Array.isArray(data?.uniforms) ? data.uniforms : [];
+      const stockRows = Array.isArray(data?.stockImports) ? data.stockImports : [];
+      const allowSkipUnmatched = data?.allowSkipUnmatched === true;
       db.deductions = Array.isArray(db.deductions) ? db.deductions : [];
       db.uniformLedger = Array.isArray(db.uniformLedger) ? db.uniformLedger : [];
+
+      const stripRoleSuffixMock = (nameFold) => {
+        const tokens = String(nameFold || "").split(" ").filter(Boolean);
+        const roleStop = {
+          PV: 1, TT: 1, LT: 1, TN: 1, GS: 1, QL: 1, BAR: 1, BEP: 1, TVU: 1,
+          SC: 1, BV: 1, KT: 1, OL: 1, FT: 1, PT: 1, NVK: 1, LVT: 1, CLT: 1, CTDM: 1,
+        };
+        while (tokens.length > 1 && roleStop[tokens[tokens.length - 1]]) tokens.pop();
+        return tokens.join(" ");
+      };
+
+      const candMap = new Map();
+      const addCand = (key, branch, name, inAtt) => {
+        if (!key) return;
+        const cbr = dqNormalizeBranch(branch) || String(key).split("|")[0];
+        const cid = String(key).split("|").slice(1).join("|");
+        const prev = candMap.get(key);
+        if (!prev) {
+          candMap.set(key, { key, branch: cbr, id: cid, name: String(name || key).trim(), inAttendance: Boolean(inAtt) });
+        } else {
+          if (inAtt) prev.inAttendance = true;
+          if (name && (!prev.name || prev.name === key)) prev.name = String(name).trim();
+        }
+      };
+      for (const bt of db.batches || []) {
+        if (!bt) continue;
+        const isTarget = bt.period === per;
+        if (Array.isArray(bt.rows)) {
+          for (const r of bt.rows) {
+            if (r && r.key) addCand(r.key, bt.branch, r.name, isTarget);
+          }
+        }
+        if (Array.isArray(bt.employees)) {
+          for (const e of bt.employees) {
+            if (e && e.key) addCand(e.key, bt.branch, e.name, isTarget);
+          }
+        }
+      }
+      for (const [k, g] of Object.entries(db.employeeGroups || {})) {
+        if (g) addCand(k, g.branch, g.name, false);
+      }
+      for (const [k, p] of Object.entries(db.salaryProfiles || {})) {
+        if (p) addCand(k, p.branch, p.name, false);
+      }
+      for (const [k, h] of Object.entries(db.hrProfiles || {})) {
+        if (h) addCand(k, h.branch, h.name, false);
+      }
+      const candidates = [...candMap.values()];
+
+      const resolveMockEmp = (row) => {
+        const br = dqNormalizeBranch(row?.branch || defaultBr) || defaultBr;
+        const explicitKey = String(row?.employeeKey || "").trim();
+        const rawId = String(row?.employeeId || row?.id || "").trim();
+        const rawName = String(row?.employeeName || row?.name || "").trim();
+        const idFold = dqGroupFold(rawId).replace(/\s+/g, "");
+        const nameFold = dqGroupFold(rawName);
+        const nameClean = stripRoleSuffixMock(nameFold);
+        const isNumId = /^\d+$/.test(rawId);
+        const numIdTrim = isNumId ? String(Number(rawId)) : "";
+
+        if (
+          row?.isBranchTransfer === true ||
+          (br && idFold && idFold === br && (!nameFold || nameFold.replace(/\s+/g, "") === br))
+        ) {
+          return { skip: true, reason: "Xuất chuyển chi nhánh (" + br + ")" };
+        }
+        if (explicitKey && explicitKey.includes("|")) {
+          const exBr = dqNormalizeBranch(explicitKey.split("|")[0]) || br;
+          const found = candMap.get(explicitKey);
+          return {
+            key: explicitKey,
+            branch: exBr,
+            name: found?.name || rawName || explicitKey,
+            matchedBy: rawId && explicitKey === `${exBr}|${rawId}` ? "id" : "name",
+          };
+        }
+        if (rawId) {
+          const idHit = candidates.find((c) => {
+            if (c.branch !== br) return false;
+            if (c.id.toUpperCase() === rawId.toUpperCase()) return true;
+            if (isNumId && /^\d+$/.test(c.id) && String(Number(c.id)) === numIdTrim) return true;
+            return false;
+          });
+          if (idHit) {
+            return { key: idHit.key, branch: idHit.branch, name: idHit.name || rawName || idHit.key, matchedBy: "id" };
+          }
+        }
+        const qTokens = nameClean ? nameClean.split(" ").filter(Boolean) : [];
+        const qSpaceless = nameClean.replace(/\s+/g, "");
+        const scoreCand = (c) => {
+          const cFold = dqGroupFold(c.name || "");
+          const cClean = stripRoleSuffixMock(cFold);
+          if (!cClean) return 0;
+          const cTokens = cClean.split(" ").filter(Boolean);
+          const cSpaceless = cClean.replace(/\s+/g, "");
+          if (nameClean && cClean === nameClean) return 100;
+          if (nameFold && cFold === nameFold) return 98;
+          if (qTokens.length >= 2 && cTokens.length >= qTokens.length) {
+            if (cTokens.slice(cTokens.length - qTokens.length).join(" ") === qTokens.join(" ")) return 92;
+          }
+          if (qTokens.length >= 2 && qTokens.every((t) => cTokens.includes(t))) return 86;
+          if (qSpaceless.length >= 4 && (cSpaceless.endsWith(qSpaceless) || qSpaceless.endsWith(cSpaceless))) return 84;
+          if (idFold.length >= 4 && !isNumId && cSpaceless.endsWith(idFold)) return 80;
+          if (qTokens.length >= 2 && cTokens.length === 1 && qTokens[qTokens.length - 1] === cTokens[0] && cTokens[0].length >= 2) return 76;
+          return 0;
+        };
+        const sameHits = [];
+        const otherHits = [];
+        for (const c of candidates) {
+          const sc = scoreCand(c);
+          if (sc < 75) continue;
+          const hit = { c, sc, inAttendance: c.inAttendance };
+          if (c.branch === br) sameHits.push(hit);
+          else otherHits.push(hit);
+        }
+        const sortHits = (arr) => arr.sort((a, b) => b.sc - a.sc || (b.inAttendance ? 1 : 0) - (a.inAttendance ? 1 : 0));
+        sortHits(sameHits);
+        if (sameHits.length && sameHits[0].sc >= 75) {
+          return { key: sameHits[0].c.key, branch: sameHits[0].c.branch, name: sameHits[0].c.name, matchedBy: "name" };
+        }
+        sortHits(otherHits);
+        if (otherHits.length && otherHits[0].sc >= 86) {
+          return { key: otherHits[0].c.key, branch: otherHits[0].c.branch, name: otherHits[0].c.name, matchedBy: "name" };
+        }
+        if (isNumId || !allowSkipUnmatched) {
+          const fallbackKey = `${br}|${String(rawId || slugIdLocal(rawName)).trim()}`;
+          return { key: fallbackKey, branch: br, name: rawName || fallbackKey, matchedBy: "id" };
+        }
+        return { unmatched: true, reason: `Không khớp nhân viên cho "${rawName || rawId}"` };
+      };
+
       let createdAdvances = 0;
       let createdUniforms = 0;
       let createdFreeExchanges = 0;
-      const autoApprove = data?.autoApprove === true && !!access.permissions?.canConfirmDeduction;
+      let collectedCount = 0;
+      let matchedByNameCount = 0;
+      const created = [];
+      const skipped = [];
+      const unmatched = [];
+      const autoApprove = data?.autoApprove !== false && !!access.permissions?.canConfirmDeduction;
+
       for (const a of advRows) {
+        if (a?.skip === true) { skipped.push({ employeeName: a.employeeName || "", reason: a.skipReason || "Bỏ qua" }); continue; }
         const amt = Math.round(Number(a.amount || 0));
         if (amt <= 0) continue;
-        const empKey = a.employeeKey || `${br}|${String(a.employeeId || slugIdLocal(a.employeeName || "")).trim()}`;
-        db.deductions.push({
+        const emp = resolveMockEmp(a);
+        if (emp.skip) { skipped.push({ employeeName: a.employeeName || "", reason: emp.reason }); continue; }
+        if (emp.unmatched) { unmatched.push({ employeeName: a.employeeName || "", employeeId: a.employeeId || "", reason: emp.reason }); continue; }
+        if (emp.matchedBy === "name") matchedByNameCount++;
+        const rec = {
           id: "ded-adv-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-          branch: br,
+          branch: emp.branch,
           period: per,
-          employeeKey: empKey,
-          employeeName: String(a.employeeName || ""),
+          employeeKey: emp.key,
+          employeeName: emp.name,
           category: "advance",
           title: String(a.title || "Đăng ký ứng lương").slice(0, 140),
           quantity: 1,
@@ -4649,35 +4792,65 @@ function handleRpc(action, data = {}, token = "") {
           confirmedBy: autoApprove ? u.id : null,
           confirmedAt: autoApprove ? now : null,
           deleted: false,
-        });
+        };
+        db.deductions.push(rec);
+        created.push(rec);
         createdAdvances++;
       }
+
       for (const un of uniRows) {
-        const shirtQty = Math.max(0, Math.round(Number(un.shirtQty || 0)));
-        const apronQty = Math.max(0, Math.round(Number(un.apronQty || 0)));
+        if (un?.skip === true || un?.isBranchTransfer === true) {
+          skipped.push({ employeeName: un?.employeeName || un?.employeeId || "", reason: un?.skipReason || "Bỏ qua" });
+          continue;
+        }
+        const shirtQty = Math.max(0, Math.round(Number(un.shirts ?? un.shirtQty ?? 0)));
+        const apronQty = Math.max(0, Math.round(Number(un.aprons ?? un.apronQty ?? 0)));
         const exchQty = Math.max(0, Math.round(Number(un.exchangeQty || 0)));
         const impShirt = Math.max(0, Math.round(Number(un.importShirtQty || 0)));
         const impApron = Math.max(0, Math.round(Number(un.importApronQty || 0)));
-        if (impShirt > 0) db.uniformLedger.push({ id: "uni-imp-s-" + Math.random().toString(36).slice(2, 7), action: "import", itemType: "shirt", quantity: impShirt, unitPrice: 0, amount: 0, branch: br, period: per, createdAt: now });
-        if (impApron > 0) db.uniformLedger.push({ id: "uni-imp-a-" + Math.random().toString(36).slice(2, 7), action: "import", itemType: "apron", quantity: impApron, unitPrice: 0, amount: 0, branch: br, period: per, createdAt: now });
-        const empKey = un.employeeKey || `${br}|${String(un.employeeId || slugIdLocal(un.employeeName || "")).trim()}`;
-        if (exchQty > 0) {
-          db.uniformLedger.push({ id: "uni-ex-" + Math.random().toString(36).slice(2, 7), action: "exchange", itemType: "shirt", quantity: exchQty, unitPrice: 0, amount: 0, branch: br, period: per, employeeKey: empKey, employeeName: un.employeeName || "", createdAt: now });
+        const isExchange = String(un.actionType || "").toLowerCase() === "exchange";
+        const customAmt = Math.max(0, Math.round(Number(un.amount || 0)));
+        const rowBr = dqNormalizeBranch(un.branch || defaultBr) || defaultBr;
+        if (impShirt > 0) db.uniformLedger.push({ id: "uni-imp-s-" + Math.random().toString(36).slice(2, 7), action: "import", itemType: "shirt", quantity: impShirt, unitPrice: 0, amount: 0, branch: rowBr, period: per, createdAt: now });
+        if (impApron > 0) db.uniformLedger.push({ id: "uni-imp-a-" + Math.random().toString(36).slice(2, 7), action: "import", itemType: "apron", quantity: impApron, unitPrice: 0, amount: 0, branch: rowBr, period: per, createdAt: now });
+
+        if (shirtQty <= 0 && apronQty <= 0 && exchQty <= 0 && customAmt <= 0) continue;
+        const emp = resolveMockEmp(un);
+        if (emp.skip) { skipped.push({ employeeName: un?.employeeName || un?.employeeId || "", reason: emp.reason }); continue; }
+        if (emp.unmatched) { unmatched.push({ employeeName: un?.employeeName || "", employeeId: un?.employeeId || "", branch: rowBr, reason: emp.reason }); continue; }
+        if (emp.matchedBy === "name") matchedByNameCount++;
+
+        const isCollected =
+          un.collected === true ||
+          (/da thu/i.test(dqGroupFold(un.statusText || "")) && !/chua thu/i.test(dqGroupFold(un.statusText || "")));
+        const paymentMethod = String(un.paymentMethod || "").trim();
+
+        if (exchQty > 0 || isExchange) {
+          db.uniformLedger.push({ id: "uni-ex-" + Math.random().toString(36).slice(2, 7), action: "exchange", itemType: "shirt", quantity: exchQty || shirtQty || 1, unitPrice: 0, amount: 0, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
           createdFreeExchanges++;
+          if (isExchange) continue;
         }
-        const amt = shirtQty * 125000 + apronQty * 60000;
-        if (shirtQty > 0) db.uniformLedger.push({ id: "uni-is-s-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "shirt", quantity: shirtQty, unitPrice: 125000, amount: shirtQty * 125000, branch: br, period: per, employeeKey: empKey, employeeName: un.employeeName || "", createdAt: now });
-        if (apronQty > 0) db.uniformLedger.push({ id: "uni-is-a-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "apron", quantity: apronQty, unitPrice: 60000, amount: apronQty * 60000, branch: br, period: per, employeeKey: empKey, employeeName: un.employeeName || "", createdAt: now });
+        const amt = customAmt > 0 ? customAmt : shirtQty * 125000 + apronQty * 60000;
+        if (shirtQty > 0) {
+          db.uniformLedger.push({ id: "uni-is-s-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "shirt", quantity: shirtQty, unitPrice: 125000, amount: shirtQty * 125000, collected: isCollected, paymentMethod, deductedFromPayroll: !isCollected, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
+        }
+        if (apronQty > 0) {
+          db.uniformLedger.push({ id: "uni-is-a-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "apron", quantity: apronQty, unitPrice: 60000, amount: apronQty * 60000, collected: isCollected, paymentMethod, deductedFromPayroll: !isCollected, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
+        }
+        if (isCollected) {
+          collectedCount++;
+          continue;
+        }
         if (amt > 0) {
-          db.deductions.push({
+          const rec = {
             id: "ded-uni-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-            branch: br,
+            branch: emp.branch,
             period: per,
-            employeeKey: empKey,
-            employeeName: String(un.employeeName || ""),
+            employeeKey: emp.key,
+            employeeName: emp.name,
             category: "uniform",
             title: `Đồng phục (${shirtQty} áo, ${apronQty} tạp dề)`,
-            quantity: shirtQty + apronQty,
+            quantity: Math.max(1, shirtQty + apronQty),
             amount: amt,
             date: String(un.date || now.slice(0, 10)),
             note: String(un.note || "").slice(0, 400),
@@ -4688,11 +4861,35 @@ function handleRpc(action, data = {}, token = "") {
             confirmedBy: autoApprove ? u.id : null,
             confirmedAt: autoApprove ? now : null,
             deleted: false,
-          });
+          };
+          db.deductions.push(rec);
+          created.push(rec);
           createdUniforms++;
         }
       }
-      return { ok: true, createdAdvances, createdUniforms, createdFreeExchanges };
+
+      for (const stk of stockRows) {
+        const sQ = Math.max(0, Math.round(Number(stk?.shirts || 0)));
+        const aQ = Math.max(0, Math.round(Number(stk?.aprons || 0)));
+        const sBr = dqNormalizeBranch(stk?.branch || defaultBr) || defaultBr;
+        if (sQ > 0) db.uniformLedger.push({ id: "uni-imp-s-" + Math.random().toString(36).slice(2, 7), action: "import", itemType: "shirt", quantity: sQ, unitPrice: 125000, amount: sQ * 125000, branch: sBr, period: per, createdAt: now });
+        if (aQ > 0) db.uniformLedger.push({ id: "uni-imp-a-" + Math.random().toString(36).slice(2, 7), action: "import", itemType: "apron", quantity: aQ, unitPrice: 60000, amount: aQ * 60000, branch: sBr, period: per, createdAt: now });
+      }
+
+      return {
+        ok: true,
+        count: created.length,
+        createdAdvances,
+        createdUniforms,
+        createdFreeExchanges,
+        collectedCount,
+        matchedByNameCount,
+        skippedCount: skipped.length + unmatched.length,
+        skipped,
+        unmatched,
+        autoApprove,
+        items: created,
+      };
     }
     case "/api/admin/deductions": {
       const u = db.user || DEFAULT_ADMIN_USER;

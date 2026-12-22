@@ -9836,107 +9836,7 @@
       async function dqReadAdvanceUniformXlsx(file, defaultBranch, defaultPeriod) {
         const buf = await file.arrayBuffer();
         const sheets = await window.DQPayrollDaily.extractXlsxSheets(new Uint8Array(buf));
-        const foldN = (v) =>
-          String(v || "")
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .replace(/đ/gi, "d")
-            .toUpperCase()
-            .trim();
-        const numVal = (v) => {
-          if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-          const n = Number(String(v || "").replace(/[^\d.-]/g, ""));
-          return Number.isFinite(n) ? n : 0;
-        };
-        const dmSheet = sheets.find((s) => foldN(s.name).includes("DM_NHAN_VIEN"));
-        const idByName = new Map();
-        if (dmSheet && Array.isArray(dmSheet.rows)) {
-          dmSheet.rows.slice(1).forEach((r) => {
-            const nm = foldN(r?.[2]);
-            const id = String(r?.[1] || "").trim();
-            const br = dqNormalizeBranch(r?.[3]) || defaultBranch;
-            if (nm && id) idByName.set(nm, { id, branch: br });
-          });
-        }
-        const advances = [];
-        const advSheet = sheets.find((s) => foldN(s.name).includes("UNG LUONG"));
-        if (advSheet && Array.isArray(advSheet.rows)) {
-          const rows = advSheet.rows;
-          const hdrIdx = rows.findIndex((r) =>
-            (r || []).some((c) => foldN(c).includes("HO VA TEN") || foldN(c) === "HO TEN"),
-          );
-          const start = hdrIdx >= 0 ? hdrIdx + 1 : 4;
-          for (let i = start; i < rows.length; i++) {
-            const r = rows[i] || [];
-            const name = String(r[1] || "").trim();
-            if (!name || /^TONG CONG/i.test(foldN(r[0] || name))) continue;
-            const amt = Math.round(numVal(r[6]));
-            if (!(amt > 0)) continue;
-            const dm = idByName.get(foldN(name));
-            const empId = String(r[2] || "").trim() || dm?.id || "";
-            const br = dqNormalizeBranch(r[3]) || dm?.branch || defaultBranch;
-            const dt = String(r[5] || "").trim();
-            advances.push({
-              branch: br,
-              employeeId: empId,
-              employeeName: name,
-              amount: amt,
-              date: /^\d{4}-\d{2}-\d{2}$/.test(dt) ? dt : `${defaultPeriod}-15`,
-              note: [String(r[7] || "").trim(), String(r[8] || "").trim()].filter(Boolean).join(" · ") || "Đăng kí ứng lương",
-            });
-          }
-        }
-        const uniforms = [];
-        const stockImports = [];
-        const uniSheet = sheets.find((s) => foldN(s.name).includes("DONG PHUC"));
-        if (uniSheet && Array.isArray(uniSheet.rows)) {
-          const rows = uniSheet.rows;
-          let mode = "";
-          for (let i = 0; i < rows.length; i++) {
-            const r = rows[i] || [];
-            const lineFold = r.map(foldN).join(" ");
-            if (lineFold.includes("NHAP KHO DONG PHUC")) { mode = "stock"; continue; }
-            if (lineFold.includes("PHAT & DOI DONG PHUC") || lineFold.includes("PHAT VA DOI DONG PHUC")) { mode = "issue"; continue; }
-            if (lineFold.includes("SL AO NHAP") || lineFold.includes("SL AO")) continue;
-            if (/^TONG CONG/i.test(foldN(r[0] || r[1]))) continue;
-            if (mode === "stock") {
-              const sQty = Math.max(0, Math.round(numVal(r[2])));
-              const aQty = Math.max(0, Math.round(numVal(r[3])));
-              if (sQty > 0 || aQty > 0) {
-                stockImports.push({
-                  date: /^\d{4}-\d{2}-\d{2}$/.test(String(r[1] || "").trim()) ? String(r[1]).trim() : `${defaultPeriod}-01`,
-                  shirts: sQty,
-                  aprons: aQty,
-                  branch: dqNormalizeBranch(r[4]) || defaultBranch,
-                  note: String(r[5] || "").trim(),
-                });
-              }
-            } else if (mode === "issue") {
-              const name = String(r[1] || "").trim();
-              if (!name) continue;
-              const sQty = Math.max(0, Math.round(numVal(r[5])));
-              const aQty = Math.max(0, Math.round(numVal(r[6])));
-              if (sQty <= 0 && aQty <= 0) continue;
-              const dm = idByName.get(foldN(name));
-              const empId = String(r[2] || "").trim() || dm?.id || "";
-              const br = dqNormalizeBranch(r[3]) || dm?.branch || defaultBranch;
-              const actTxt = foldN(r[4]);
-              const isExchange = actTxt.includes("DOI");
-              const dt = String(r[8] || "").trim();
-              uniforms.push({
-                branch: br,
-                employeeId: empId,
-                employeeName: name,
-                actionType: isExchange ? "exchange" : "issue",
-                shirts: sQty,
-                aprons: aQty,
-                date: /^\d{4}-\d{2}-\d{2}$/.test(dt) ? dt : `${defaultPeriod}-15`,
-                note: String(r[9] || "").trim(),
-              });
-            }
-          }
-        }
-        return { advances, uniforms, stockImports };
+        return window.DQPayrollDaily.parseAdvanceUniformSheets(sheets, defaultBranch, defaultPeriod);
       }
 
       function dqShowNameMatchMergePopup(scanData, onMerged) {
@@ -12403,59 +12303,220 @@
             const defPer = s5DedState.period || filters.period || periods[0] || new Date().toISOString().slice(0, 7);
             const md = modal(
               `<h2>Nạp file Đăng kí ứng lương &amp; Đồng phục (.xlsx)</h2>` +
-                `<p class="muted">Tự động đọc sheet <b>ĐĂNG KÍ ỨNG LƯƠNG</b> và <b>ĐỒNG PHỤC</b> (áo 125.000đ · tạp dề 60.000đ · đổi áo 0đ) để trừ trực tiếp vào bảng lương tháng đã chọn.</p>` +
-                `<div class="grid"><div><label>Chi nhánh</label><select id="impDedBr">${dqAllowedBranchOptionsHtml(defBr)}</select></div>` +
+                `<p class="muted">Hỗ trợ cả mẫu <b>Cấp Phát / Tổng Hợp</b> (tự đọc cột <b>đã thu / chưa thu</b>, không trừ lương người đã thu, tự ghép tên với bảng chấm công nếu thiếu ID) và mẫu <b>ĐĂNG KÍ ỨNG LƯƠNG / ĐỒNG PHỤC</b>.</p>` +
+                `<div class="grid"><div><label>Chi nhánh mặc định</label><select id="impDedBr">${dqAllowedBranchOptionsHtml(defBr)}</select></div>` +
                 `<div><label>Áp dụng vào kỳ lương</label><input id="impDedPer" type="month" value="${esc(defPer)}" required></div></div>` +
                 `<label>Chọn file Excel (.xlsx)<input id="impDedFile" type="file" accept=".xlsx"></label>` +
-                `<p id="impDedStat" class="muted">Chọn file .xlsx để xem trước số khoản sẽ nạp.</p>` +
-                `<div id="impDedPrev" class="table" style="max-height:240px;overflow:auto"></div>` +
+                `<p id="impDedStat" class="muted">Chọn file .xlsx để xem trước danh sách trừ lương &amp; ghép nhân viên.</p>` +
+                `<div id="impDedPrev" class="table" style="max-height:320px;overflow:auto"></div>` +
                 `<div class="row divider"><button id="impDedSave" disabled>Nạp &amp; trừ vào lương</button><button type="button" class="secondary" data-close>Đóng</button></div>`,
             );
             let parsedBatch = null;
+            let resolvedUniforms = [];
+            let resolvedAdvances = [];
             const fileEl = md.querySelector("#impDedFile");
             const brEl = md.querySelector("#impDedBr");
             const perEl = md.querySelector("#impDedPer");
             const statEl = md.querySelector("#impDedStat");
             const prevEl = md.querySelector("#impDedPrev");
             const saveEl = md.querySelector("#impDedSave");
+
+            const buildCandidates = (targetPeriod) => {
+              const map = new Map();
+              const batches = Array.isArray(adminData?.batches) ? adminData.batches : [];
+              for (const b of batches) {
+                if (!b || !Array.isArray(b.employees)) continue;
+                const isTarget = b.period === targetPeriod;
+                for (const e of b.employees) {
+                  if (!e?.key) continue;
+                  const prev = map.get(e.key);
+                  if (!prev || (isTarget && !prev.inAttendance)) {
+                    map.set(e.key, {
+                      key: e.key,
+                      branch: b.branch || String(e.key).split("|")[0],
+                      id: String(e.key).split("|").slice(1).join("|"),
+                      name: e.name || prev?.name || e.key,
+                      inAttendance: isTarget || Boolean(prev?.inAttendance),
+                    });
+                  }
+                }
+              }
+              for (const g of adminData?.employeeGroups || []) {
+                if (!g?.key || map.has(g.key)) continue;
+                map.set(g.key, {
+                  key: g.key,
+                  branch: g.branch || String(g.key).split("|")[0],
+                  id: String(g.key).split("|").slice(1).join("|"),
+                  name: g.name || g.key,
+                  inAttendance: false,
+                });
+              }
+              for (const p of adminData?.salaryProfiles || []) {
+                if (!p?.key || map.has(p.key)) continue;
+                map.set(p.key, {
+                  key: p.key,
+                  branch: p.branch || String(p.key).split("|")[0],
+                  id: String(p.key).split("|").slice(1).join("|"),
+                  name: p.name || p.key,
+                  inAttendance: false,
+                });
+              }
+              return [...map.values()];
+            };
+
             const parseSelected = async () => {
               const f = fileEl.files?.[0];
               if (!f) return;
               try {
                 parsedBatch = await dqReadAdvanceUniformXlsx(f, brEl.value, perEl.value);
-                const advTotal = parsedBatch.advances.reduce((s, a) => s + a.amount, 0);
-                const uniTotal = parsedBatch.uniforms.reduce(
-                  (s, u) => s + (u.actionType === "exchange" ? 0 : u.shirts * 125000 + u.aprons * 60000),
+                const candidates = buildCandidates(perEl.value);
+                resolvedAdvances = (parsedBatch.advances || []).map((a) => {
+                  const m = window.DQPayrollDaily.matchUniformEmployee(a, candidates);
+                  return {
+                    ...a,
+                    _match: m,
+                    employeeKey: m.candidate?.key || "",
+                    skip: Boolean(m.isBranchTransfer),
+                  };
+                });
+                resolvedUniforms = (parsedBatch.uniforms || []).map((u) => {
+                  const m = window.DQPayrollDaily.matchUniformEmployee(u, candidates);
+                  const isUnmatchedNonNum = !m.matched && !m.isBranchTransfer && m.matchedBy === "none";
+                  return {
+                    ...u,
+                    _match: m,
+                    employeeKey: m.candidate?.key || "",
+                    skip: Boolean(u.skip || m.isBranchTransfer || isUnmatchedNonNum),
+                  };
+                });
+                const advTotal = resolvedAdvances.reduce((s, a) => s + (a.skip ? 0 : a.amount), 0);
+                const uniDeductList = resolvedUniforms.filter((u) => !u.skip && !u.collected && u.actionType !== "exchange");
+                const uniCollectedList = resolvedUniforms.filter((u) => !u.skip && u.collected);
+                const uniSkippedList = resolvedUniforms.filter((u) => u.skip);
+                const uniMatchedByName = resolvedUniforms.filter((u) => !u.skip && u._match?.matchedBy === "name");
+                const uniDeductTotal = uniDeductList.reduce(
+                  (s, u) => s + (Number(u.amount) > 0 ? Number(u.amount) : u.shirts * 125000 + u.aprons * 60000),
                   0,
                 );
-                const totalItems = parsedBatch.advances.length + parsedBatch.uniforms.length + parsedBatch.stockImports.length;
-                statEl.textContent =
-                  `Đọc được ${parsedBatch.advances.length} ứng lương (${money(advTotal)}), ` +
-                  `${parsedBatch.uniforms.length} phát/đổi đồng phục (${money(uniTotal)}), ` +
-                  `${parsedBatch.stockImports.length} phiếu nhập kho.`;
+                const totalItems =
+                  resolvedAdvances.length + resolvedUniforms.length + (parsedBatch.stockImports || []).length;
+                statEl.innerHTML =
+                  `Đọc được: <b>${uniDeductList.length}</b> ĐP chưa thu trừ lương (<b>${money(uniDeductTotal)}</b>)` +
+                  (uniCollectedList.length ? ` · <span style="color:var(--ok)"><b>${uniCollectedList.length}</b> đã thu (không trừ)</span>` : "") +
+                  (uniMatchedByName.length ? ` · <b>${uniMatchedByName.length}</b> ghép theo tên` : "") +
+                  (uniSkippedList.length ? ` · <span class="muted">${uniSkippedList.length} bỏ qua</span>` : "") +
+                  (resolvedAdvances.length ? ` · ${resolvedAdvances.length} ứng lương (${money(advTotal)})` : "") +
+                  ((parsedBatch.stockImports || []).length ? ` · ${parsedBatch.stockImports.length} nhập kho` : "") +
+                  `.`;
+
+                const byBranchOptions = (br, selectedKey) => {
+                  const opts = candidates
+                    .filter((c) => !br || c.branch === br)
+                    .sort((a, b) => (b.inAttendance ? 1 : 0) - (a.inAttendance ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+                  return (
+                    `<option value="">— Chưa ghép (bỏ qua) —</option>` +
+                    opts
+                      .map(
+                        (c) =>
+                          `<option value="${esc(c.key)}" ${c.key === selectedKey ? "selected" : ""}>${esc(c.key)} · ${esc(c.name)}${c.inAttendance ? " ✓" : ""}</option>`,
+                      )
+                      .join("")
+                  );
+                };
+
                 prevEl.innerHTML =
                   totalItems
-                    ? `<table><thead><tr><th>Loại</th><th>Nhân viên / Kho</th><th>Chi tiết</th><th>Số tiền</th></tr></thead><tbody>` +
-                      parsedBatch.advances
+                    ? `<table><thead><tr><th>Chọn</th><th>CN / Nhân viên (file)</th><th>Ghép bảng chấm công</th><th>Chi tiết</th><th>Trạng thái thu</th><th>Trừ lương</th></tr></thead><tbody>` +
+                      resolvedAdvances
                         .map(
-                          (a) =>
-                            `<tr><td>Ứng lương</td><td><b>${esc(a.employeeName)}</b> (${esc(a.employeeId || "theo tên")})</td><td>${esc(a.date)} · ${esc(a.note)}</td><td><b>${money(a.amount)}</b></td></tr>`,
+                          (a, idx) =>
+                            `<tr><td><input type="checkbox" data-imp-adv-chk="${idx}" ${a.skip ? "" : "checked"}></td>` +
+                            `<td><b>${esc(a.branch)}</b> · ${esc(a.employeeName)} <small class="muted">(${esc(a.employeeId || "theo tên")})</small></td>` +
+                            `<td>${a.employeeKey ? `<code>${esc(a.employeeKey)}</code>` : `<span class="muted">Tạo mới</span>`}</td>` +
+                            `<td>Ứng lương · ${esc(a.date)}</td><td>Trừ lương</td><td><b>${money(a.amount)}</b></td></tr>`,
                         )
                         .join("") +
-                      parsedBatch.uniforms
-                        .map((u) => {
-                          const amt = u.actionType === "exchange" ? 0 : u.shirts * 125000 + u.aprons * 60000;
-                          return `<tr><td>${u.actionType === "exchange" ? "Đổi áo (0đ)" : "Phát ĐP"}</td><td><b>${esc(u.employeeName)}</b> (${esc(u.employeeId || "theo tên")})</td><td>${u.shirts} áo · ${u.aprons} tạp dề</td><td><b>${money(amt)}</b></td></tr>`;
+                      resolvedUniforms
+                        .map((u, idx) => {
+                          const rawAmt = u.actionType === "exchange" ? 0 : Number(u.amount) > 0 ? Number(u.amount) : u.shirts * 125000 + u.aprons * 60000;
+                          const deductAmt = u.collected || u.skip ? 0 : rawAmt;
+                          const m = u._match || {};
+                          const itemsDesc = [
+                            u.shirts > 0 ? `${u.shirts} áo` : "",
+                            u.aprons > 0 ? `${u.aprons} tạp dề` : "",
+                            ...(Array.isArray(u.otherItems) ? u.otherItems : []),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
+                          let matchCell = "";
+                          if (m.isBranchTransfer) {
+                            matchCell = `<span class="muted">${esc(u.skipReason || "Chuyển chi nhánh")}</span>`;
+                          } else if (m.matched && m.matchedBy === "id") {
+                            matchCell = `<code>${esc(u.employeeKey)}</code> · ${esc(m.candidate?.name || "")}`;
+                          } else if (m.matched && m.matchedBy === "name") {
+                            matchCell =
+                              `<select data-imp-uni-sel="${idx}" style="max-width:210px">${byBranchOptions(u.branch, u.employeeKey)}</select>` +
+                              `<div><small style="color:var(--ok)">Khớp theo tên${m.ambiguous ? " (kiểm tra lại)" : ""}</small></div>`;
+                          } else if (m.matchedBy === "new_id") {
+                            matchCell = `<code>${esc(u.branch)}|${esc(u.employeeId)}</code> <small class="muted">(ID mới)</small>`;
+                          } else {
+                            matchCell =
+                              `<select data-imp-uni-sel="${idx}" style="max-width:210px">${byBranchOptions(u.branch, u.employeeKey)}</select>` +
+                              `<div><small style="color:var(--danger)">Chưa khớp tên — chọn NV hoặc bỏ qua</small></div>`;
+                          }
+                          const statusCell = u.isBranchTransfer
+                            ? `<span class="muted">Bỏ qua</span>`
+                            : u.collected
+                              ? `<span style="color:var(--ok);font-weight:600">Đã thu${u.paymentMethod ? ` (${esc(u.paymentMethod)})` : ""}</span>`
+                              : u.actionType === "exchange"
+                                ? `<span class="muted">Đổi áo (0đ)</span>`
+                                : `<span style="color:var(--warn, #d97706);font-weight:600">Chưa thu</span>`;
+                          return (
+                            `<tr style="${u.skip ? "opacity:.55" : ""}">` +
+                            `<td><input type="checkbox" data-imp-uni-chk="${idx}" ${u.skip ? "" : "checked"}></td>` +
+                            `<td><b>${esc(u.branch)}</b> · ${esc(u.employeeName)} <small class="muted">(${esc(u.employeeId || "trống")})</small></td>` +
+                            `<td>${matchCell}</td>` +
+                            `<td>${esc(itemsDesc || "Đồng phục")}<br><small class="muted">${esc(u.date)}</small></td>` +
+                            `<td>${statusCell}</td>` +
+                            `<td><b>${u.collected ? "0 đ" : money(deductAmt)}</b>${u.collected && rawAmt > 0 ? `<br><small class="muted">Giá trị ${money(rawAmt)}</small>` : ""}</td>` +
+                            `</tr>`
+                          );
                         })
                         .join("") +
-                      parsedBatch.stockImports
+                      (parsedBatch.stockImports || [])
                         .map(
                           (s) =>
-                            `<tr><td>Nhập kho ĐP</td><td>Kho ${esc(s.branch)}</td><td>+${s.shirts} áo · +${s.aprons} tạp dề</td><td>—</td></tr>`,
+                            `<tr><td>✓</td><td><b>${esc(s.branch)}</b> · Nhập kho ĐP</td><td>—</td><td>+${s.shirts} áo · +${s.aprons} tạp dề</td><td>Nhập kho</td><td>—</td></tr>`,
                         )
                         .join("") +
                       `</tbody></table>`
                     : "";
+
+                prevEl.querySelectorAll("[data-imp-uni-chk]").forEach((cb) => {
+                  cb.onchange = () => {
+                    const idx = Number(cb.getAttribute("data-imp-uni-chk"));
+                    if (resolvedUniforms[idx]) resolvedUniforms[idx].skip = !cb.checked;
+                  };
+                });
+                prevEl.querySelectorAll("[data-imp-adv-chk]").forEach((cb) => {
+                  cb.onchange = () => {
+                    const idx = Number(cb.getAttribute("data-imp-adv-chk"));
+                    if (resolvedAdvances[idx]) resolvedAdvances[idx].skip = !cb.checked;
+                  };
+                });
+                prevEl.querySelectorAll("[data-imp-uni-sel]").forEach((sel) => {
+                  sel.onchange = () => {
+                    const idx = Number(sel.getAttribute("data-imp-uni-sel"));
+                    if (!resolvedUniforms[idx]) return;
+                    resolvedUniforms[idx].employeeKey = sel.value || "";
+                    const chk = prevEl.querySelector(`[data-imp-uni-chk="${idx}"]`);
+                    if (sel.value && chk && !chk.checked) {
+                      chk.checked = true;
+                      resolvedUniforms[idx].skip = false;
+                    }
+                  };
+                });
+
                 saveEl.disabled = totalItems === 0;
               } catch (err) {
                 statEl.textContent = "Lỗi đọc file: " + (err.message || err);
@@ -12469,14 +12530,31 @@
               if (!parsedBatch) return;
               saveEl.disabled = true;
               try {
+                const payloadUniforms = resolvedUniforms
+                  .filter((u) => !u.skip)
+                  .map(({ _match, ...rest }) => rest);
+                const payloadAdvances = resolvedAdvances
+                  .filter((a) => !a.skip)
+                  .map(({ _match, ...rest }) => rest);
                 const res = await api("/api/admin/deductions/import-batch", {
                   branch: brEl.value,
                   period: perEl.value,
-                  ...parsedBatch,
+                  allowSkipUnmatched: true,
+                  advances: payloadAdvances,
+                  uniforms: payloadUniforms,
+                  stockImports: parsedBatch.stockImports || [],
                 });
                 md.close();
                 adminLoadedAt = 0;
-                notify(`Đã nạp ${res.count || 0} khoản Ứng lương & Đồng phục vào kỳ ${perEl.value}.`);
+                const extraBits = [];
+                if (res.collectedCount) extraBits.push(`${res.collectedCount} đã thu (không trừ)`);
+                if (res.matchedByNameCount) extraBits.push(`${res.matchedByNameCount} ghép theo tên`);
+                if (res.skippedCount) extraBits.push(`${res.skippedCount} bỏ qua`);
+                notify(
+                  `Đã nạp ${res.count || 0} khoản trừ lương vào kỳ ${perEl.value}` +
+                    (extraBits.length ? ` (${extraBits.join(" · ")})` : "") +
+                    ".",
+                );
                 await loadDeductions(true);
               } catch (err) {
                 statEl.textContent = "Lỗi lưu: " + (err.message || err);
@@ -24864,6 +24942,526 @@
           return '<div class="dq-daily-cell">' + summaryHtml + '<div class="dq-daily-chips">' + chipsHtml + "</div></div>";
         }
 
+        function dqFoldUniformText(v) {
+          return String(v == null ? "" : v)
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/gi, "d")
+            .toUpperCase()
+            .replace(/[^A-Z0-9\s]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        }
+
+        function dqNormalizeUniformBranch(v) {
+          var f = dqFoldUniformText(v).replace(/\s+/g, "");
+          if (!f) return "";
+          if (f === "NVK" || f.includes("NGUYENVANKHOI") || f.includes("CAYTRAM")) return "NVK";
+          if (f === "LVT" || f.includes("LEVANTHO")) return "LVT";
+          if (f === "CLT" || f.includes("CUILT") || f.includes("CUILAITHIEU")) return "CLT";
+          if (f === "CTDM" || f.includes("CUIDM") || f.includes("CUIDUONGMOI") || f.includes("THUDAUMOT")) return "CTDM";
+          return "";
+        }
+
+        function dqParseUniformNum(v) {
+          if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+          var s = String(v == null ? "" : v).trim();
+          if (!s) return 0;
+          var cleaned = s.replace(/[^\d.,-]/g, "");
+          if (!cleaned) return 0;
+          if (/^\d{1,3}(,\d{3})+$/.test(cleaned)) cleaned = cleaned.replace(/,/g, "");
+          else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) cleaned = cleaned.replace(/\./g, "");
+          else cleaned = cleaned.replace(/,/g, "");
+          var n = Number(cleaned);
+          return Number.isFinite(n) ? n : 0;
+        }
+
+        function dqParseUniformDate(v, defaultPeriod) {
+          var fallback = (defaultPeriod && /^\d{4}-\d{2}$/.test(defaultPeriod) ? defaultPeriod : new Date().toISOString().slice(0, 7)) + "-15";
+          if (v == null || v === "") return fallback;
+          if (typeof v === "number" && Number.isFinite(v) && v > 20000 && v < 80000) {
+            var ymd = excelSerialToYMD(v);
+            if (ymd) return ymd;
+          }
+          var s = String(v).trim();
+          if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+          var m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+          if (m) {
+            var a = Number(m[1]);
+            var b = Number(m[2]);
+            var yr = Number(m[3]);
+            if (yr < 100) yr += 2000;
+            var defM = defaultPeriod && /^\d{4}-(\d{2})$/.test(defaultPeriod) ? Number(defaultPeriod.slice(5, 7)) : 0;
+            var mo, dy;
+            if (a <= 12 && b > 12) {
+              mo = a;
+              dy = b;
+            } else if (a > 12 && b <= 12) {
+              dy = a;
+              mo = b;
+            } else if (defM && a === defM && b !== defM) {
+              mo = a;
+              dy = b;
+            } else if (defM && b === defM && a !== defM) {
+              dy = a;
+              mo = b;
+            } else {
+              mo = a;
+              dy = b;
+            }
+            if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+              return String(yr).padStart(4, "0") + "-" + String(mo).padStart(2, "0") + "-" + String(dy).padStart(2, "0");
+            }
+          }
+          return fallback;
+        }
+
+        function dqIsCollectedStatus(text) {
+          var f = dqFoldUniformText(text);
+          if (!f) return false;
+          if (f.includes("CHUA THU") || f.includes("CHUA THANH TOAN")) return false;
+          return f.includes("DA THU") || f.includes("DA THANH TOAN") || f.includes("DA DONG");
+        }
+
+        function dqStripRoleTokens(nameFold) {
+          var tokens = dqFoldUniformText(nameFold).split(" ").filter(Boolean);
+          var roleStop = {
+            PV: 1, TT: 1, LT: 1, TN: 1, GS: 1, QL: 1, BAR: 1, BEP: 1, TVU: 1,
+            SC: 1, BV: 1, KT: 1, OL: 1, FT: 1, PT: 1,
+            NVK: 1, LVT: 1, CLT: 1, CTDM: 1
+          };
+          while (tokens.length > 1 && roleStop[tokens[tokens.length - 1]]) {
+            tokens.pop();
+          }
+          return tokens.join(" ");
+        }
+
+        function matchUniformEmployee(row, candidates) {
+          var list = Array.isArray(candidates) ? candidates : [];
+          var br = dqNormalizeUniformBranch(row && row.branch) || String((row && row.branch) || "").trim().toUpperCase();
+          var rawId = String((row && (row.employeeId || row.id)) || "").trim();
+          var rawName = String((row && (row.employeeName || row.name)) || "").trim();
+          var idFold = dqFoldUniformText(rawId).replace(/\s+/g, "");
+          var nameFold = dqFoldUniformText(rawName);
+          var nameClean = dqStripRoleTokens(nameFold);
+          var isNumId = /^\d+$/.test(rawId);
+          var numIdTrim = isNumId ? String(Number(rawId)) : "";
+
+          if (br && idFold && idFold === br && (!nameFold || dqFoldUniformText(nameFold).replace(/\s+/g, "") === br)) {
+            return { matched: false, isBranchTransfer: true, matchedBy: "branch_transfer", score: 0, candidate: null, ambiguous: false };
+          }
+
+          // 1. Exact ID match in target branch
+          if (rawId && br) {
+            var idHit = list.find(function (c) {
+              if (!c || c.branch !== br) return false;
+              var cid = String(c.id || String(c.key || "").split("|").slice(1).join("|")).trim();
+              if (!cid) return false;
+              if (cid.toUpperCase() === rawId.toUpperCase()) return true;
+              if (isNumId && /^\d+$/.test(cid) && String(Number(cid)) === numIdTrim) return true;
+              return false;
+            });
+            if (idHit) {
+              return { matched: true, isBranchTransfer: false, matchedBy: "id", score: 100, candidate: idHit, ambiguous: false };
+            }
+          }
+
+          // 2. Smart name match (prefer same branch + present in current attendance batch)
+          var qTokens = nameClean ? nameClean.split(" ").filter(Boolean) : [];
+          var qSpaceless = nameClean.replace(/\s+/g, "");
+          var scoreCandidate = function (c) {
+            var cFold = dqFoldUniformText(c.name || "");
+            var cClean = dqStripRoleTokens(cFold);
+            if (!cClean) return 0;
+            var cTokens = cClean.split(" ").filter(Boolean);
+            var cSpaceless = cClean.replace(/\s+/g, "");
+            if (nameClean && cClean === nameClean) return 100;
+            if (nameFold && cFold === nameFold) return 98;
+            if (qTokens.length >= 2 && cTokens.length >= qTokens.length) {
+              var tail = cTokens.slice(cTokens.length - qTokens.length).join(" ");
+              if (tail === qTokens.join(" ")) return 92;
+            }
+            if (qTokens.length >= 2) {
+              var allIn = qTokens.every(function (t) { return cTokens.indexOf(t) >= 0; });
+              if (allIn) return 86;
+            }
+            if (qSpaceless.length >= 4 && (cSpaceless.endsWith(qSpaceless) || qSpaceless.endsWith(cSpaceless))) {
+              return 84;
+            }
+            if (idFold.length >= 4 && !isNumId && cSpaceless.endsWith(idFold)) {
+              return 80;
+            }
+            if (qTokens.length >= 2 && cTokens.length >= 1) {
+              var lastQ = qTokens[qTokens.length - 1];
+              var lastC = cTokens[cTokens.length - 1];
+              if (lastQ.length >= 2 && lastQ === lastC && cTokens.length === 1) return 76;
+            }
+            return 0;
+          };
+
+          var bestSame = [];
+          var bestGlobal = [];
+          for (var i = 0; i < list.length; i++) {
+            var c = list[i];
+            if (!c) continue;
+            var sc = scoreCandidate(c);
+            if (sc < 75) continue;
+            var entry = { candidate: c, score: sc, inAttendance: Boolean(c.inAttendance) };
+            if (br && c.branch === br) bestSame.push(entry);
+            else bestGlobal.push(entry);
+          }
+
+          var pickBest = function (arr, minScore) {
+            if (!arr.length) return null;
+            arr.sort(function (a, b) {
+              if (b.score !== a.score) return b.score - a.score;
+              if (b.inAttendance !== a.inAttendance) return b.inAttendance ? 1 : -1;
+              return 0;
+            });
+            if (arr[0].score < minScore) return null;
+            var tied = arr.filter(function (x) {
+              return x.score === arr[0].score && x.inAttendance === arr[0].inAttendance && x.candidate.key !== arr[0].candidate.key;
+            });
+            return {
+              matched: true,
+              isBranchTransfer: false,
+              matchedBy: "name",
+              score: arr[0].score,
+              candidate: arr[0].candidate,
+              ambiguous: tied.length > 0,
+              alternatives: tied.map(function (x) { return x.candidate; })
+            };
+          };
+
+          var sameHit = pickBest(bestSame, 75);
+          if (sameHit) return sameHit;
+          var globHit = pickBest(bestGlobal, 86);
+          if (globHit) return globHit;
+
+          return { matched: false, isBranchTransfer: false, matchedBy: isNumId ? "new_id" : "none", score: 0, candidate: null, ambiguous: false };
+        }
+
+        function parseAdvanceUniformSheets(sheets, defaultBranch, defaultPeriod) {
+          var list = Array.isArray(sheets) ? sheets : [];
+          var defBr = dqNormalizeUniformBranch(defaultBranch) || String(defaultBranch || "NVK").trim().toUpperCase();
+          var defPer = defaultPeriod && /^\d{4}-\d{2}$/.test(defaultPeriod) ? defaultPeriod : new Date().toISOString().slice(0, 7);
+
+          // 1. Price catalog from "DM Giá" (defaults: shirt 125k, apron 60k)
+          var prices = { shirt: 125000, apron: 60000 };
+          var dmPriceSheet = list.find(function (s) { return dqFoldUniformText(s && s.name).includes("DM GIA"); });
+          if (dmPriceSheet && Array.isArray(dmPriceSheet.rows)) {
+            dmPriceSheet.rows.forEach(function (r) {
+              if (!Array.isArray(r)) return;
+              var label = dqFoldUniformText(r[0] || r[1] || "");
+              var pVal = 0;
+              for (var ci = 1; ci < r.length; ci++) {
+                var pv = Math.round(dqParseUniformNum(r[ci]));
+                if (pv >= 10000) { pVal = pv; break; }
+              }
+              if (pVal >= 10000) {
+                if (label.includes("AO")) prices.shirt = pVal;
+                else if (label.includes("TAP DE")) prices.apron = pVal;
+              }
+            });
+          }
+
+          // 2. Hidden DM_NHAN_VIEN lookup (legacy template)
+          var dmSheet = list.find(function (s) { return dqFoldUniformText(s && s.name).includes("DM NHAN VIEN"); });
+          var idByName = new Map();
+          if (dmSheet && Array.isArray(dmSheet.rows)) {
+            dmSheet.rows.slice(1).forEach(function (r) {
+              var nm = dqFoldUniformText(r && r[2]);
+              var id = String((r && r[1]) || "").trim();
+              var br = dqNormalizeUniformBranch(r && r[3]) || defBr;
+              if (nm && id) idByName.set(nm, { id: id, branch: br });
+            });
+          }
+
+          // 3. Advances ("ĐĂNG KÍ ỨNG LƯƠNG")
+          var advances = [];
+          var advSheet = list.find(function (s) { return dqFoldUniformText(s && s.name).includes("UNG LUONG"); });
+          if (advSheet && Array.isArray(advSheet.rows)) {
+            var aRows = advSheet.rows;
+            var hdrIdx = aRows.findIndex(function (r) {
+              return (r || []).some(function (c) {
+                var fc = dqFoldUniformText(c);
+                return fc.includes("HO VA TEN") || fc === "HO TEN";
+              });
+            });
+            var startA = hdrIdx >= 0 ? hdrIdx + 1 : 4;
+            for (var i = startA; i < aRows.length; i++) {
+              var ar = aRows[i] || [];
+              var aName = String(ar[1] || "").trim();
+              if (!aName || /^TONG CONG/i.test(dqFoldUniformText(ar[0] || aName))) continue;
+              var aAmt = Math.round(dqParseUniformNum(ar[6]));
+              if (!(aAmt > 0)) continue;
+              var dmA = idByName.get(dqFoldUniformText(aName));
+              var aEmpId = String(ar[2] || "").trim() || (dmA ? dmA.id : "");
+              var aBr = dqNormalizeUniformBranch(ar[3]) || (dmA ? dmA.branch : "") || defBr;
+              advances.push({
+                branch: aBr,
+                employeeId: aEmpId,
+                employeeName: aName,
+                amount: aAmt,
+                date: dqParseUniformDate(ar[5], defPer),
+                note: [String(ar[7] || "").trim(), String(ar[8] || "").trim()].filter(Boolean).join(" · ") || "Đăng kí ứng lương"
+              });
+            }
+          }
+
+          // 4. Collection status map from "Tổng Hợp" sheet
+          var collectedById = new Map();
+          var collectedByName = new Map();
+          var summaryUniformRows = [];
+          var sumSheet = list.find(function (s) { return dqFoldUniformText(s && s.name).includes("TONG HOP"); });
+          if (sumSheet && Array.isArray(sumSheet.rows)) {
+            var sRows = sumSheet.rows;
+            var sHdrIdx = sRows.findIndex(function (r) {
+              if (!Array.isArray(r)) return false;
+              var joined = r.map(dqFoldUniformText).join(" | ");
+              return (joined.includes("MA NV") || joined.includes("HO VA TEN") || joined.includes("HO TEN")) &&
+                (joined.includes("CAP PHAT") || joined.includes("TRU") || joined.includes("THU"));
+            });
+            if (sHdrIdx >= 0) {
+              var sHdr = sRows[sHdrIdx].map(dqFoldUniformText);
+              var sIdCol = sHdr.findIndex(function (h) { return h.includes("MA NV") || h === "ID"; });
+              var sNameCol = sHdr.findIndex(function (h) { return h.includes("HO VA TEN") || h === "HO TEN"; });
+              var sTotalCol = sHdr.findIndex(function (h) { return h.includes("TONG CAP PHAT") || h.includes("THANH TIEN"); });
+              var sDedCol = sHdr.findIndex(function (h) { return h.includes("TONG TRU") || h.includes("TRU KY NAY"); });
+              var sStatusCol = sHdr.findIndex(function (h) { return h.includes("GHI CHU THU") || h.includes("DA THU") || h.includes("TRANG THAI THU") || h.includes("CHUA THU"); });
+              var sMethodCol = sHdr.findIndex(function (h) { return h.includes("TAI KHOAN") || h.includes("TIEN MAT") || h.includes("HINH THUC"); });
+              if (sIdCol < 0) sIdCol = 0;
+              if (sNameCol < 0) sNameCol = 1;
+              for (var si = sHdrIdx + 1; si < sRows.length; si++) {
+                var sr = sRows[si] || [];
+                var sId = String(sr[sIdCol] == null ? "" : sr[sIdCol]).trim();
+                var sName = String(sr[sNameCol] == null ? "" : sr[sNameCol]).trim();
+                if (!sId && !sName) continue;
+                if (/^TONG/i.test(dqFoldUniformText(sId || sName))) continue;
+                var stText = sStatusCol >= 0 ? String(sr[sStatusCol] == null ? "" : sr[sStatusCol]).trim() : "";
+                var mText = sMethodCol >= 0 ? String(sr[sMethodCol] == null ? "" : sr[sMethodCol]).trim() : "";
+                var isCol = dqIsCollectedStatus(stText) || dqIsCollectedStatus(mText);
+                var info = { collected: isCol, statusText: stText, paymentMethod: mText };
+                var sIdKey = dqFoldUniformText(sId).replace(/\s+/g, "");
+                var sNameKey = dqFoldUniformText(sName);
+                if (sIdKey) {
+                  var prevId = collectedById.get(sIdKey);
+                  if (!prevId || (isCol && !prevId.collected)) collectedById.set(sIdKey, info);
+                }
+                if (sNameKey) {
+                  var prevNm = collectedByName.get(sNameKey);
+                  if (!prevNm || (isCol && !prevNm.collected)) collectedByName.set(sNameKey, info);
+                }
+                var sAmt = Math.round(dqParseUniformNum(sDedCol >= 0 ? sr[sDedCol] : (sTotalCol >= 0 ? sr[sTotalCol] : 0)));
+                if (sAmt > 0) {
+                  summaryUniformRows.push({
+                    employeeId: sId,
+                    employeeName: sName,
+                    amount: sAmt,
+                    collected: isCol,
+                    statusText: stText,
+                    paymentMethod: mText
+                  });
+                }
+              }
+            }
+          }
+
+          // 5. Uniform issuance: New format ("Cấp Phát") OR Legacy format ("ĐỒNG PHỤC")
+          var uniforms = [];
+          var stockImports = [];
+          var capPhatSheet = list.find(function (s) { return dqFoldUniformText(s && s.name).includes("CAP PHAT"); });
+          if (capPhatSheet && Array.isArray(capPhatSheet.rows)) {
+            var cRows = capPhatSheet.rows;
+            var cHdrIdx = cRows.findIndex(function (r) {
+              if (!Array.isArray(r)) return false;
+              var joined = r.map(dqFoldUniformText).join(" | ");
+              return (joined.includes("HO VA TEN") || joined.includes("HO TEN") || joined.includes("MA NV")) &&
+                (joined.includes("MAT HANG") || joined.includes("SO LUONG") || joined.includes("THANH TIEN"));
+            });
+            if (cHdrIdx >= 0) {
+              var cHdr = cRows[cHdrIdx].map(dqFoldUniformText);
+              var findCol = function (tests) {
+                for (var ti = 0; ti < tests.length; ti++) {
+                  var idx = cHdr.findIndex(tests[ti]);
+                  if (idx >= 0) return idx;
+                }
+                return -1;
+              };
+              var cDateCol = findCol([function (h) { return h.includes("NGAY CAP"); }, function (h) { return h.includes("NGAY"); }]);
+              var cIdCol = findCol([function (h) { return h.includes("MA NV"); }, function (h) { return h === "ID"; }]);
+              var cNameCol = findCol([function (h) { return h.includes("HO VA TEN"); }, function (h) { return h === "HO TEN"; }]);
+              var cBrCol = findCol([function (h) { return h.includes("CHI NHANH"); }]);
+              var cDeptCol = findCol([function (h) { return h.includes("BO PHAN"); }]);
+              var cItemCol = findCol([function (h) { return h.includes("MAT HANG"); }, function (h) { return h.includes("LOAI"); }]);
+              var cQtyCol = findCol([function (h) { return h.includes("SO LUONG"); }, function (h) { return h === "SL"; }]);
+              var cPriceCol = findCol([function (h) { return h.includes("DON GIA"); }]);
+              var cTotalCol = findCol([function (h) { return h.includes("THANH TIEN"); }]);
+              var cDedCol = findCol([function (h) { return h.includes("SO TIEN TRU"); }, function (h) { return h.includes("TRU KY NAY"); }]);
+              var cStatusCol = findCol([function (h) { return h.includes("DA THU"); }, function (h) { return h.includes("TRANG THAI THU"); }, function (h) { return h.includes("GHI CHU THU"); }]);
+              var cNoteCol = findCol([function (h) { return h === "GHI CHU"; }, function (h) { return h.includes("GHI CHU"); }]);
+
+              var grouped = new Map();
+              for (var ci2 = cHdrIdx + 1; ci2 < cRows.length; ci2++) {
+                var cr = cRows[ci2] || [];
+                var empId = cIdCol >= 0 ? String(cr[cIdCol] == null ? "" : cr[cIdCol]).trim() : "";
+                var empName = cNameCol >= 0 ? String(cr[cNameCol] == null ? "" : cr[cNameCol]).trim() : "";
+                var itemName = cItemCol >= 0 ? String(cr[cItemCol] == null ? "" : cr[cItemCol]).trim() : "";
+                if (!empId && !empName) continue;
+                if (/^TONG/i.test(dqFoldUniformText(empId || empName))) continue;
+                var qty = Math.max(0, Math.round(dqParseUniformNum(cQtyCol >= 0 ? cr[cQtyCol] : 0)));
+                var unitPrice = Math.max(0, Math.round(dqParseUniformNum(cPriceCol >= 0 ? cr[cPriceCol] : 0)));
+                var lineTotal = Math.max(0, Math.round(dqParseUniformNum(cTotalCol >= 0 ? cr[cTotalCol] : 0)));
+                var lineDed = Math.max(0, Math.round(dqParseUniformNum(cDedCol >= 0 ? cr[cDedCol] : 0)));
+                var br = (cBrCol >= 0 ? dqNormalizeUniformBranch(cr[cBrCol]) : "") || defBr;
+                var dept = cDeptCol >= 0 ? String(cr[cDeptCol] == null ? "" : cr[cDeptCol]).trim() : "";
+                var dt = dqParseUniformDate(cDateCol >= 0 ? cr[cDateCol] : "", defPer);
+                var noteTxt = cNoteCol >= 0 ? String(cr[cNoteCol] == null ? "" : cr[cNoteCol]).trim() : "";
+                var rowStatusTxt = cStatusCol >= 0 ? String(cr[cStatusCol] == null ? "" : cr[cStatusCol]).trim() : "";
+                var itemFold = dqFoldUniformText(itemName);
+                var isShirt = itemFold.includes("AO");
+                var isApron = itemFold.includes("TAP DE");
+                var isExchange = itemFold.includes("DOI") || dqFoldUniformText(noteTxt).includes("DOI AO");
+                if (qty <= 0 && lineTotal <= 0 && lineDed <= 0) continue;
+                var effectivePrice = unitPrice || (isShirt ? prices.shirt : isApron ? prices.apron : 0);
+                var lineAmt = isExchange ? 0 : (lineDed > 0 ? lineDed : (lineTotal > 0 ? lineTotal : qty * effectivePrice));
+
+                var idKey = dqFoldUniformText(empId).replace(/\s+/g, "");
+                var nameKey = dqFoldUniformText(empName);
+                var grpKey = br + "|" + (idKey || nameKey);
+                var entry = grouped.get(grpKey);
+                if (!entry) {
+                  var sumInfo = (idKey && collectedById.get(idKey)) || (nameKey && collectedByName.get(nameKey)) || null;
+                  var rowCollected = dqIsCollectedStatus(rowStatusTxt) || dqIsCollectedStatus(noteTxt);
+                  var isCollected = Boolean(rowCollected || (sumInfo && sumInfo.collected));
+                  var isBrTransfer = Boolean(br && idKey === br && (!nameKey || dqFoldUniformText(nameKey).replace(/\s+/g, "") === br));
+                  entry = {
+                    branch: br,
+                    employeeId: empId,
+                    employeeName: empName || empId,
+                    department: dept,
+                    actionType: isExchange ? "exchange" : "issue",
+                    shirts: 0,
+                    aprons: 0,
+                    otherItems: [],
+                    amount: 0,
+                    date: dt,
+                    collected: isCollected,
+                    paymentMethod: (sumInfo && sumInfo.paymentMethod) || "",
+                    statusText: rowStatusTxt || (sumInfo && sumInfo.statusText) || (isCollected ? "đã thu" : "chưa thu"),
+                    isBranchTransfer: isBrTransfer,
+                    skip: isBrTransfer,
+                    skipReason: isBrTransfer ? "Xuất chuyển chi nhánh (" + br + ")" : "",
+                    note: noteTxt
+                  };
+                  grouped.set(grpKey, entry);
+                }
+                if (isShirt) entry.shirts += qty;
+                else if (isApron) entry.aprons += qty;
+                else if (itemName && qty > 0) entry.otherItems.push(qty + " " + itemName);
+                entry.amount += lineAmt;
+                if (noteTxt && entry.note.indexOf(noteTxt) < 0) {
+                  entry.note = [entry.note, noteTxt].filter(Boolean).join(" · ");
+                }
+              }
+              grouped.forEach(function (entry) {
+                if (entry.shirts > 0 || entry.aprons > 0 || entry.otherItems.length > 0 || entry.amount > 0) {
+                  uniforms.push(entry);
+                }
+              });
+            }
+          } else {
+            var uniSheet = list.find(function (s) { return dqFoldUniformText(s && s.name).includes("DONG PHUC"); });
+            if (uniSheet && Array.isArray(uniSheet.rows)) {
+              var uRows = uniSheet.rows;
+              var mode = "";
+              for (var ui = 0; ui < uRows.length; ui++) {
+                var ur = uRows[ui] || [];
+                var lineFold = ur.map(dqFoldUniformText).join(" ");
+                if (lineFold.includes("NHAP KHO DONG PHUC")) { mode = "stock"; continue; }
+                if (lineFold.includes("PHAT & DOI DONG PHUC") || lineFold.includes("PHAT VA DOI DONG PHUC")) { mode = "issue"; continue; }
+                if (lineFold.includes("SL AO NHAP") || lineFold.includes("SL AO")) continue;
+                if (/^TONG CONG/i.test(dqFoldUniformText(ur[0] || ur[1]))) continue;
+                if (mode === "stock") {
+                  var sQty = Math.max(0, Math.round(dqParseUniformNum(ur[2])));
+                  var aQty = Math.max(0, Math.round(dqParseUniformNum(ur[3])));
+                  if (sQty > 0 || aQty > 0) {
+                    stockImports.push({
+                      date: dqParseUniformDate(ur[1], defPer),
+                      shirts: sQty,
+                      aprons: aQty,
+                      branch: dqNormalizeUniformBranch(ur[4]) || defBr,
+                      note: String(ur[5] || "").trim()
+                    });
+                  }
+                } else if (mode === "issue") {
+                  var uName = String(ur[1] || "").trim();
+                  if (!uName) continue;
+                  var usQty = Math.max(0, Math.round(dqParseUniformNum(ur[5])));
+                  var uaQty = Math.max(0, Math.round(dqParseUniformNum(ur[6])));
+                  if (usQty <= 0 && uaQty <= 0) continue;
+                  var dmU = idByName.get(dqFoldUniformText(uName));
+                  var uEmpId = String(ur[2] || "").trim() || (dmU ? dmU.id : "");
+                  var uBr = dqNormalizeUniformBranch(ur[3]) || (dmU ? dmU.branch : "") || defBr;
+                  var actTxt = dqFoldUniformText(ur[4]);
+                  var uEx = actTxt.includes("DOI");
+                  var uNote = String(ur[9] || "").trim();
+                  var uCol = dqIsCollectedStatus(ur[10] || "") || dqIsCollectedStatus(uNote);
+                  uniforms.push({
+                    branch: uBr,
+                    employeeId: uEmpId,
+                    employeeName: uName,
+                    actionType: uEx ? "exchange" : "issue",
+                    shirts: usQty,
+                    aprons: uaQty,
+                    amount: uEx ? 0 : usQty * prices.shirt + uaQty * prices.apron,
+                    date: dqParseUniformDate(ur[8], defPer),
+                    collected: uCol,
+                    paymentMethod: "",
+                    statusText: uCol ? "đã thu" : "chưa thu",
+                    isBranchTransfer: false,
+                    skip: false,
+                    note: uNote
+                  });
+                }
+              }
+            } else if (summaryUniformRows.length) {
+              var seenSum = new Set();
+              summaryUniformRows.forEach(function (sr) {
+                var sk = dqFoldUniformText(sr.employeeId || sr.employeeName).replace(/\s+/g, "");
+                if (!sk || seenSum.has(sk)) return;
+                seenSum.add(sk);
+                var isBrT = Boolean(defBr && sk === defBr);
+                uniforms.push({
+                  branch: defBr,
+                  employeeId: sr.employeeId,
+                  employeeName: sr.employeeName || sr.employeeId,
+                  actionType: "issue",
+                  shirts: 0,
+                  aprons: 0,
+                  amount: sr.amount,
+                  date: defPer + "-15",
+                  collected: sr.collected,
+                  paymentMethod: sr.paymentMethod,
+                  statusText: sr.statusText || (sr.collected ? "đã thu" : "chưa thu"),
+                  isBranchTransfer: isBrT,
+                  skip: isBrT,
+                  skipReason: isBrT ? "Xuất chuyển chi nhánh" : "",
+                  note: "Tổng hợp đồng phục"
+                });
+              });
+            }
+          }
+
+          return {
+            format: capPhatSheet ? "cap_phat" : "legacy",
+            prices: prices,
+            advances: advances,
+            uniforms: uniforms,
+            stockImports: stockImports
+          };
+        }
+
         var apiObj = {
           VERSION: VERSION,
           decodeCsvBytes: decodeCsvBytes,
@@ -24874,6 +25472,8 @@
           excelSerialToYMD: excelSerialToYMD,
           parsePayrollSheets: parsePayrollSheets,
           parsePayrollWorkbookBuffer: parsePayrollWorkbookBuffer,
+          parseAdvanceUniformSheets: parseAdvanceUniformSheets,
+          matchUniformEmployee: matchUniformEmployee,
           formatDailyRowChips: formatDailyRowChips,
           buildDailyHoursCellHtml: buildDailyHoursCellHtml
         };

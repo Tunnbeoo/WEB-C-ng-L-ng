@@ -6,3 +6,4 @@ tests/**
 docs/**
 AGENTS.md
 mobile-app/**
+.github/**

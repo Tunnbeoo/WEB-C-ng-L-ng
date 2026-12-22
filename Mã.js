@@ -5879,52 +5879,197 @@ const DQWEB = (() => {
       const advances = Array.isArray(b?.advances) ? b.advances : [];
       const uniforms = Array.isArray(b?.uniforms) ? b.uniforms : [];
       const stockImports = Array.isArray(b?.stockImports) ? b.stockImports : [];
+      const allowSkipUnmatched = b?.allowSkipUnmatched === true;
       ensure(
         advances.length + uniforms.length + stockImports.length > 0,
         "File nạp chưa có dòng dữ liệu ứng lương hoặc đồng phục nào.",
       );
       d.deductions = Array.isArray(d.deductions) ? d.deductions : [];
       d.uniformLedger = Array.isArray(d.uniformLedger) ? d.uniformLedger : [];
-      const allGroups = dqEmployeeGroups_(d);
-      const keyByBranchFold = new Map();
-      for (const g of allGroups) {
-        const nf = dqGroupFold_(g.name);
-        if (nf && !keyByBranchFold.has(g.branch + "|" + nf)) {
-          keyByBranchFold.set(g.branch + "|" + nf, g);
+
+      const stripRoleSuffix_ = (nameFold) => {
+        const tokens = String(nameFold || "").split(" ").filter(Boolean);
+        const roleStop = {
+          PV: 1, TT: 1, LT: 1, TN: 1, GS: 1, QL: 1, BAR: 1, BEP: 1, TVU: 1,
+          SC: 1, BV: 1, KT: 1, OL: 1, FT: 1, PT: 1, NVK: 1, LVT: 1, CLT: 1, CTDM: 1,
+        };
+        while (tokens.length > 1 && roleStop[tokens[tokens.length - 1]]) tokens.pop();
+        return tokens.join(" ");
+      };
+
+      const candidateMap = new Map();
+      const addCandidate_ = (key, branch, name, inAttendance) => {
+        if (!key) return;
+        const br = dqNormalizeBranch_(branch) || String(key).split("|")[0];
+        const id = String(key).split("|").slice(1).join("|");
+        const prev = candidateMap.get(key);
+        if (!prev) {
+          candidateMap.set(key, {
+            key,
+            branch: br,
+            id,
+            name: String(name || key).trim(),
+            inAttendance: Boolean(inAttendance),
+          });
+        } else {
+          if (inAttendance) prev.inAttendance = true;
+          if (name && (!prev.name || prev.name === key)) prev.name = String(name).trim();
+        }
+      };
+
+      // 1. Prioritize employees present in attendance batches for target month, then other months
+      for (const bt of Object.values(d.batches || {})) {
+        if (!bt || !Array.isArray(bt.rows)) continue;
+        const isTarget = bt.period === month;
+        for (const r of bt.rows) {
+          if (r && r.key) addCandidate_(r.key, bt.branch, r.name, isTarget);
         }
       }
-      const keyByFoldGlobal = new Map();
-      for (const g of allGroups) {
-        const nf = dqGroupFold_(g.name);
-        if (nf && !keyByFoldGlobal.has(nf)) keyByFoldGlobal.set(nf, g);
+      // 2. Supplement with employeeGroups, salaryProfiles, hrProfiles
+      const allGroups = dqEmployeeGroups_(d);
+      for (const g of allGroups) addCandidate_(g.key, g.branch, g.name, false);
+      for (const p of Object.values(d.salaryProfiles || {})) {
+        if (p && p.key) addCandidate_(p.key, p.branch, p.name, false);
       }
+      for (const h of Object.values(d.hrProfiles || {})) {
+        if (h && h.key) addCandidate_(h.key, h.branch, h.name, false);
+      }
+      const candidates = [...candidateMap.values()];
+
       const resolveEmp = (row) => {
         const br = dqNormalizeBranch_(row?.branch || defaultBr) || defaultBr;
         ensureBranchAllowed(br);
+        const explicitKey = String(row?.employeeKey || "").trim();
         const rawId = String(row?.employeeId || row?.id || "").trim();
         const rawName = String(row?.employeeName || row?.name || "").trim();
-        const nf = dqGroupFold_(rawName);
+        const idFold = dqGroupFold_(rawId).replace(/\s+/g, "");
+        const nameFold = dqGroupFold_(rawName);
+        const nameClean = stripRoleSuffix_(nameFold);
+        const isNumId = /^\d+$/.test(rawId);
+        const numIdTrim = isNumId ? String(Number(rawId)) : "";
+
+        if (
+          row?.isBranchTransfer === true ||
+          (br && idFold && idFold === br && (!nameFold || nameFold.replace(/\s+/g, "") === br))
+        ) {
+          return { skip: true, reason: "Xuất chuyển chi nhánh (" + br + ")" };
+        }
+
+        if (explicitKey && explicitKey.includes("|")) {
+          const exBr = dqNormalizeBranch_(explicitKey.split("|")[0]) || br;
+          ensureBranchAllowed(exBr);
+          const found = candidateMap.get(explicitKey);
+          return {
+            key: explicitKey,
+            branch: exBr,
+            name: found?.name || rawName || explicitKey,
+            matchedBy: rawId && explicitKey === employeeKey(exBr, rawId) ? "id" : "name",
+          };
+        }
+
+        // Exact ID match in target branch (including numeric without leading zeros & aliases)
         if (rawId) {
+          const directKey = employeeKey(br, rawId);
+          const aliasedKey = d.employeeAliases?.[directKey]?.targetKey || "";
+          if (aliasedKey && candidateMap.has(aliasedKey)) {
+            const ac = candidateMap.get(aliasedKey);
+            ensureBranchAllowed(ac.branch);
+            return { key: ac.key, branch: ac.branch, name: ac.name || rawName || ac.key, matchedBy: "id" };
+          }
+          const idHit = candidates.find((c) => {
+            if (c.branch !== br) return false;
+            if (c.id.toUpperCase() === rawId.toUpperCase()) return true;
+            if (isNumId && /^\d+$/.test(c.id) && String(Number(c.id)) === numIdTrim) return true;
+            return false;
+          });
+          if (idHit) {
+            return { key: idHit.key, branch: idHit.branch, name: idHit.name || rawName || idHit.key, matchedBy: "id" };
+          }
+        }
+
+        // Smart name match against attendance & HR candidates
+        const qTokens = nameClean ? nameClean.split(" ").filter(Boolean) : [];
+        const qSpaceless = nameClean.replace(/\s+/g, "");
+        const scoreCandidate = (c) => {
+          const cFold = dqGroupFold_(c.name || "");
+          const cClean = stripRoleSuffix_(cFold);
+          if (!cClean) return 0;
+          const cTokens = cClean.split(" ").filter(Boolean);
+          const cSpaceless = cClean.replace(/\s+/g, "");
+          if (nameClean && cClean === nameClean) return 100;
+          if (nameFold && cFold === nameFold) return 98;
+          if (qTokens.length >= 2 && cTokens.length >= qTokens.length) {
+            if (cTokens.slice(cTokens.length - qTokens.length).join(" ") === qTokens.join(" ")) return 92;
+          }
+          if (qTokens.length >= 2 && qTokens.every((t) => cTokens.includes(t))) return 86;
+          if (qSpaceless.length >= 4 && (cSpaceless.endsWith(qSpaceless) || qSpaceless.endsWith(cSpaceless))) return 84;
+          if (idFold.length >= 4 && !isNumId && cSpaceless.endsWith(idFold)) return 80;
+          if (qTokens.length >= 2 && cTokens.length === 1 && qTokens[qTokens.length - 1] === cTokens[0] && cTokens[0].length >= 2) return 76;
+          return 0;
+        };
+
+        const sameBranchHits = [];
+        const otherBranchHits = [];
+        for (const c of candidates) {
+          const sc = scoreCandidate(c);
+          if (sc < 75) continue;
+          const hit = { c, sc, inAttendance: c.inAttendance };
+          if (c.branch === br) sameBranchHits.push(hit);
+          else otherBranchHits.push(hit);
+        }
+        const sortHits = (arr) =>
+          arr.sort((a, b) => b.sc - a.sc || (b.inAttendance ? 1 : 0) - (a.inAttendance ? 1 : 0));
+        sortHits(sameBranchHits);
+        if (sameBranchHits.length && sameBranchHits[0].sc >= 75) {
+          const hit = sameBranchHits[0].c;
+          return { key: hit.key, branch: hit.branch, name: hit.name, matchedBy: "name" };
+        }
+        sortHits(otherBranchHits);
+        if (otherBranchHits.length && otherBranchHits[0].sc >= 86) {
+          const hit = otherBranchHits[0].c;
+          if (uAccess.isGlobal || uAccess.branches.includes(hit.branch)) {
+            return { key: hit.key, branch: hit.branch, name: hit.name, matchedBy: "name" };
+          }
+        }
+
+        // Fallback: numeric ID not yet in attendance
+        if (isNumId) {
           const k = employeeKey(br, rawId);
-          return { key: k, branch: br, name: rawName || allGroups.find((g) => g.key === k)?.name || k };
+          return { key: k, branch: br, name: rawName || k, matchedBy: "id" };
         }
-        const byBr = nf ? keyByBranchFold.get(br + "|" + nf) : null;
-        if (byBr) return { key: byBr.key, branch: byBr.branch, name: byBr.name };
-        const byGlob = nf ? keyByFoldGlobal.get(nf) : null;
-        if (byGlob) {
-          ensureBranchAllowed(byGlob.branch);
-          return { key: byGlob.key, branch: byGlob.branch, name: byGlob.name };
+
+        if (allowSkipUnmatched) {
+          return { unmatched: true, reason: "Không khớp nhân viên cho \"" + (rawName || rawId || "(trống)") + "\"" };
         }
-        throw Error("Không tìm thấy ID nhân viên cho \"" + (rawName || "(trống)") + "\".");
+        throw Error("Không tìm thấy ID nhân viên cho \"" + (rawName || rawId || "(trống)") + "\".");
       };
+
       const autoApprove = !!uAccess.permissions.canConfirmDeduction;
       const now = new Date().toISOString();
       const created = [];
+      const skipped = [];
+      const unmatched = [];
+      let collectedCount = 0;
+      let matchedByNameCount = 0;
       const touchedBatches = new Set();
+
       for (const adv of advances) {
+        if (adv?.skip === true) {
+          skipped.push({ employeeName: adv?.employeeName || "", reason: adv?.skipReason || "Bỏ qua" });
+          continue;
+        }
         const amt = Math.round(Number(adv?.amount || 0));
         if (!(amt > 0)) continue;
         const emp = resolveEmp(adv);
+        if (emp.skip) {
+          skipped.push({ employeeName: adv?.employeeName || "", reason: emp.reason });
+          continue;
+        }
+        if (emp.unmatched) {
+          unmatched.push({ employeeName: adv?.employeeName || "", employeeId: adv?.employeeId || "", reason: emp.reason });
+          continue;
+        }
+        if (emp.matchedBy === "name") matchedByNameCount++;
         assertPeriodEditable(d, emp.branch, month);
         const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(adv?.date || ""))
           ? String(adv.date)
@@ -5961,25 +6106,92 @@ const DQWEB = (() => {
         created.push(rec);
         touchedBatches.add(month + "|" + emp.branch);
       }
+
       for (const uni of uniforms) {
-        const shirts = Math.max(0, Math.round(Number(uni?.shirts || 0)));
-        const aprons = Math.max(0, Math.round(Number(uni?.aprons || 0)));
-        const actionType = String(uni?.actionType || "").trim().toLowerCase() === "exchange" || /doi/i.test(dqGroupFold_(uni?.title || uni?.note || ""))
-          ? "exchange"
-          : "issue";
-        if (shirts <= 0 && aprons <= 0) continue;
+        if (uni?.skip === true || uni?.isBranchTransfer === true) {
+          skipped.push({
+            employeeName: uni?.employeeName || uni?.employeeId || "",
+            reason: uni?.skipReason || "Bỏ qua",
+          });
+          continue;
+        }
+        const shirts = Math.max(0, Math.round(Number(uni?.shirts ?? uni?.shirtQty ?? 0)));
+        const aprons = Math.max(0, Math.round(Number(uni?.aprons ?? uni?.apronQty ?? 0)));
+        const customAmt = Math.max(0, Math.round(Number(uni?.amount || 0)));
+        const actionType =
+          String(uni?.actionType || "").trim().toLowerCase() === "exchange" ||
+          /doi/i.test(dqGroupFold_(uni?.title || uni?.note || ""))
+            ? "exchange"
+            : "issue";
+        if (shirts <= 0 && aprons <= 0 && customAmt <= 0) continue;
         const emp = resolveEmp(uni);
+        if (emp.skip) {
+          skipped.push({ employeeName: uni?.employeeName || uni?.employeeId || "", reason: emp.reason });
+          continue;
+        }
+        if (emp.unmatched) {
+          unmatched.push({
+            employeeName: uni?.employeeName || "",
+            employeeId: uni?.employeeId || "",
+            branch: uni?.branch || defaultBr,
+            reason: emp.reason,
+          });
+          continue;
+        }
+        if (emp.matchedBy === "name") matchedByNameCount++;
         assertPeriodEditable(d, emp.branch, month);
-        const amt = actionType === "exchange" ? 0 : shirts * 125000 + aprons * 60000;
+        const isCollected =
+          uni?.collected === true ||
+          (/da thu/i.test(dqGroupFold_(uni?.statusText || "")) &&
+            !/chua thu/i.test(dqGroupFold_(uni?.statusText || "")));
+        const paymentMethod = String(uni?.paymentMethod || "").trim();
+        const amt =
+          actionType === "exchange"
+            ? 0
+            : customAmt > 0
+              ? customAmt
+              : shirts * 125000 + aprons * 60000;
         const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(uni?.date || ""))
           ? String(uni.date)
           : month + "-15";
         const parts = [];
         if (shirts > 0) parts.push(shirts + " áo");
         if (aprons > 0) parts.push(aprons + " tạp dề");
+        if (Array.isArray(uni?.otherItems)) {
+          for (const oi of uni.otherItems) if (oi) parts.push(String(oi));
+        }
         const title =
           (actionType === "exchange" ? "Đổi đồng phục (miễn phí): " : "Phát đồng phục: ") +
-          parts.join(" + ");
+          (parts.length ? parts.join(" + ") : "Đồng phục");
+        const baseNote = String(uni?.note || "").trim();
+        const ledgerNote = isCollected
+          ? [baseNote, "Đã thu" + (paymentMethod ? " (" + paymentMethod + ")" : "")].filter(Boolean).join(" · ")
+          : baseNote;
+
+        // If already collected ("đã thu"), record in uniformLedger ONLY and do NOT deduct from payroll!
+        if (isCollected) {
+          collectedCount++;
+          d.uniformLedger.push({
+            id: workflowId(d, "uni"),
+            period: month,
+            branch: emp.branch,
+            type: actionType,
+            employeeKey: emp.key,
+            employeeName: emp.name,
+            shirts,
+            aprons,
+            amount: amt,
+            collected: true,
+            paymentMethod,
+            deductedFromPayroll: false,
+            date: dateStr,
+            note: ledgerNote.slice(0, 500),
+            by: u.id,
+            at: now,
+          });
+          continue;
+        }
+
         const rec = {
           id: workflowId(d, "ded"),
           employeeKey: emp.key,
@@ -5991,7 +6203,7 @@ const DQWEB = (() => {
           quantity: Math.max(1, shirts + aprons),
           amount: amt,
           date: dateStr,
-          note: String(uni?.note || "").trim().slice(0, 500),
+          note: baseNote.slice(0, 500),
           status: autoApprove ? "approved" : "pending",
           createdBy: u.id,
           createdByName: u.name || u.id,
@@ -6019,6 +6231,9 @@ const DQWEB = (() => {
           shirts,
           aprons,
           amount: amt,
+          collected: false,
+          paymentMethod: "",
+          deductedFromPayroll: amt > 0,
           date: dateStr,
           note: rec.note,
           by: u.id,
@@ -6026,6 +6241,7 @@ const DQWEB = (() => {
         });
         touchedBatches.add(month + "|" + emp.branch);
       }
+
       for (const stk of stockImports) {
         const shirts = Math.max(0, Math.round(Number(stk?.shirts || 0)));
         const aprons = Math.max(0, Math.round(Number(stk?.aprons || 0)));
@@ -6066,15 +6282,37 @@ const DQWEB = (() => {
         period: month,
         afterData: {
           createdCount: created.length,
+          collectedCount,
+          matchedByNameCount,
+          skippedCount: skipped.length + unmatched.length,
           advancesCount: advances.length,
           uniformsCount: uniforms.length,
           stockImportsCount: stockImports.length,
           autoApprove,
         },
-        summary: "Nạp " + created.length + " khoản Đăng kí ứng lương / Đồng phục (" + month + ")",
+        summary:
+          "Nạp " +
+          created.length +
+          " khoản trừ lương (" +
+          collectedCount +
+          " đã thu không trừ, " +
+          matchedByNameCount +
+          " ghép theo tên · " +
+          month +
+          ")",
       });
       write(d);
-      return { ok: true, count: created.length, autoApprove, items: created };
+      return {
+        ok: true,
+        count: created.length,
+        collectedCount,
+        matchedByNameCount,
+        skippedCount: skipped.length + unmatched.length,
+        skipped,
+        unmatched,
+        autoApprove,
+        items: created,
+      };
     }
     if (action === "/api/admin/deductions") {
       requirePerm("canViewDeductions", "Bạn không có quyền xem tạm ứng & khấu trừ.");

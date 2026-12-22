@@ -1475,4 +1475,190 @@ test("Req 19: OL vs FT strict separation, Single Source of Truth sync, getPayrol
   );
 });
 
+test("Req 20: Uniform workbook ('Cấp Phát' + 'Tổng Hợp' + 'DM Giá') import with đã thu/chưa thu & attendance name-matching", () => {
+  // 1) Load DQPayrollDaily from Index.html
+  const idxHtml = fs.readFileSync(path.join(ROOT_DIR, "Index.html"), "utf8");
+  const mDaily = idxHtml.match(/<script id="dq-payroll-daily-engine">([\s\S]*?)<\/script>/);
+  assert(mDaily, "Must find dq-payroll-daily-engine script in Index.html");
+  const sandbox = { window: {}, globalThis: {} };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  require("vm").runInNewContext(mDaily[1], sandbox);
+  const daily = sandbox.DQPayrollDaily;
+  assert(typeof daily.parseAdvanceUniformSheets === "function", "DQPayrollDaily.parseAdvanceUniformSheets must exist");
+  assert(typeof daily.matchUniformEmployee === "function", "DQPayrollDaily.matchUniformEmployee must exist");
+
+  // 2) Construct exact workbook sheets from user's uniform file
+  const capPhatRows = [
+    ["Ngày cấp", "Mã NV", "Họ và tên", "Chi nhánh", "Bộ phận", "Mặt hàng", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Kỳ lương trừ", "Số tiền trừ kỳ này (VNĐ)", "Còn phải trừ (VNĐ)", "Người cấp", "Nhân viên xác nhận", "Ghi chú"],
+    ["12/7/2026", "91", "Thanh Quý", "NVK", "Tiến Than", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "91", "Thanh Quý", "NVK", "Tiến Than", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "88", "Mỹ Nhi", "NVK", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "88", "Mỹ Nhi", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "48", "Thanh nhân", "NVK", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "48", "Thanh nhân", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "77", "Hoàng Sơn", "NVK", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "77", "Hoàng Sơn", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "82", "Cẩm Tú", "NVK", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "82", "Cẩm Tú", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "84", "Quỳnh Trâm", "NVK", "Tiếp Thực", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "84", "Quỳnh Trâm", "NVK", "Tiếp Thực", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "62", "Yến Nhi", "NVK", "Bar", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "62", "Yến Nhi", "NVK", "Bar", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "90", "Bích Vân", "NVK", "Tiếp Thực", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "90", "Bích Vân", "NVK", "Tiếp Thực", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "89", "Anh Đào", "NVK", "Lễ Tân", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "89", "Anh Đào", "NVK", "Lễ Tân", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "MD", "Minh Đức", "NVK", "Tiếp Thực", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "MD", "Minh Đức", "NVK", "Tiếp Thực", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "80", "Kiều Vy", "NVK", "Tiếp Thực", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "80", "Kiều Vy", "NVK", "Tiếp Thực", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "81", "Thị Thu", "NVK", "Tiếp Thực", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "50", "Khánh Tiên", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "70", "Gia Hy", "NVK", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "70", "Gia Hy", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "78", "Anh Khang", "NVK", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/7/2026", "78", "Anh Khang", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "LVT", "LVT", "LVT", "", "Tạp dề", 9, 60000, 540000, "", 540000, 0, "", "", ""],
+    ["12/7/2026", "17", "Công Quyền", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "28", "Yến Linh", "NVK", "Bar", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/7/2026", "8", "Xuân Định", "NVK", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/13/2026", "93", "Uyên Vy", "NVK", "Lễ Tân", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/13/2026", "93", "Uyên Vy", "NVK", "Lễ Tân", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/15/2026", "thanhtu", "Thanh Tú", "LVT", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/15/2026", "thanhtu", "Thanh Tú", "LVT", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+    ["12/17/2026", "gianghi", "Gia Nghi", "LVT", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/17/2026", "thiloan", "Thị Loan", "LVT", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/17/2026", "hanni", "hân Ni", "LVT", "Phục Vụ", "Áo Đồng Phục", 2, 125000, 250000, "", 250000, 0, "", "", ""],
+    ["12/17/2026", "hanni", "hân Ni", "LVT", "Phục Vụ", "Tạp dề", 1, 60000, 60000, "", 60000, 0, "", "", ""],
+  ];
+  const tongHopRows = [
+    ["TỔNG HỢP ĐỒNG PHỤC"],
+    [],
+    ["Tổng giá trị đã cấp phát", 6300000],
+    [], [], [], [], [],
+    ["Mã NV", "Họ và tên", "Tổng cấp phát", "Tổng trừ kỳ này", "Còn phải trừ", "Ghi chú thu/ chưa thu", "tài khoản/ tiền mặt"],
+    ["91", "Thanh Quý", 310000, 310000, 0, "đã thu", "tài khoản"],
+    ["88", "Mỹ Nhi", 310000, 310000, 0, "chưa thu", ""],
+    ["48", "Thanh nhân", 310000, 310000, 0, "chưa thu", ""],
+    ["77", "Hoàng Sơn", 310000, 310000, 0, "chưa thu", ""],
+    ["82", "Cẩm Tú", 310000, 310000, 0, "đã thu", "tiền mặt"],
+    ["84", "Quỳnh Trâm", 310000, 310000, 0, "đã thu", "tiền mặt"],
+    ["62", "Yến Nhi", 310000, 310000, 0, "đã thu", "tiền mặt"],
+    ["90", "Bích Vân", 310000, 310000, 0, "chưa thu", ""],
+    ["89", "Anh Đào", 310000, 310000, 0, "chưa thu", ""],
+    ["80", "Kiều Vy", 310000, 310000, 0, "đã thu", "tiền mặt"],
+    ["81", "Thị Thu", 60000, 60000, 0, "chưa thu", ""],
+    ["50", "Khánh Tiên", 60000, 60000, 0, "chưa thu", ""],
+    ["70", "Gia Hy", 310000, 310000, 0, "chưa thu", ""],
+    ["78", "Anh Khang", 310000, 310000, 0, "đã thu", "tiền mặt"],
+    ["17", "Công Quyền", 60000, 60000, 0, "đã thu", "tiền mặt"],
+    ["28", "Yến Linh", 60000, 60000, 0, "chưa thu", ""],
+    ["8", "Xuân Định", 60000, 60000, 0, "chưa thu", ""],
+    ["LVT", "LVT", 540000, 540000, 0, "chưa thu", ""],
+    ["MD", "Minh Đức", 310000, 310000, 0, "chưa thu", ""],
+    ["88", "Mỹ Nhi", 310000, 310000, 0, "chưa thu", ""],
+    ["93", "Uyên Vy", 310000, 310000, 0, "chưa thu", ""],
+    ["thanhtu", "Thanh Tú", 310000, 310000, 0, "chưa thu", ""],
+    ["gianghi", "Gia Nghi", 250000, 250000, 0, "chưa thu", ""],
+    ["thiloan", "Thị Loan", 250000, 250000, 0, "chưa thu", ""],
+    ["hanni", "hân Ni", 310000, 310000, 0, "chưa thu", ""],
+  ];
+  const dmGiaRows = [
+    ["Mặt hàng", "Đơn giá"],
+    ["Áo đồng phục", 125000],
+    ["Tạp dề", 60000],
+  ];
+
+  const parsed = daily.parseAdvanceUniformSheets(
+    [
+      { name: "Cấp Phát", rows: capPhatRows },
+      { name: "DM Giá", rows: dmGiaRows },
+      { name: "Tổng Hợp", rows: tongHopRows },
+    ],
+    "NVK",
+    "2026-12",
+  );
+
+  assert.strictEqual(parsed.format, "cap_phat");
+  assert.strictEqual(parsed.uniforms.length, 24, "Must aggregate 40 rows into 24 unique entries (no Mỹ Nhi duplicate)");
+  const collectedRows = parsed.uniforms.filter((u) => !u.skip && u.collected);
+  const uncollectedRows = parsed.uniforms.filter((u) => !u.skip && !u.collected);
+  const skippedRows = parsed.uniforms.filter((u) => u.skip);
+  assert.strictEqual(collectedRows.length, 7, "7 employees marked 'đã thu'");
+  assert.strictEqual(uncollectedRows.length, 16, "16 employees marked 'chưa thu'");
+  assert.strictEqual(skippedRows.length, 1, "1 branch transfer row (LVT|LVT) auto-skipped");
+  assert.strictEqual(
+    collectedRows.reduce((s, u) => s + u.amount, 0),
+    1920000,
+    "Collected total must be 1,920,000đ",
+  );
+  assert.strictEqual(
+    uncollectedRows.reduce((s, u) => s + u.amount, 0),
+    3840000,
+    "Uncollected deduction total must be 3,840,000đ",
+  );
+  const myNhiEntries = parsed.uniforms.filter((u) => u.employeeId === "88");
+  assert.strictEqual(myNhiEntries.length, 1, "Mỹ Nhi must not be duplicated from Tổng Hợp");
+  assert.strictEqual(myNhiEntries[0].amount, 310000);
+  const thanhQuy = parsed.uniforms.find((u) => u.employeeId === "91");
+  assert.strictEqual(thanhQuy.collected, true);
+  assert.strictEqual(thanhQuy.paymentMethod, "tài khoản");
+  assert.strictEqual(thanhQuy.date, "2026-12-07");
+  const uyenVy = parsed.uniforms.find((u) => u.employeeId === "93");
+  assert.strictEqual(uyenVy.date, "2026-12-13");
+
+  // 3) End-to-end backend import-batch with attendance name-matching & deduction effect
+  const srv = require("./server");
+  srv.handleRpc("/api/reset-mock", {});
+  srv.handleRpc("/api/admin/import", {
+    branch: "NVK",
+    period: "2026-12",
+    detail: [
+      { id: "91", name: "Thanh Quý", date: "2026-12-07", regular: 8, ot: 0 },
+      { id: "88", name: "Mỹ Nhi", date: "2026-12-07", regular: 8, ot: 0 },
+      { id: "66", name: "Lê Minh Đức TT", date: "2026-12-07", regular: 8, ot: 0 },
+    ],
+  });
+  srv.handleRpc("/api/admin/import", {
+    branch: "LVT",
+    period: "2026-12",
+    detail: [
+      { id: "12", name: "Nguyễn Thị Thanh Tú", date: "2026-12-15", regular: 8, ot: 0 },
+      { id: "15", name: "Võ Gia Nghi", date: "2026-12-17", regular: 8, ot: 0 },
+      { id: "18", name: "Trần Thị Loan", date: "2026-12-17", regular: 8, ot: 0 },
+      { id: "21", name: "Nguyễn Hân Ni", date: "2026-12-17", regular: 8, ot: 0 },
+    ],
+  });
+  for (const [br, id] of [["NVK", "91"], ["NVK", "88"], ["NVK", "66"], ["LVT", "12"]]) {
+    srv.handleRpc("/api/admin/terms", {
+      branch: br,
+      period: "2026-12",
+      employeeId: id,
+      terms: { type: "hourly", rate: 30000, allowance: 0, advance: 0, adjustment: 0 },
+    });
+  }
+
+  const impRes = srv.handleRpc("/api/admin/deductions/import-batch", {
+    branch: "NVK",
+    period: "2026-12",
+    allowSkipUnmatched: true,
+    uniforms: parsed.uniforms,
+  });
+  assert.strictEqual(impRes.ok, true);
+  assert.strictEqual(impRes.collectedCount, 7, "7 collected employees must NOT be deducted");
+  assert.strictEqual(impRes.count, 16, "16 uncollected employees must create 16 uniform deductions");
+  assert.strictEqual(impRes.matchedByNameCount, 5, "MD, thanhtu, gianghi, thiloan, hanni must match by name (5)");
+  assert.strictEqual(impRes.skippedCount, 1, "LVT|LVT transfer row must be skipped");
+
+  const dedKeys = new Map(impRes.items.map((x) => [x.employeeKey, x.amount]));
+  assert.strictEqual(dedKeys.get("NVK|91"), undefined, "Thanh Quý (đã thu) must have NO deduction");
+  assert.strictEqual(dedKeys.get("NVK|88"), 310000, "Mỹ Nhi (chưa thu) must be deducted 310,000đ");
+  assert.strictEqual(dedKeys.get("NVK|66"), 310000, "Minh Đức (MD) must map to NVK|66 and deduct 310,000đ");
+  assert.strictEqual(dedKeys.get("LVT|12"), 310000, "Thanh Tú (thanhtu) must map to LVT|12 and deduct 310,000đ");
+  assert.strictEqual(dedKeys.get("LVT|15"), 250000, "Gia Nghi (gianghi) must map to LVT|15 and deduct 250,000đ");
+  assert.strictEqual(dedKeys.get("LVT|18"), 250000, "Thị Loan (thiloan) must map to LVT|18 and deduct 250,000đ");
+  assert.strictEqual(dedKeys.get("LVT|21"), 310000, "hân Ni (hanni) must map to LVT|21 and deduct 310,000đ");
+});
+
 console.log(`\nPayroll v2 Rules Result: ${passed} passed, ${process.exitCode ? 1 : 0} failed`);

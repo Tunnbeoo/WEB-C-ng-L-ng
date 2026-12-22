@@ -1,4 +1,4 @@
-const CACHE_NAME = "dq-mobile-v1";
+const CACHE_NAME = "dq-mobile-v2";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

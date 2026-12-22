@@ -1,0 +1,93 @@
+name: Auto Deploy Google Apps Script (GAS)
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "Mã.js"
+      - "Index.html"
+      - "Attendance.html"
+      - "appsscript.json"
+      - ".clasp.json"
+      - ".claspignore"
+      - ".github/workflows/deploy-gas.yml"
+  workflow_dispatch:
+    inputs:
+      description:
+        description: "Mô tả phiên bản triển khai GAS (tùy chọn)"
+        required: false
+        default: ""
+
+concurrency:
+  group: "gas-deploy"
+  cancel-in-progress: false
+
+jobs:
+  test-and-deploy-gas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify syntax & GAS HtmlService script compilation
+        run: |
+          node -c "Mã.js"
+          node -c "tests/server.js"
+          node -e '
+            const fs = require("fs");
+            const vm = require("vm");
+            for (const file of ["Index.html", "Attendance.html"]) {
+              const html = fs.readFileSync(file, "utf8");
+              const re = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+              let m, idx = 0;
+              while ((m = re.exec(html))) {
+                idx++;
+                const code = m[1];
+                if (code.includes("<?")) {
+                  throw new Error(file + " script #" + idx + " contains literal <?");
+                }
+                new vm.Script(code, { filename: file + "#script-" + idx });
+              }
+              console.log(file + ": " + idx + " script blocks OK");
+            }
+          '
+
+      - name: Run full test suite
+        run: |
+          for f in tests/*.test.js; do
+            echo "=== Running $f ==="
+            node "$f"
+          done
+
+      - name: Check CLASP_RC_JSON secret
+        id: check_secret
+        env:
+          CLASP_RC_JSON: ${{ secrets.CLASP_RC_JSON }}
+        run: |
+          if [ -n "$CLASP_RC_JSON" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secret CLASP_RC_JSON chưa được cấu hình trong GitHub Repository Settings -> Secrets and variables -> Actions. Bỏ qua bước clasp push/deploy tự động."
+          fi
+
+      - name: Push & update live GAS Web App deployment
+        if: steps.check_secret.outputs.configured == 'true'
+        env:
+          CLASP_RC_JSON: ${{ secrets.CLASP_RC_JSON }}
+          GAS_DEPLOYMENT_ID: ${{ vars.GAS_DEPLOYMENT_ID || 'AKfycbwifnXGR17zzsash-IVJLet4Is1HAqae5b35z9JXXovZA8nBFDjrPN8NTsTgygZvAGVNw' }}
+          DEPLOY_DESC: ${{ inputs.description }}
+        run: |
+          printf '%s' "$CLASP_RC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+          npx -y @google/clasp@2.4.2 push --force
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          DESC="${DEPLOY_DESC:-Auto deploy: ${COMMIT_MSG} (${GITHUB_SHA:0:7})}"
+          npx -y @google/clasp@2.4.2 deploy -i "$GAS_DEPLOYMENT_ID" -d "$DESC"
+          rm -f "$HOME/.clasprc.json"

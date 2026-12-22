@@ -351,23 +351,27 @@ export function renderManagerApp(root, ctx) {
     const emps = filterEmployees(getScopedEmployees());
     if (!emps.length) return `<div class="card empty-state">Không tìm thấy nhân viên phù hợp.</div>`;
     return emps
-      .map(
-        (e) => `
+      .map((e) => {
+        const workedDays = getEmployeeDailyRows(e).filter(
+          (r) => Number(r?.regular ?? r?.hours ?? 0) + Number(r?.ot || 0) > 0,
+        ).length;
+        const dayBadge = workedDays > 0 ? `${workedDays} ngày làm` : `${e.days ?? 0} ngày`;
+        return `
       <button type="button" class="item-card clickable" data-att-key="${escHtml(e.key)}" data-att-branch="${escHtml(e.branch)}">
         <div class="item-top">
           <div>
             <div class="item-title">${escHtml(e.name || e.key)}</div>
             <div class="item-meta">${escHtml(e.key)} · ${escHtml(e.employment || "—")} · ${escHtml(teamLabel(e.team))}</div>
           </div>
-          <span class="badge badge-neutral num">${escHtml(e.days ?? 0)} ngày</span>
+          <span class="badge badge-neutral num">${escHtml(dayBadge)}</span>
         </div>
         <div class="kv-row">
           <span class="kv-k">Giờ công: <strong class="num">${escHtml(fmtHours(e.regular || 0))}</strong></span>
           <span class="kv-v">OT: ${escHtml(fmtHours(e.ot || 0))}</span>
         </div>
       </button>
-    `,
-      )
+    `;
+      })
       .join("");
   }
 
@@ -1026,25 +1030,60 @@ export function renderManagerApp(root, ctx) {
     });
   }
 
+  function getEmployeeDailyRows(emp) {
+    const src =
+      Array.isArray(emp?.rows) && emp.rows.length
+        ? emp.rows
+        : Array.isArray(emp?.dailyRows) && emp.dailyRows.length
+          ? emp.dailyRows
+          : (emp?.batch?.rows || []).filter((r) => r && r.key === emp.key);
+    return src.slice().sort((a, b) => String(a?.date || "").localeCompare(String(b?.date || "")));
+  }
+
   function openAttendanceSheet(emp) {
-    const rows = (emp.batch?.rows || []).filter((r) => r.key === emp.key);
+    const rows = getEmployeeDailyRows(emp);
+    const holidaySet = new Set(Array.isArray(emp?.holidayDates) ? emp.holidayDates : []);
+    const workedDays = rows.filter(
+      (r) => Number(r?.regular ?? r?.hours ?? 0) + Number(r?.ot || 0) > 0,
+    ).length;
     ctx.openSheet(`Chi tiết công · ${emp.name || emp.key}`, `
-      <div class="section-sub">${escHtml(emp.key)} · ${escHtml(emp.days ?? 0)} ngày · ${escHtml(fmtHours(emp.regular || 0))} · OT ${escHtml(fmtHours(emp.ot || 0))}</div>
+      <div class="section-sub">${escHtml(emp.key)} · ${workedDays ? `${escHtml(workedDays)} ngày làm · ` : ""}chuẩn ${escHtml(emp.days ?? 0)} ngày · ${escHtml(fmtHours(emp.regular || 0))} · OT ${escHtml(fmtHours(emp.ot || 0))}</div>
       <div class="list-stack">
         ${
           rows.length
             ? rows
-                .map(
-                  (r) => `
+                .map((r) => {
+                  const reg = Number(r.regular ?? r.hours ?? 0);
+                  const ot = Number(r.ot || 0);
+                  const isHoliday = Boolean(r.isHoliday || holidaySet.has(r.date));
+                  const isSynthetic = /tong cong|phan bo/i.test(
+                    String(r.note || "")
+                      .normalize("NFD")
+                      .replace(/[\u0300-\u036f]/g, ""),
+                  );
+                  const hasValidShift = Array.isArray(r.shifts) && r.shifts.some((s) => s && s.in && s.out);
+                  const missingPunch = !isSynthetic && !hasValidShift && (!r.in || !r.out);
+                  const timeText =
+                    Array.isArray(r.shifts) && r.shifts.length > 1
+                      ? r.shifts.map((s) => `${s.in || "—"}–${s.out || "—"}`).join(" · ")
+                      : `Vào ${r.in || "—"} · Ra ${r.out || "—"}`;
+                  const hoursLabel = ot > 0 ? `${fmtHours(reg)} + ${fmtHours(ot)} OT` : fmtHours(reg);
+                  const badgeCls = isHoliday
+                    ? "badge-success"
+                    : r.warning || missingPunch
+                      ? "badge-warning"
+                      : "badge-neutral";
+                  return `
                 <div class="kv-row">
                   <div>
-                    <div class="item-title num">${escHtml(fmtDate(r.date))}</div>
-                    <div class="item-meta num">Vào ${escHtml(r.in || "—")} · Ra ${escHtml(r.out || "—")}</div>
+                    <div class="item-title num">${escHtml(fmtDate(r.date))}${isHoliday ? ` <span class="badge badge-success" style="margin-left:4px">Lễ x2</span>` : ""}</div>
+                    <div class="item-meta num">${escHtml(timeText)}</div>
+                    ${r.note ? `<div class="item-meta">${escHtml(r.note)}</div>` : ""}
                   </div>
-                  <span class="badge ${!r.in || !r.out ? "badge-warning" : "badge-neutral"} num">${escHtml(fmtHours(r.hours || 0))}</span>
+                  <span class="badge ${badgeCls} num">${escHtml(hoursLabel)}</span>
                 </div>
-              `,
-                )
+              `;
+                })
                 .join("")
             : `<div class="section-sub">Chưa có dòng công chi tiết từng ngày.</div>`
         }

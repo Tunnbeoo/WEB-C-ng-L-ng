@@ -277,6 +277,23 @@ async function run() {
       const emp104After = stAfterQuit.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|104");
       assert.strictEqual(emp104After, undefined, "quit_abrupt drops unpaid salary from unlocked batch");
     });
+
+    await check("7. Mobile daily attendance detail uses emp.rows/entry.rows & GAS auto-deploy workflow exists", () => {
+      const mgrSrc = fs.readFileSync(path.join(MOBILE_DIR, "js/views/manager.js"), "utf8");
+      const empSrc = fs.readFileSync(path.join(MOBILE_DIR, "js/views/employee.js"), "utf8");
+      assert.ok(mgrSrc.includes("Array.isArray(emp?.rows)"), "manager.js must read emp.rows for daily attendance");
+      assert.ok(mgrSrc.includes("r.regular ?? r.hours"), "manager.js must render r.regular hours");
+      assert.ok(empSrc.includes("Array.isArray(entry.rows)"), "employee.js must read entry.rows for daily attendance");
+      assert.ok(empSrc.includes("r.regular ?? r.hours"), "employee.js must render r.regular hours");
+
+      const gasWfPath = path.join(ROOT_DIR, ".github/workflows/deploy-gas.yml");
+      assert.ok(fs.existsSync(gasWfPath), "Missing .github/workflows/deploy-gas.yml");
+      const gasWf = fs.readFileSync(gasWfPath, "utf8");
+      assert.ok(gasWf.includes("clasp@2.4.2 push"), "GAS workflow must push via clasp");
+      assert.ok(gasWf.includes("deploy -i"), "GAS workflow must preserve live deployment ID with -i");
+      const claspIgnore = fs.readFileSync(path.join(ROOT_DIR, ".claspignore"), "utf8");
+      assert.ok(claspIgnore.includes(".github/**"), ".claspignore must exclude .github/**");
+    });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
