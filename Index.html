@@ -12411,8 +12411,13 @@
 
                 const byBranchOptions = (br, selectedKey) => {
                   const opts = candidates
-                    .filter((c) => !br || c.branch === br)
-                    .sort((a, b) => (b.inAttendance ? 1 : 0) - (a.inAttendance ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+                    .filter((c) => !br || c.branch === br || (selectedKey && c.key === selectedKey))
+                    .sort(
+                      (a, b) =>
+                        (a.branch === br ? 0 : 1) - (b.branch === br ? 0 : 1) ||
+                        (b.inAttendance ? 1 : 0) - (a.inAttendance ? 1 : 0) ||
+                        String(a.name).localeCompare(String(b.name)),
+                    );
                   return (
                     `<option value="">— Chưa ghép (bỏ qua) —</option>` +
                     opts
@@ -12510,9 +12515,12 @@
                     if (!resolvedUniforms[idx]) return;
                     resolvedUniforms[idx].employeeKey = sel.value || "";
                     const chk = prevEl.querySelector(`[data-imp-uni-chk="${idx}"]`);
-                    if (sel.value && chk && !chk.checked) {
-                      chk.checked = true;
+                    if (sel.value) {
+                      if (chk && !chk.checked) chk.checked = true;
                       resolvedUniforms[idx].skip = false;
+                    } else {
+                      if (chk && chk.checked) chk.checked = false;
+                      resolvedUniforms[idx].skip = true;
                     }
                   };
                 });
@@ -25030,10 +25038,37 @@
             SC: 1, BV: 1, KT: 1, OL: 1, FT: 1, PT: 1,
             NVK: 1, LVT: 1, CLT: 1, CTDM: 1
           };
-          while (tokens.length > 1 && roleStop[tokens[tokens.length - 1]]) {
-            tokens.pop();
+          var rolePhrases = {
+            "PHUC VU": 1, "TIEP THUC": 1, "LE TAN": 1, "TIEN THAN": 1,
+            "THU NGAN": 1, "TAP VU": 1, "BAO VE": 1, "SUA CHUA": 1
+          };
+          var changed = true;
+          while (changed && tokens.length > 1) {
+            changed = false;
+            if (tokens.length > 2) {
+              var last2 = tokens[tokens.length - 2] + " " + tokens[tokens.length - 1];
+              if (rolePhrases[last2]) {
+                tokens.pop();
+                tokens.pop();
+                changed = true;
+                continue;
+              }
+            }
+            if (roleStop[tokens[tokens.length - 1]]) {
+              tokens.pop();
+              changed = true;
+            }
           }
           return tokens.join(" ");
+        }
+
+        function dqIsUniformSummaryRow(idText, nameText) {
+          var fId = dqFoldUniformText(idText);
+          var fNm = dqFoldUniformText(nameText);
+          var probe = fId || fNm;
+          if (!probe) return false;
+          if (probe === "TONG" || probe === "TOTAL") return true;
+          return /^(TONG CONG|TONG HOP|TONG GIA TRI|TONG SO|SUBTOTAL|GRAND TOTAL)\b/.test(probe);
         }
 
         function matchUniformEmployee(row, candidates) {
@@ -25237,7 +25272,7 @@
                 var sId = String(sr[sIdCol] == null ? "" : sr[sIdCol]).trim();
                 var sName = String(sr[sNameCol] == null ? "" : sr[sNameCol]).trim();
                 if (!sId && !sName) continue;
-                if (/^TONG/i.test(dqFoldUniformText(sId || sName))) continue;
+                if (dqIsUniformSummaryRow(sId, sName)) continue;
                 var stText = sStatusCol >= 0 ? String(sr[sStatusCol] == null ? "" : sr[sStatusCol]).trim() : "";
                 var mText = sMethodCol >= 0 ? String(sr[sMethodCol] == null ? "" : sr[sMethodCol]).trim() : "";
                 var isCol = dqIsCollectedStatus(stText) || dqIsCollectedStatus(mText);
@@ -25308,7 +25343,7 @@
                 var empName = cNameCol >= 0 ? String(cr[cNameCol] == null ? "" : cr[cNameCol]).trim() : "";
                 var itemName = cItemCol >= 0 ? String(cr[cItemCol] == null ? "" : cr[cItemCol]).trim() : "";
                 if (!empId && !empName) continue;
-                if (/^TONG/i.test(dqFoldUniformText(empId || empName))) continue;
+                if (dqIsUniformSummaryRow(empId, empName)) continue;
                 var qty = Math.max(0, Math.round(dqParseUniformNum(cQtyCol >= 0 ? cr[cQtyCol] : 0)));
                 var unitPrice = Math.max(0, Math.round(dqParseUniformNum(cPriceCol >= 0 ? cr[cPriceCol] : 0)));
                 var lineTotal = Math.max(0, Math.round(dqParseUniformNum(cTotalCol >= 0 ? cr[cTotalCol] : 0)));
@@ -25319,9 +25354,13 @@
                 var noteTxt = cNoteCol >= 0 ? String(cr[cNoteCol] == null ? "" : cr[cNoteCol]).trim() : "";
                 var rowStatusTxt = cStatusCol >= 0 ? String(cr[cStatusCol] == null ? "" : cr[cStatusCol]).trim() : "";
                 var itemFold = dqFoldUniformText(itemName);
+                var noteFold = dqFoldUniformText(noteTxt);
                 var isShirt = itemFold.includes("AO");
                 var isApron = itemFold.includes("TAP DE");
-                var isExchange = itemFold.includes("DOI") || dqFoldUniformText(noteTxt).includes("DOI AO");
+                var isExchange =
+                  /\bDOI\s+(AO|DONG\s*PHUC|TAP\s*DE|SIZE)\b/.test(itemFold) ||
+                  /\bDOI\s+(AO|DONG\s*PHUC|TAP\s*DE|SIZE)\b/.test(noteFold) ||
+                  (lineTotal === 0 && lineDed === 0 && /^DOI\b/.test(itemFold));
                 if (qty <= 0 && lineTotal <= 0 && lineDed <= 0) continue;
                 var effectivePrice = unitPrice || (isShirt ? prices.shirt : isApron ? prices.apron : 0);
                 var lineAmt = isExchange ? 0 : (lineDed > 0 ? lineDed : (lineTotal > 0 ? lineTotal : qty * effectivePrice));
@@ -25329,10 +25368,10 @@
                 var idKey = dqFoldUniformText(empId).replace(/\s+/g, "");
                 var nameKey = dqFoldUniformText(empName);
                 var grpKey = br + "|" + (idKey || nameKey);
+                var rowCollected = dqIsCollectedStatus(rowStatusTxt) || dqIsCollectedStatus(noteTxt);
                 var entry = grouped.get(grpKey);
                 if (!entry) {
                   var sumInfo = (idKey && collectedById.get(idKey)) || (nameKey && collectedByName.get(nameKey)) || null;
-                  var rowCollected = dqIsCollectedStatus(rowStatusTxt) || dqIsCollectedStatus(noteTxt);
                   var isCollected = Boolean(rowCollected || (sumInfo && sumInfo.collected));
                   var isBrTransfer = Boolean(br && idKey === br && (!nameKey || dqFoldUniformText(nameKey).replace(/\s+/g, "") === br));
                   entry = {
@@ -25355,6 +25394,12 @@
                     note: noteTxt
                   };
                   grouped.set(grpKey, entry);
+                } else {
+                  if (!isExchange && lineAmt > 0) entry.actionType = "issue";
+                  if (rowCollected && !entry.collected) {
+                    entry.collected = true;
+                    entry.statusText = rowStatusTxt || "đã thu";
+                  }
                 }
                 if (isShirt) entry.shirts += qty;
                 else if (isApron) entry.aprons += qty;
@@ -25371,7 +25416,10 @@
               });
             }
           } else {
-            var uniSheet = list.find(function (s) { return dqFoldUniformText(s && s.name).includes("DONG PHUC"); });
+            var uniSheet = list.find(function (s) {
+              var sn = dqFoldUniformText(s && s.name);
+              return sn.includes("DONG PHUC") && !sn.includes("KIEM AO") && !sn.includes("KIEM KE");
+            });
             if (uniSheet && Array.isArray(uniSheet.rows)) {
               var uRows = uniSheet.rows;
               var mode = "";
@@ -25425,7 +25473,8 @@
                   });
                 }
               }
-            } else if (summaryUniformRows.length) {
+            }
+            if (!uniforms.length && summaryUniformRows.length) {
               var seenSum = new Set();
               summaryUniformRows.forEach(function (sr) {
                 var sk = dqFoldUniformText(sr.employeeId || sr.employeeName).replace(/\s+/g, "");

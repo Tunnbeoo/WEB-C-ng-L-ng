@@ -4626,12 +4626,32 @@ function handleRpc(action, data = {}, token = "") {
       db.uniformLedger = Array.isArray(db.uniformLedger) ? db.uniformLedger : [];
 
       const stripRoleSuffixMock = (nameFold) => {
-        const tokens = String(nameFold || "").split(" ").filter(Boolean);
+        const tokens = String(nameFold || "").toUpperCase().split(" ").filter(Boolean);
         const roleStop = {
           PV: 1, TT: 1, LT: 1, TN: 1, GS: 1, QL: 1, BAR: 1, BEP: 1, TVU: 1,
           SC: 1, BV: 1, KT: 1, OL: 1, FT: 1, PT: 1, NVK: 1, LVT: 1, CLT: 1, CTDM: 1,
         };
-        while (tokens.length > 1 && roleStop[tokens[tokens.length - 1]]) tokens.pop();
+        const rolePhrases = {
+          "PHUC VU": 1, "TIEP THUC": 1, "LE TAN": 1, "TIEN THAN": 1,
+          "THU NGAN": 1, "TAP VU": 1, "BAO VE": 1, "SUA CHUA": 1,
+        };
+        let changed = true;
+        while (changed && tokens.length > 1) {
+          changed = false;
+          if (tokens.length > 2) {
+            const last2 = tokens[tokens.length - 2] + " " + tokens[tokens.length - 1];
+            if (rolePhrases[last2]) {
+              tokens.pop();
+              tokens.pop();
+              changed = true;
+              continue;
+            }
+          }
+          if (roleStop[tokens[tokens.length - 1]]) {
+            tokens.pop();
+            changed = true;
+          }
+        }
         return tokens.join(" ");
       };
 
@@ -4678,8 +4698,8 @@ function handleRpc(action, data = {}, token = "") {
         const explicitKey = String(row?.employeeKey || "").trim();
         const rawId = String(row?.employeeId || row?.id || "").trim();
         const rawName = String(row?.employeeName || row?.name || "").trim();
-        const idFold = dqGroupFold(rawId).replace(/\s+/g, "");
-        const nameFold = dqGroupFold(rawName);
+        const idFold = dqGroupFold(rawId).replace(/\s+/g, "").toUpperCase();
+        const nameFold = dqGroupFold(rawName).toUpperCase();
         const nameClean = stripRoleSuffixMock(nameFold);
         const isNumId = /^\d+$/.test(rawId);
         const numIdTrim = isNumId ? String(Number(rawId)) : "";
@@ -4714,7 +4734,7 @@ function handleRpc(action, data = {}, token = "") {
         const qTokens = nameClean ? nameClean.split(" ").filter(Boolean) : [];
         const qSpaceless = nameClean.replace(/\s+/g, "");
         const scoreCand = (c) => {
-          const cFold = dqGroupFold(c.name || "");
+          const cFold = dqGroupFold(c.name || "").toUpperCase();
           const cClean = stripRoleSuffixMock(cFold);
           if (!cClean) return 0;
           const cTokens = cClean.split(" ").filter(Boolean);
@@ -4759,6 +4779,7 @@ function handleRpc(action, data = {}, token = "") {
       let createdUniforms = 0;
       let createdFreeExchanges = 0;
       let collectedCount = 0;
+      let duplicateCount = 0;
       let matchedByNameCount = 0;
       const created = [];
       const skipped = [];
@@ -4831,17 +4852,57 @@ function handleRpc(action, data = {}, token = "") {
           if (isExchange) continue;
         }
         const amt = customAmt > 0 ? customAmt : shirtQty * 125000 + apronQty * 60000;
-        if (shirtQty > 0) {
-          db.uniformLedger.push({ id: "uni-is-s-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "shirt", quantity: shirtQty, unitPrice: 125000, amount: shirtQty * 125000, collected: isCollected, paymentMethod, deductedFromPayroll: !isCollected, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
-        }
-        if (apronQty > 0) {
-          db.uniformLedger.push({ id: "uni-is-a-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "apron", quantity: apronQty, unitPrice: 60000, amount: apronQty * 60000, collected: isCollected, paymentMethod, deductedFromPayroll: !isCollected, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
-        }
+        const dateStr = String(un.date || now.slice(0, 10));
         if (isCollected) {
+          const dupCol = db.uniformLedger.some(
+            (l) =>
+              l &&
+              l.period === per &&
+              l.employeeKey === emp.key &&
+              l.date === dateStr &&
+              l.collected === true &&
+              Number(l.totalAmount || l.amount || 0) === amt,
+          );
+          if (dupCol) {
+            duplicateCount++;
+            skipped.push({ employeeName: emp.name, reason: "Trùng dòng đồng phục đã thu" });
+            continue;
+          }
+          if (shirtQty > 0) {
+            db.uniformLedger.push({ id: "uni-is-s-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "shirt", quantity: shirtQty, unitPrice: 125000, amount: shirtQty * 125000, totalAmount: amt, date: dateStr, collected: true, paymentMethod, deductedFromPayroll: false, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
+          }
+          if (apronQty > 0) {
+            db.uniformLedger.push({ id: "uni-is-a-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "apron", quantity: apronQty, unitPrice: 60000, amount: apronQty * 60000, totalAmount: amt, date: dateStr, collected: true, paymentMethod, deductedFromPayroll: false, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
+          }
+          if (shirtQty <= 0 && apronQty <= 0 && amt > 0) {
+            db.uniformLedger.push({ id: "uni-is-o-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "other", quantity: 1, unitPrice: amt, amount: amt, totalAmount: amt, date: dateStr, collected: true, paymentMethod, deductedFromPayroll: false, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
+          }
           collectedCount++;
           continue;
         }
         if (amt > 0) {
+          const dupDed = db.deductions.some(
+            (ex) =>
+              ex &&
+              !ex.deleted &&
+              ex.status !== "rejected" &&
+              ex.category === "uniform" &&
+              ex.period === per &&
+              ex.employeeKey === emp.key &&
+              ex.date === dateStr &&
+              Number(ex.amount || 0) === amt,
+          );
+          if (dupDed) {
+            duplicateCount++;
+            skipped.push({ employeeName: emp.name, reason: "Trùng khoản khấu trừ đồng phục đã nạp" });
+            continue;
+          }
+          if (shirtQty > 0) {
+            db.uniformLedger.push({ id: "uni-is-s-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "shirt", quantity: shirtQty, unitPrice: 125000, amount: shirtQty * 125000, totalAmount: amt, date: dateStr, collected: false, paymentMethod: "", deductedFromPayroll: true, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
+          }
+          if (apronQty > 0) {
+            db.uniformLedger.push({ id: "uni-is-a-" + Math.random().toString(36).slice(2, 7), action: "issue", itemType: "apron", quantity: apronQty, unitPrice: 60000, amount: apronQty * 60000, totalAmount: amt, date: dateStr, collected: false, paymentMethod: "", deductedFromPayroll: true, branch: emp.branch, period: per, employeeKey: emp.key, employeeName: emp.name, createdAt: now });
+          }
           const rec = {
             id: "ded-uni-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
             branch: emp.branch,
@@ -4852,7 +4913,7 @@ function handleRpc(action, data = {}, token = "") {
             title: `Đồng phục (${shirtQty} áo, ${apronQty} tạp dề)`,
             quantity: Math.max(1, shirtQty + apronQty),
             amount: amt,
-            date: String(un.date || now.slice(0, 10)),
+            date: dateStr,
             note: String(un.note || "").slice(0, 400),
             status: autoApprove ? "approved" : "pending",
             createdBy: u.id,
@@ -4883,6 +4944,7 @@ function handleRpc(action, data = {}, token = "") {
         createdUniforms,
         createdFreeExchanges,
         collectedCount,
+        duplicateCount,
         matchedByNameCount,
         skippedCount: skipped.length + unmatched.length,
         skipped,

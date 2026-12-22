@@ -1659,6 +1659,249 @@ test("Req 20: Uniform workbook ('Cấp Phát' + 'Tổng Hợp' + 'DM Giá') impo
   assert.strictEqual(dedKeys.get("LVT|15"), 250000, "Gia Nghi (gianghi) must map to LVT|15 and deduct 250,000đ");
   assert.strictEqual(dedKeys.get("LVT|18"), 250000, "Thị Loan (thiloan) must map to LVT|18 and deduct 250,000đ");
   assert.strictEqual(dedKeys.get("LVT|21"), 310000, "hân Ni (hanni) must map to LVT|21 and deduct 310,000đ");
+
+  // 4) Re-importing the exact same uniform file must NOT double-deduct
+  const reImp = srv.handleRpc("/api/admin/deductions/import-batch", {
+    branch: "NVK",
+    period: "2026-12",
+    allowSkipUnmatched: true,
+    uniforms: parsed.uniforms,
+  });
+  assert.strictEqual(reImp.ok, true);
+  assert.strictEqual(reImp.count, 0, "Re-importing identical uniform batch must create 0 duplicate deductions");
+  assert.strictEqual(reImp.collectedCount, 0, "Re-importing identical collected entries must not duplicate ledger");
+  assert.strictEqual(reImp.duplicateCount, 23, "All 23 prior uniform rows (16 chưa thu + 7 đã thu) must be flagged as duplicates");
+});
+
+test("Req 21: Uniform edge cases (surname Tống, Đôi giày/đối chiếu, Kiểm áo+Tổng Hợp, mixed exchange+issue, multi-word dept) & direct Mã.js VM parity", () => {
+  const mDaily = indexHtml.match(/<script id="dq-payroll-daily-engine">([\s\S]*?)<\/script>/);
+  assert(mDaily, "Must find dq-payroll-daily-engine script in Index.html");
+  const sandbox = { window: {}, globalThis: {} };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(mDaily[1], sandbox);
+  const daily = sandbox.DQPayrollDaily;
+
+  // Edge 1: Vietnamese surname "Tống" must NOT be dropped & "Đôi giày bảo hộ" / "chờ đối chiếu" must NOT be treated as free exchange
+  const edgeParsed = daily.parseAdvanceUniformSheets([
+    {
+      name: "Cấp Phát",
+      rows: [
+        ["Ngày cấp","Mã NV","Họ và tên","Chi nhánh","Bộ phận","Mặt hàng","Số lượng","Đơn giá (VNĐ)","Thành tiền (VNĐ)","Kỳ lương trừ","Số tiền trừ kỳ này (VNĐ)","Còn phải trừ (VNĐ)","Người cấp","Nhân viên xác nhận","Ghi chú"],
+        ["12/7/2026","","Tống Minh Quân","NVK","Phục Vụ","Áo Đồng Phục",2,125000,250000,"",250000,0,"","",""],
+        ["12/7/2026","99","Nguyễn An","NVK","Phục Vụ","Đôi giày bảo hộ",1,100000,100000,"",100000,0,"","","chờ đối chiếu"],
+        ["12/7/2026","70","Gia Hy","NVK","Phục Vụ","Đổi Áo Đồng Phục",1,0,0,"",0,0,"","","đổi size"],
+        ["12/7/2026","70","Gia Hy","NVK","Phục Vụ","Tạp dề",1,60000,60000,"",60000,0,"","",""],
+      ],
+    },
+    {
+      name: "Tổng Hợp",
+      rows: [
+        ["Mã NV","Họ và tên","Tổng cấp phát","Tổng trừ kỳ này","Còn phải trừ","Ghi chú thu/ chưa thu","tài khoản/ tiền mặt"],
+        ["","Tống Minh Quân",250000,250000,0,"chưa thu",""],
+        ["99","Nguyễn An",100000,100000,0,"chưa thu",""],
+        ["70","Gia Hy",60000,60000,0,"chưa thu",""],
+      ],
+    },
+  ], "NVK", "2026-12");
+  assert.strictEqual(edgeParsed.uniforms.length, 3, "Tống Minh Quân, Nguyễn An, Gia Hy must all be parsed");
+  const uTong = edgeParsed.uniforms.find((u) => u.employeeName === "Tống Minh Quân");
+  const uAn = edgeParsed.uniforms.find((u) => u.employeeId === "99");
+  const uHy = edgeParsed.uniforms.find((u) => u.employeeId === "70");
+  assert(uTong && uTong.amount === 250000, "Surname Tống must not be dropped as summary row");
+  assert(uAn && uAn.actionType === "issue" && uAn.amount === 100000, "Đôi giày bảo hộ + chờ đối chiếu must remain paid issue");
+  assert(uHy && uHy.actionType === "issue" && uHy.amount === 60000 && uHy.aprons === 1, "Exchange row + paid apron row must resolve to issue 60,000đ");
+
+  // Edge 2: "Kiểm áo đồng phục" + "Tổng Hợp" (without "Cấp Phát") must fall back to "Tổng Hợp"
+  const sumOnly = daily.parseAdvanceUniformSheets([
+    { name: "Kiểm áo đồng phục", rows: [["STT","Đối tượng","Size"],[1,"Nam","XL"]] },
+    {
+      name: "Tổng Hợp",
+      rows: [
+        ["Mã NV","Họ và tên","Tổng cấp phát","Tổng trừ kỳ này","Còn phải trừ","Ghi chú thu/ chưa thu","tài khoản/ tiền mặt"],
+        ["91","Thanh Quý",310000,310000,0,"đã thu","tài khoản"],
+        ["88","Mỹ Nhi",310000,310000,0,"chưa thu",""],
+      ],
+    },
+  ], "NVK", "2026-12");
+  assert.strictEqual(sumOnly.uniforms.length, 2, "Must parse Tổng Hợp when Cấp Phát is absent even if Kiểm áo đồng phục exists");
+  assert.strictEqual(sumOnly.uniforms.find((u) => u.employeeId === "91").collected, true);
+  assert.strictEqual(sumOnly.uniforms.find((u) => u.employeeId === "88").collected, false);
+
+  // Edge 3: Multi-word department suffix in attendance name ("Đức Tiếp Thực" matches "Minh Đức")
+  const mMultiDept = daily.matchUniformEmployee(
+    { branch: "NVK", employeeId: "MD", employeeName: "Minh Đức" },
+    [{ key: "NVK|66", branch: "NVK", id: "66", name: "Đức Tiếp Thực", inAttendance: true }],
+  );
+  assert.strictEqual(mMultiDept.matched, true, "Minh Đức must match Đức Tiếp Thực");
+  assert.strictEqual(mMultiDept.candidate.key, "NVK|66");
+
+  // Edge 4: Direct Mã.js GAS mock VM runtime verification of /api/admin/deductions/import-batch + calculate()
+  const crypto = require("crypto");
+  const props = new Map();
+  const cache = new Map();
+  const books = new Map();
+  let bSeq = 1;
+  const makeSheet = (name) => {
+    let grid = [[""]];
+    return {
+      getSheetId: () => 1,
+      getName: () => name,
+      setName: (n) => { name = n; },
+      isSheetHidden: () => false,
+      hideSheet: () => {},
+      getLastRow: () => grid.length,
+      getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+      getFrozenRows: () => 1,
+      getDataRange: () => ({ getValues: () => grid.map((r) => r.slice()) }),
+      getMaxRows: () => Math.max(grid.length, 100),
+      insertRowsAfter: (_a, c) => { for (let i = 0; i < c; i++) grid.push(["", ""]); },
+      clearContents: () => { grid = [[""]]; },
+      getRange: (r, c, nr = 1, nc = 1) => ({
+        getValues: () => {
+          const out = [];
+          for (let i = 0; i < nr; i++) {
+            const row = [];
+            for (let j = 0; j < nc; j++) row.push((grid[r - 1 + i] && grid[r - 1 + i][c - 1 + j]) ?? "");
+            out.push(row);
+          }
+          return out;
+        },
+        setValues: (vals) => {
+          for (let i = 0; i < vals.length; i++) {
+            while (grid.length <= r - 1 + i) grid.push([]);
+            for (let j = 0; j < vals[i].length; j++) grid[r - 1 + i][c - 1 + j] = vals[i][j];
+          }
+        },
+        setValue: (v) => {
+          while (grid.length <= r - 1) grid.push([]);
+          grid[r - 1][c - 1] = v;
+        },
+      }),
+    };
+  };
+  const makeBook = (title) => {
+    const id = "vm-book-" + bSeq++;
+    const shList = [makeSheet("Sheet1")];
+    const bk = {
+      getId: () => id,
+      getName: () => title,
+      getSheets: () => shList.slice(),
+      getSheetByName: (n) => shList.find((s) => s.getName() === n) || null,
+      insertSheet: (n) => { const s = makeSheet(n); shList.push(s); return s; },
+    };
+    books.set(id, bk);
+    return bk;
+  };
+  const gasCtx = {
+    console, Math, Date, Number, String, Boolean, Array, Object, Map, Set, RegExp, Error, TypeError, JSON, Promise,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, String(v)), deleteProperty: (k) => props.delete(k) }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k), putAll: (o) => Object.keys(o).forEach((k) => cache.set(k, String(o[k]))), getAll: () => ({}) }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {}, hasLock: () => true }) },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: "SHA_256" },
+      Charset: { UTF_8: "UTF_8" },
+      computeDigest: (_a, s) => Array.from(crypto.createHash("sha256").update(String(s), "utf8").digest()),
+      getUuid: () => crypto.randomUUID(),
+      base64Encode: (s) => Buffer.from(String(s), "utf8").toString("base64"),
+      base64Decode: (s) => Buffer.from(String(s), "base64"),
+      newBlob: (b) => ({ getDataAsString: () => Buffer.from(b).toString("utf8") }),
+    },
+    SpreadsheetApp: { create: (t) => makeBook(t), openById: (id) => books.get(id) || null, flush: () => {} },
+    DriveApp: { getFilesByName: () => ({ hasNext: () => false }) },
+    Session: { getActiveUser: () => ({ getEmail: () => "trungdf555@gmail.com" }), getEffectiveUser: () => ({ getEmail: () => "trungdf555@gmail.com" }) },
+    ScriptApp: { getScriptId: () => "dq-vm-test", getService: () => ({ getUrl: () => "https://script.google.com/macros/s/test/exec" }), getProjectTriggers: () => [] },
+    HtmlService: { createHtmlOutputFromFile: () => ({ setTitle: () => ({ addMetaTag: () => ({ setXFrameOptionsMode: () => ({}) }) }) }), createTemplateFromFile: () => ({ getRawContent: () => "" }), XFrameOptionsMode: { ALLOWALL: "ALLOWALL" } },
+    ContentService: { createTextOutput: (t) => ({ setMimeType: () => t }), MimeType: { JSON: "JSON" } },
+  };
+  vm.createContext(gasCtx);
+  vm.runInContext(maSrc + "\nthis.__DQWEB = DQWEB;", gasCtx);
+  const dqweb = gasCtx.__DQWEB;
+  const callMa = (action, payload, token = "") => dqweb.call(action, payload, token);
+
+  // Bootstrap & login as owner in Mã.js
+  const salt = crypto.createHash("sha256").update("salt:p1").digest("hex");
+  const proof = crypto.createHash("sha256").update("proof:p1:" + salt).digest("hex");
+  callMa("/api/setup", {
+    id: "owner1",
+    name: "Minh Trung",
+    credential: { salt, iterations: 600000, proof },
+  });
+  const ch = callMa("/api/challenge", { id: "owner1" });
+  const tok = callMa("/api/login", { id: "owner1", proof: crypto.createHash("sha256").update("proof:p1:" + ch.salt).digest("hex") }).token;
+  assert(tok, "Mã.js owner login must return token");
+
+  // Import attendance & set hourly terms (20h * 30,000 = 600,000đ base)
+  callMa("/api/admin/import", {
+    version: 1,
+    source: "dongque-chamcong",
+    branch: "NVK",
+    period: "2026-12",
+    replace: true,
+    detail: [
+      { "ID Người": "91", "Tên": "Thanh Quý", "Ngày": "07/12/2026", "Giờ thường": 20, "Giờ OT": 0, "Giờ tính công (đã gồm OT)": 20 },
+      { "ID Người": "88", "Tên": "Mỹ Nhi", "Ngày": "07/12/2026", "Giờ thường": 20, "Giờ OT": 0, "Giờ tính công (đã gồm OT)": 20 },
+      { "ID Người": "66", "Tên": "Đức Tiếp Thực", "Ngày": "07/12/2026", "Giờ thường": 20, "Giờ OT": 0, "Giờ tính công (đã gồm OT)": 20 },
+      { "ID Người": "99", "Tên": "Nguyễn An", "Ngày": "07/12/2026", "Giờ thường": 20, "Giờ OT": 0, "Giờ tính công (đã gồm OT)": 20 },
+    ],
+  }, tok);
+  for (const id of ["91", "88", "66", "99"]) {
+    callMa("/api/admin/terms", {
+      branch: "NVK",
+      period: "2026-12",
+      employeeId: id,
+      terms: {
+        type: "hourly",
+        rate: 30000,
+        hoursPerDay: 9,
+        otRate: null,
+        allowance: 0,
+        advance: 0,
+        adjustment: 0,
+      },
+    }, tok);
+  }
+
+  // Import uniforms directly into Mã.js
+  const maBatch = callMa("/api/admin/deductions/import-batch", {
+    branch: "NVK",
+    period: "2026-12",
+    allowSkipUnmatched: true,
+    uniforms: [
+      { branch: "NVK", employeeId: "91", employeeName: "Thanh Quý", shirts: 2, aprons: 1, amount: 310000, date: "2026-12-07", collected: true, statusText: "đã thu", paymentMethod: "tài khoản" },
+      { branch: "NVK", employeeId: "88", employeeName: "Mỹ Nhi", shirts: 2, aprons: 1, amount: 310000, date: "2026-12-07", collected: false, statusText: "chưa thu" },
+      { branch: "NVK", employeeId: "MD", employeeName: "Minh Đức", shirts: 2, aprons: 1, amount: 310000, date: "2026-12-07", collected: false, statusText: "chưa thu" },
+      { branch: "NVK", employeeId: "99", employeeName: "Nguyễn An", shirts: 0, aprons: 0, otherItems: ["1 Đôi giày bảo hộ"], amount: 100000, date: "2026-12-07", collected: false, statusText: "chưa thu", note: "chờ đối chiếu" },
+      { branch: "LVT", employeeId: "LVT", employeeName: "LVT", shirts: 0, aprons: 9, amount: 540000, date: "2026-12-07" },
+    ],
+  }, tok);
+  assert.strictEqual(maBatch.ok, true, "Mã.js import-batch must succeed");
+  assert.strictEqual(maBatch.collectedCount, 1, "Mã.js: 1 đã thu");
+  assert.strictEqual(maBatch.count, 3, "Mã.js: 3 chưa thu deductions created");
+  assert.strictEqual(maBatch.matchedByNameCount, 1, "Mã.js: MD -> NVK|66 Đức Tiếp Thực matched by name");
+
+  // Verify calculate() net pay impact in Mã.js /api/admin/state
+  const stRes = callMa("/api/admin/state", {}, tok);
+  const emps = stRes.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees;
+  const byKey = new Map(emps.map((e) => [e.key, e]));
+  assert.strictEqual(byKey.get("NVK|91").estimate, 600000, "Mã.js calculate(): Thanh Quý (đã thu) must have 0đ deducted (estimate = 600,000đ)");
+  assert.strictEqual(byKey.get("NVK|88").estimate, 290000, "Mã.js calculate(): Mỹ Nhi (chưa thu) must deduct 310,000đ (600k - 310k = 290k)");
+  assert.strictEqual(byKey.get("NVK|66").estimate, 290000, "Mã.js calculate(): Minh Đức -> NVK|66 must deduct 310,000đ (290k)");
+  assert.strictEqual(byKey.get("NVK|99").estimate, 500000, "Mã.js calculate(): Nguyễn An (note 'chờ đối chiếu') must NOT be zeroed as exchange (600k - 100k = 500k)");
+
+  // Re-import identical batch in Mã.js -> 0 duplicates created
+  const maReImp = callMa("/api/admin/deductions/import-batch", {
+    branch: "NVK",
+    period: "2026-12",
+    allowSkipUnmatched: true,
+    uniforms: [
+      { branch: "NVK", employeeId: "91", employeeName: "Thanh Quý", shirts: 2, aprons: 1, amount: 310000, date: "2026-12-07", collected: true, statusText: "đã thu", paymentMethod: "tài khoản" },
+      { branch: "NVK", employeeId: "88", employeeName: "Mỹ Nhi", shirts: 2, aprons: 1, amount: 310000, date: "2026-12-07", collected: false, statusText: "chưa thu" },
+    ],
+  }, tok);
+  assert.strictEqual(maReImp.ok, true);
+  assert.strictEqual(maReImp.count, 0, "Mã.js re-import must not double-deduct");
+  assert.strictEqual(maReImp.duplicateCount, 2, "Mã.js re-import must report 2 duplicates skipped");
 });
 
 console.log(`\nPayroll v2 Rules Result: ${passed} passed, ${process.exitCode ? 1 : 0} failed`);

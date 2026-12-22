@@ -5888,12 +5888,32 @@ const DQWEB = (() => {
       d.uniformLedger = Array.isArray(d.uniformLedger) ? d.uniformLedger : [];
 
       const stripRoleSuffix_ = (nameFold) => {
-        const tokens = String(nameFold || "").split(" ").filter(Boolean);
+        const tokens = String(nameFold || "").toUpperCase().split(" ").filter(Boolean);
         const roleStop = {
           PV: 1, TT: 1, LT: 1, TN: 1, GS: 1, QL: 1, BAR: 1, BEP: 1, TVU: 1,
           SC: 1, BV: 1, KT: 1, OL: 1, FT: 1, PT: 1, NVK: 1, LVT: 1, CLT: 1, CTDM: 1,
         };
-        while (tokens.length > 1 && roleStop[tokens[tokens.length - 1]]) tokens.pop();
+        const rolePhrases = {
+          "PHUC VU": 1, "TIEP THUC": 1, "LE TAN": 1, "TIEN THAN": 1,
+          "THU NGAN": 1, "TAP VU": 1, "BAO VE": 1, "SUA CHUA": 1,
+        };
+        let changed = true;
+        while (changed && tokens.length > 1) {
+          changed = false;
+          if (tokens.length > 2) {
+            const last2 = tokens[tokens.length - 2] + " " + tokens[tokens.length - 1];
+            if (rolePhrases[last2]) {
+              tokens.pop();
+              tokens.pop();
+              changed = true;
+              continue;
+            }
+          }
+          if (roleStop[tokens[tokens.length - 1]]) {
+            tokens.pop();
+            changed = true;
+          }
+        }
         return tokens.join(" ");
       };
 
@@ -5942,8 +5962,8 @@ const DQWEB = (() => {
         const explicitKey = String(row?.employeeKey || "").trim();
         const rawId = String(row?.employeeId || row?.id || "").trim();
         const rawName = String(row?.employeeName || row?.name || "").trim();
-        const idFold = dqGroupFold_(rawId).replace(/\s+/g, "");
-        const nameFold = dqGroupFold_(rawName);
+        const idFold = dqGroupFold_(rawId).replace(/\s+/g, "").toUpperCase();
+        const nameFold = dqGroupFold_(rawName).toUpperCase();
         const nameClean = stripRoleSuffix_(nameFold);
         const isNumId = /^\d+$/.test(rawId);
         const numIdTrim = isNumId ? String(Number(rawId)) : "";
@@ -5991,7 +6011,7 @@ const DQWEB = (() => {
         const qTokens = nameClean ? nameClean.split(" ").filter(Boolean) : [];
         const qSpaceless = nameClean.replace(/\s+/g, "");
         const scoreCandidate = (c) => {
-          const cFold = dqGroupFold_(c.name || "");
+          const cFold = dqGroupFold_(c.name || "").toUpperCase();
           const cClean = stripRoleSuffix_(cFold);
           if (!cClean) return 0;
           const cTokens = cClean.split(" ").filter(Boolean);
@@ -6050,6 +6070,7 @@ const DQWEB = (() => {
       const skipped = [];
       const unmatched = [];
       let collectedCount = 0;
+      let duplicateCount = 0;
       let matchedByNameCount = 0;
       const touchedBatches = new Set();
 
@@ -6120,7 +6141,10 @@ const DQWEB = (() => {
         const customAmt = Math.max(0, Math.round(Number(uni?.amount || 0)));
         const actionType =
           String(uni?.actionType || "").trim().toLowerCase() === "exchange" ||
-          /doi/i.test(dqGroupFold_(uni?.title || uni?.note || ""))
+          (customAmt <= 0 &&
+            /\bDOI\s+(AO|DONG\s*PHUC|TAP\s*DE|SIZE)\b/i.test(
+              dqGroupFold_(uni?.title || uni?.note || ""),
+            ))
             ? "exchange"
             : "issue";
         if (shirts <= 0 && aprons <= 0 && customAmt <= 0) continue;
@@ -6170,6 +6194,20 @@ const DQWEB = (() => {
 
         // If already collected ("đã thu"), record in uniformLedger ONLY and do NOT deduct from payroll!
         if (isCollected) {
+          const dupLedger = d.uniformLedger.some(
+            (l) =>
+              l &&
+              l.period === month &&
+              l.employeeKey === emp.key &&
+              l.date === dateStr &&
+              Number(l.amount || 0) === amt &&
+              l.collected === true,
+          );
+          if (dupLedger) {
+            duplicateCount++;
+            skipped.push({ employeeName: emp.name, reason: "Trùng dòng đồng phục đã thu" });
+            continue;
+          }
           collectedCount++;
           d.uniformLedger.push({
             id: workflowId(d, "uni"),
@@ -6189,6 +6227,23 @@ const DQWEB = (() => {
             by: u.id,
             at: now,
           });
+          continue;
+        }
+
+        const dupDed = d.deductions.some(
+          (ex) =>
+            ex &&
+            !ex.deleted &&
+            ex.status !== "rejected" &&
+            ex.category === "uniform" &&
+            ex.period === month &&
+            ex.employeeKey === emp.key &&
+            ex.date === dateStr &&
+            Number(ex.amount || 0) === amt,
+        );
+        if (dupDed) {
+          duplicateCount++;
+          skipped.push({ employeeName: emp.name, reason: "Trùng khoản khấu trừ đồng phục đã nạp" });
           continue;
         }
 
@@ -6306,6 +6361,7 @@ const DQWEB = (() => {
         ok: true,
         count: created.length,
         collectedCount,
+        duplicateCount,
         matchedByNameCount,
         skippedCount: skipped.length + unmatched.length,
         skipped,
