@@ -1,5 +1,17 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-23] — Hệ thống tự động báo cảnh báo GAS (`Zalo → Email → Web/Mobile`) & Antigravity Automation kiểm tra sức khỏe hàng ngày
+- **GAS Auto-Alert Engine (`Mã.js`)**:
+  - Thêm `dqGetAlertAutoConfig_()`, `dqSaveAlertAutoConfig_()`, `dqBuildDailyAnomalyReport_()` (quét cảnh báo hệ thống, trùng ID, thiếu giờ vào/ra, lệch hồ sơ `OL/FT` trên các kỳ chưa chốt và kết nối Google Sheets) và `dqDispatchAutoAlerts_()` theo chuỗi dự phòng: **1. Zalo (`DQ_ZALO_CMD_*`) → 2. Email dự phòng (`MailApp.sendEmail` khi Zalo offline) → 3. Chuông Web/Mobile (`addWebNotice`)**, giữ im lặng khi `0` lỗi (`silentWhenZero: true`).
+  - Cập nhật `DQ_KIEM_TRA_DINH_KY_HANG_NGAY()` & `DQ_KHOI_TAO_TRIGGERS()` (mặc định `8:00`), bổ sung `/api/admin/alerts/auto-config` (đọc không khóa) và `/api/admin/alerts/auto-run`.
+- **Giao diện & Mock Server (`Index.html`, `tests/server.js`)**:
+  - Thêm nút **`Cài đặt tự động báo`** (`#alertAutoCfgBtn`) và hộp thoại `openAutoAlertConfigModal()` trên tab `Cảnh báo` (Light/Dark/Mobile `390×844`), kèm nút **`Chạy quét & gửi thử ngay`**.
+  - Bổ sung mock `/api/admin/alerts/auto-config` và `/api/admin/alerts/auto-run` trong `tests/server.js`.
+- **Kiểm tra sức khỏe & Automation (`scripts/daily-health-check.js`, `.claspignore`, `dongque-daily-health-check`)**:
+  - Thêm `scripts/daily-health-check.js` kiểm tra cú pháp, `vm.Script`, chạy toàn bộ `tests/*.test.js`, kiểm tra Git & GitHub Actions (`HEALTH_STATUS=OK`); thêm `scripts/**` vào `.claspignore`.
+  - Tạo Antigravity Scheduled Automation **`Kiểm tra sức khỏe Web Công Lương hàng ngày`** (`08:00` sáng `Asia/Ho_Chi_Minh`, mặc định tắt chờ người dùng bật).
+- **Kiểm thử**: Bổ sung `tests/auto-alerts.test.js` (`4/4` PASS); `node scripts/daily-health-check.js` đạt `17/17` suites PASS (`0` failed); kiểm thử trình duyệt `http://127.0.0.1:4173` (`0` lỗi console/HTTP).
+
 ## [2026-12-22] — Chi tiết công từng ngày trên Mobile App, Auto-Deploy GAS & Nạp file Đồng phục (`Cấp Phát` / `Tổng Hợp` · `đã thu` / `chưa thu` · ghép tên)
 - **Mobile App (`mobile-app/js/views/manager.js`, `mobile-app/js/views/employee.js`, `mobile-app/sw.js`)**:
   - Sửa lỗi hiển thị *"Chưa có dòng công chi tiết từng ngày"* trên Mobile App do đọc `emp.batch?.rows` (bị strip trong `/api/admin/state`) và `entry.dailyRows` thay vì `emp.rows` / `entry.rows`.

@@ -10773,6 +10773,9 @@
           '<div class="row spread" style="gap:10px;flex-wrap:wrap">' +
           '<div><h2 style="margin:0">Trung tâm cảnh báo vận hành</h2><small id="alertMeta" class="muted">Đang rà soát công, lương, thanh toán &amp; đồng bộ…</small></div>' +
           '<div class="row" style="gap:8px;flex-wrap:wrap">' +
+          ((access.isGlobal || access.permissions?.canManageZalo)
+            ? '<button type="button" class="secondary" id="alertAutoCfgBtn">Cài đặt tự động báo</button>'
+            : "") +
           '<button type="button" class="secondary" id="alertSheetsBtn">Kiểm tra kèm Google Sheets</button>' +
           '<button type="button" class="secondary" id="alertRefresh">Quét lại</button>' +
           '<button type="button" class="secondary" id="alertReset">Xóa lọc</button>' +
@@ -11002,6 +11005,9 @@
           s5AlertState.includeSheetsCheck = true;
           loadAlerts(true);
         };
+        if ($("#alertAutoCfgBtn")) {
+          $("#alertAutoCfgBtn").onclick = () => openAutoAlertConfigModal();
+        }
         $("#alertRefresh").onclick = () => loadAlerts(true);
         $("#alertReset").onclick = () => {
           s5AlertState = {
@@ -11017,6 +11023,233 @@
 
         if (gen !== dqAlertReqGen) return;
         await loadAlerts(false);
+      }
+
+      async function openAutoAlertConfigModal() {
+        const dlg = modal(
+          '<h3 style="margin-top:0">Cài đặt tự động báo cảnh báo</h3>' +
+            '<p class="muted" id="autoAlertLoading">Đang tải cấu hình tự động báo…</p>',
+        );
+        try {
+          const res = await api("/api/admin/alerts/auto-config", {});
+          const cfg = res?.config || {};
+          const last = res?.lastRun || null;
+          const zalo = res?.zalo || {};
+          const snap = zalo.snapshot || null;
+          const zaloOnline = Boolean(
+            zalo.paired &&
+              snap &&
+              snap.at &&
+              Date.now() - Date.parse(snap.at) <= 90000,
+          );
+          const campaigns = Array.isArray(snap?.campaigns) ? snap.campaigns : [];
+          const recMap = new Map();
+          campaigns.forEach((c) =>
+            (c.recipients || []).forEach((r) => {
+              if (r && r.id) recMap.set(r.id, r.label || r.id);
+            }),
+          );
+          const selectedRecs = new Set(
+            Array.isArray(cfg.zaloRecipientIds) ? cfg.zaloRecipientIds : [],
+          );
+          const hourOptions = Array.from({ length: 24 }, (_, h) => {
+            const label = String(h).padStart(2, "0") + ":00";
+            return (
+              '<option value="' +
+              h +
+              '"' +
+              (Number(cfg.hour ?? 8) === h ? " selected" : "") +
+              ">" +
+              label +
+              " (UTC+7)</option>"
+            );
+          }).join("");
+          const zaloBadge = zaloOnline
+            ? '<span class="badge ok">Zalo Laptop Online</span>'
+            : zalo.paired
+              ? '<span class="badge warn">Zalo Laptop Offline (sẽ gửi bù Email)</span>'
+              : '<span class="badge">Chưa ghép Zalo Laptop</span>';
+          const lastRunHtml = last
+            ? '<div class="card" style="padding:10px 12px;margin:10px 0;font-size:13px">' +
+              "<div><b>Lần quét gần nhất:</b> " +
+              esc(
+                last.checkedAt
+                  ? new Date(last.checkedAt).toLocaleString("vi-VN")
+                  : "—",
+              ) +
+              " · <b>Số vấn đề:</b> " +
+              esc(String(last.totalIssues ?? 0)) +
+              "</div>" +
+              (last.channels
+                ? '<div class="muted" style="margin-top:4px">' +
+                  "Zalo: " +
+                  (last.channels.zalo?.sent ? "Đã gửi" : esc(last.channels.zalo?.reason || "Chưa gửi")) +
+                  " · Email: " +
+                  (last.channels.email?.sent ? "Đã gửi" : esc(last.channels.email?.reason || "Không cần")) +
+                  " · Chuông Web/Mobile: " +
+                  (last.channels.web?.sent ? "Đã ghi" : esc(last.channels.web?.reason || "Chưa ghi")) +
+                  "</div>"
+                : "") +
+              "</div>"
+            : '<p class="muted" style="font-size:13px">Chưa có lịch sử chạy tự động.</p>';
+
+          const recCheckboxes = [...recMap.entries()]
+            .map(
+              ([id, label]) =>
+                '<label style="display:inline-flex;align-items:center;gap:6px;margin:4px 12px 4px 0;font-weight:400">' +
+                '<input type="checkbox" data-auto-zalo-rec value="' +
+                esc(id) +
+                '"' +
+                (selectedRecs.has(id) ? " checked" : "") +
+                "><span>" +
+                esc(label) +
+                "</span></label>",
+            )
+            .join("");
+
+          dlg.innerHTML =
+            '<div class="dq-modal-closebar"><button type="button" class="dq-modal-x" data-close aria-label="Đóng">✕ Đóng</button></div>' +
+            '<h3 style="margin:0 0 6px">Cài đặt tự động báo cảnh báo</h3>' +
+            '<p class="muted" style="margin:0 0 10px;font-size:13px">Thứ tự ưu tiên: <b>1. Zalo</b> → <b>2. Email dự phòng</b> (khi Zalo offline) → <b>3. Chuông Web/Mobile</b>.</p>' +
+            lastRunHtml +
+            '<div class="stack" style="gap:10px;margin-top:10px">' +
+            '<label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="aaEnabled"' +
+            (cfg.enabled !== false ? " checked" : "") +
+            "><span>Bật quét cảnh báo tự động hàng ngày</span></label>" +
+            '<label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="aaSilentZero"' +
+            (cfg.silentWhenZero !== false ? " checked" : "") +
+            "><span>Im lặng khi 0 lỗi (chỉ báo khi có bất thường)</span></label>" +
+            '<label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="aaIncludeSheets"' +
+            (cfg.includeSheetsCheck !== false ? " checked" : "") +
+            "><span>Kiểm tra kèm kết nối Google Sheets</span></label>" +
+            '<div class="row" style="gap:10px;flex-wrap:wrap">' +
+            '<label style="flex:1;min-width:160px">Giờ chạy hàng ngày<select id="aaHour">' +
+            hourOptions +
+            "</select></label>" +
+            '<label style="flex:1;min-width:180px">Ngưỡng cảnh báo<select id="aaMinSev">' +
+            '<option value="high"' +
+            (cfg.minSeverity === "high" || !cfg.minSeverity ? " selected" : "") +
+            ">Cao &amp; Nghiêm trọng</option>" +
+            '<option value="critical"' +
+            (cfg.minSeverity === "critical" ? " selected" : "") +
+            ">Chỉ Nghiêm trọng</option>" +
+            '<option value="medium"' +
+            (cfg.minSeverity === "medium" ? " selected" : "") +
+            ">Từ Trung bình trở lên</option>" +
+            "</select></label>" +
+            "</div>" +
+            '<div style="border-top:1px solid var(--border);padding-top:10px">' +
+            '<div class="row spread" style="gap:8px;margin-bottom:6px"><b>Kênh Zalo (Ưu tiên #1)</b>' +
+            zaloBadge +
+            "</div>" +
+            (campaigns.length
+              ? '<label>Lịch Zalo dự phòng (nếu không chọn nhóm bên dưới)<select id="aaZaloCampaign">' +
+                '<option value="">— Chọn lịch Zalo —</option>' +
+                campaigns
+                  .map(
+                    (c) =>
+                      '<option value="' +
+                      esc(c.id) +
+                      '"' +
+                      (cfg.zaloCampaignId === c.id ? " selected" : "") +
+                      ">" +
+                      esc(c.name || c.id) +
+                      "</option>",
+                  )
+                  .join("") +
+                "</select></label>"
+              : "") +
+            (recCheckboxes
+              ? '<div style="margin-top:6px"><small class="muted" style="display:block;margin-bottom:4px">Nhóm Zalo nhận cảnh báo:</small>' +
+                recCheckboxes +
+                "</div>"
+              : '<small class="muted">Chưa có danh sách nhóm từ Zalo Laptop Agent (sẽ dùng Email dự phòng nếu có).</small>') +
+            "</div>" +
+            '<label>Email dự phòng khi Zalo offline (Ưu tiên #3)<input id="aaEmailTo" type="text" placeholder="email1@gmail.com, email2@gmail.com" value="' +
+            esc(cfg.emailTo || "") +
+            '"></label>' +
+            "</div>" +
+            '<div id="aaResult" class="muted" style="margin-top:10px;font-size:13px"></div>' +
+            '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:14px">' +
+            '<button type="button" id="aaSaveBtn">Lưu cấu hình</button>' +
+            '<button type="button" class="secondary" id="aaTestRunBtn">Chạy quét &amp; gửi thử ngay</button>' +
+            '<button type="button" class="secondary" data-close>Đóng</button>' +
+            "</div>";
+
+          dlg.querySelectorAll("[data-close]").forEach(
+            (b) => (b.onclick = () => dlg.close()),
+          );
+
+          const collectCfg = () => ({
+            enabled: Boolean($("#aaEnabled", dlg)?.checked),
+            silentWhenZero: Boolean($("#aaSilentZero", dlg)?.checked),
+            includeSheetsCheck: Boolean($("#aaIncludeSheets", dlg)?.checked),
+            hour: Number($("#aaHour", dlg)?.value ?? 8),
+            minSeverity: $("#aaMinSev", dlg)?.value || "high",
+            zaloCampaignId: $("#aaZaloCampaign", dlg)?.value || "",
+            zaloRecipientIds: [
+              ...dlg.querySelectorAll("[data-auto-zalo-rec]:checked"),
+            ].map((el) => el.value),
+            emailTo: String($("#aaEmailTo", dlg)?.value || "").trim(),
+          });
+
+          $("#aaSaveBtn", dlg).onclick = async () => {
+            const btn = $("#aaSaveBtn", dlg);
+            const out = $("#aaResult", dlg);
+            btn.disabled = true;
+            try {
+              await api("/api/admin/alerts/auto-config", {
+                save: true,
+                config: collectCfg(),
+              });
+              out.textContent = "Đã lưu cấu hình tự động báo thành công.";
+            } catch (err) {
+              out.textContent = "Lỗi lưu cấu hình: " + (err?.message || err);
+            } finally {
+              btn.disabled = false;
+            }
+          };
+
+          $("#aaTestRunBtn", dlg).onclick = async () => {
+            const btn = $("#aaTestRunBtn", dlg);
+            const out = $("#aaResult", dlg);
+            btn.disabled = true;
+            out.textContent = "Đang quét cảnh báo và kiểm tra gửi…";
+            try {
+              await api("/api/admin/alerts/auto-config", {
+                save: true,
+                config: collectCfg(),
+              });
+              const runRes = await api("/api/admin/alerts/auto-run", {
+                forceSend: true,
+              });
+              const ch = runRes?.channels || {};
+              out.textContent =
+                "Quét xong (" +
+                (runRes?.totalIssues ?? 0) +
+                " vấn đề). Zalo: " +
+                (ch.zalo?.sent ? "Đã gửi" : ch.zalo?.reason || "Chưa gửi") +
+                " | Email: " +
+                (ch.email?.sent ? "Đã gửi" : ch.email?.reason || "Không cần") +
+                " | Chuông Web/Mobile: " +
+                (ch.web?.sent ? "Đã ghi" : ch.web?.reason || "Chưa ghi");
+            } catch (err) {
+              out.textContent = "Lỗi chạy thử: " + (err?.message || err);
+            } finally {
+              btn.disabled = false;
+            }
+          };
+        } catch (err) {
+          dlg.innerHTML =
+            '<div class="dq-modal-closebar"><button type="button" class="dq-modal-x" data-close aria-label="Đóng">✕ Đóng</button></div>' +
+            '<h3 style="margin-top:0">Cài đặt tự động báo cảnh báo</h3>' +
+            '<p class="muted">Không tải được cấu hình: ' +
+            esc(err?.message || err) +
+            "</p>";
+          dlg.querySelectorAll("[data-close]").forEach(
+            (b) => (b.onclick = () => dlg.close()),
+          );
+        }
       }
 
       let s5DedState = {

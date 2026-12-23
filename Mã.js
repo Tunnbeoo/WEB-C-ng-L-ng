@@ -794,17 +794,82 @@ function DQ_BAT_CAP_NHAT_MOI_GIO() {
     "Đã bật cập nhật nguồn mỗi giờ. Không thay đổi bảng lương đã chốt.",
   );
 }
+function dqGetAlertAutoConfig_() {
+  const raw = JSON.parse(
+    PropertiesService.getScriptProperties().getProperty("DQ_ALERT_AUTO_CONFIG") ||
+      "null",
+  );
+  const o = raw && typeof raw === "object" ? raw : {};
+  const hr = Number(o.hour);
+  const sev = String(o.minSeverity || "high").trim().toLowerCase();
+  return {
+    enabled: o.enabled !== false,
+    hour: Number.isInteger(hr) && hr >= 0 && hr <= 23 ? hr : 8,
+    silentWhenZero: o.silentWhenZero !== false,
+    minSeverity: ["critical", "high", "medium"].includes(sev) ? sev : "high",
+    zaloCampaignId: String(o.zaloCampaignId || "").trim(),
+    zaloRecipientIds: Array.isArray(o.zaloRecipientIds)
+      ? o.zaloRecipientIds.map((x) => String(x || "").trim()).filter(Boolean)
+      : [],
+    emailTo: String(o.emailTo || "").trim(),
+    includeSheetsCheck: o.includeSheetsCheck !== false,
+  };
+}
+function dqSaveAlertAutoConfig_(input) {
+  const prev = dqGetAlertAutoConfig_();
+  const o = input && typeof input === "object" ? input : {};
+  const hr = Number(o.hour !== undefined ? o.hour : prev.hour);
+  const sev = String(o.minSeverity !== undefined ? o.minSeverity : prev.minSeverity)
+    .trim()
+    .toLowerCase();
+  const next = {
+    enabled: o.enabled !== undefined ? Boolean(o.enabled) : prev.enabled,
+    hour: Number.isInteger(hr) && hr >= 0 && hr <= 23 ? hr : prev.hour,
+    silentWhenZero:
+      o.silentWhenZero !== undefined
+        ? Boolean(o.silentWhenZero)
+        : prev.silentWhenZero,
+    minSeverity: ["critical", "high", "medium"].includes(sev)
+      ? sev
+      : prev.minSeverity,
+    zaloCampaignId:
+      o.zaloCampaignId !== undefined
+        ? String(o.zaloCampaignId || "").trim()
+        : prev.zaloCampaignId,
+    zaloRecipientIds:
+      o.zaloRecipientIds !== undefined
+        ? (Array.isArray(o.zaloRecipientIds) ? o.zaloRecipientIds : [])
+            .map((x) => String(x || "").trim())
+            .filter(Boolean)
+        : prev.zaloRecipientIds,
+    emailTo:
+      o.emailTo !== undefined ? String(o.emailTo || "").trim() : prev.emailTo,
+    includeSheetsCheck:
+      o.includeSheetsCheck !== undefined
+        ? Boolean(o.includeSheetsCheck)
+        : prev.includeSheetsCheck,
+  };
+  PropertiesService.getScriptProperties().setProperty(
+    "DQ_ALERT_AUTO_CONFIG",
+    JSON.stringify(next),
+  );
+  if (typeof ScriptApp !== "undefined" && next.hour !== prev.hour) {
+    try {
+      ScriptApp.getProjectTriggers()
+        .filter((t) => t.getHandlerFunction() === "DQ_KIEM_TRA_DINH_KY_HANG_NGAY")
+        .forEach((t) => ScriptApp.deleteTrigger(t));
+      ScriptApp.newTrigger("DQ_KIEM_TRA_DINH_KY_HANG_NGAY")
+        .timeBased()
+        .everyDays(1)
+        .atHour(next.hour)
+        .create();
+    } catch (e) {}
+  }
+  return next;
+}
 function DQ_KIEM_TRA_DINH_KY_HANG_NGAY() {
   try {
-    const health = dqSheetsHealthCheck_();
-    PropertiesService.getScriptProperties().setProperty(
-      "DQ_DAILY_HEALTH_STATUS",
-      JSON.stringify({
-        checkedAt: new Date().toISOString(),
-        okCount: (health?.sources || []).filter((s) => s.connected).length,
-        totalCount: (health?.sources || []).length,
-      }),
-    );
+    return DQWEB.dispatchAutoAlerts({ source: "daily_trigger", useLock: true });
   } catch (e) {
     PropertiesService.getScriptProperties().setProperty(
       "DQ_DAILY_HEALTH_STATUS",
@@ -813,11 +878,13 @@ function DQ_KIEM_TRA_DINH_KY_HANG_NGAY() {
         error: String(e.message || e),
       }),
     );
+    return { ok: false, error: String(e.message || e) };
   }
 }
 function DQ_KHOI_TAO_TRIGGERS() {
   const existing = ScriptApp.getProjectTriggers();
   const created = [];
+  const autoHour = dqGetAlertAutoConfig_().hour;
   if (!existing.some((t) => t.getHandlerFunction() === "DQ_CAP_NHAT_MOI_GIO")) {
     ScriptApp.newTrigger("DQ_CAP_NHAT_MOI_GIO")
       .timeBased()
@@ -829,7 +896,7 @@ function DQ_KHOI_TAO_TRIGGERS() {
     ScriptApp.newTrigger("DQ_KIEM_TRA_DINH_KY_HANG_NGAY")
       .timeBased()
       .everyDays(1)
-      .atHour(6)
+      .atHour(autoHour)
       .create();
     created.push("DQ_KIEM_TRA_DINH_KY_HANG_NGAY");
   }
@@ -5093,6 +5160,452 @@ const DQWEB = (() => {
       alerts,
     };
   }
+  function dqBuildDailyAnomalyReport_(d, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const cfg = dqGetAlertAutoConfig_();
+    const minSev = ["critical", "high", "medium"].includes(
+      String(o.minSeverity || cfg.minSeverity).toLowerCase(),
+    )
+      ? String(o.minSeverity || cfg.minSeverity).toLowerCase()
+      : "high";
+    const includeSheetsCheck = o.includeSheetsCheck !== false;
+    const uAccess = {
+      isGlobal: true,
+      branches: DQ_BRANCHES.slice(),
+      teamScope: "all",
+    };
+    const baseRes = dqComputeAlerts_(d, uAccess, { includeSheetsCheck });
+    const alertMap = new Map();
+    const pushItem = (item) => {
+      if (!item || !item.id || alertMap.has(item.id)) return;
+      alertMap.set(item.id, item);
+    };
+    (baseRes?.alerts || []).forEach(pushItem);
+
+    // Trùng ID / cùng tên khác ID
+    try {
+      const mergeRes = dqScanMergeCandidates_(d, uAccess, {});
+      for (const c of mergeRes?.candidates || []) {
+        pushItem({
+          id: "duplicate_id_candidate|" + c.sourceKey + "|" + c.targetKey,
+          category: "duplicate_or_conflict",
+          rule: "duplicate_id_candidate",
+          severity: "high",
+          title: "Nghi ngờ trùng ID: " + (c.name || c.sourceKey),
+          detail:
+            (c.branch || "") +
+            ": " +
+            c.sourceKey +
+            " ↔ " +
+            c.targetKey,
+          branch: c.branch || "",
+          employeeKey: c.targetKey || c.sourceKey || "",
+          period: "",
+          targetTab: "payroll",
+          targetId: c.targetKey || "",
+        });
+      }
+    } catch (e) {}
+
+    // Thiếu giờ vào/ra & lệch hồ sơ OL/FT trên các kỳ chưa chốt
+    const profileEmpMap = new Map();
+    for (const [egKey, eg] of Object.entries(d.employeeGroups || {})) {
+      if (!eg || !eg.employment) continue;
+      profileEmpMap.set(egKey, String(eg.employment).toUpperCase());
+    }
+    for (const g of dqEmployeeGroups_(d)) {
+      if (!g || !g.key) continue;
+      if (g.employment && !profileEmpMap.has(g.key)) {
+        profileEmpMap.set(g.key, String(g.employment).toUpperCase());
+      }
+    }
+    for (const [spKey, sp] of Object.entries(d.salaryProfiles || {})) {
+      if (!sp || profileEmpMap.has(spKey)) continue;
+      const empCode =
+        sp.employment ||
+        (sp.type === "hourly"
+          ? "PT"
+          : sp.ftKind === "stay" || Number(sp.hoursPerDay) >= 12
+            ? "OL"
+            : sp.type === "monthly"
+              ? "FT"
+              : "");
+      if (empCode) profileEmpMap.set(spKey, String(empCode).toUpperCase());
+    }
+
+    const missPunchAgg = new Map();
+    const olFtMismatchAgg = new Map();
+    for (const [bKey, batch] of Object.entries(d.batches || {})) {
+      if (!batch || batch.locked) continue;
+      const bPeriod = String(batch.period || bKey.split("|")[0] || "").trim();
+      const bBranch = String(batch.branch || bKey.split("|")[1] || "").trim();
+      for (const row of batch.rows || []) {
+        if (!row) continue;
+        const rawId = String(
+          row.employeeKey || row.key || row.employeeId || "",
+        ).trim();
+        if (!rawId) continue;
+        const rawKey = rawId.includes("|")
+          ? rawId
+          : bBranch
+            ? bBranch + "|" + rawId
+            : rawId;
+        const empKey =
+          typeof dqResolveEmployeeAlias_ === "function"
+            ? dqResolveEmployeeAlias_(d, rawKey)
+            : rawKey;
+        const empName = String(row.name || row.employeeName || empKey);
+        const noteStr = String(row.note || "");
+        const hasIn = Boolean(String(row.in || "").trim());
+        const hasOut = Boolean(String(row.out || "").trim());
+        if (/Thiếu giờ (vào|ra)/i.test(noteStr) || hasIn !== hasOut) {
+          const mk = bPeriod + "|" + empKey;
+          const prev = missPunchAgg.get(mk) || {
+            branch: bBranch,
+            period: bPeriod,
+            employeeKey: empKey,
+            name: empName,
+            count: 0,
+            dates: [],
+          };
+          prev.count++;
+          if (row.date && prev.dates.length < 3) prev.dates.push(String(row.date));
+          missPunchAgg.set(mk, prev);
+        }
+        const profEmp = profileEmpMap.get(empKey) || "";
+        const rowPos = String(row.positionCode || row.workType || "")
+          .trim()
+          .toUpperCase();
+        if (
+          (profEmp === "OL" && rowPos === "FT") ||
+          (profEmp === "FT" && rowPos === "OL")
+        ) {
+          const okKey = bPeriod + "|" + empKey;
+          const prev = olFtMismatchAgg.get(okKey) || {
+            branch: bBranch,
+            period: bPeriod,
+            employeeKey: empKey,
+            name: empName,
+            profEmp,
+            rowPos,
+            count: 0,
+          };
+          prev.count++;
+          olFtMismatchAgg.set(okKey, prev);
+        }
+      }
+    }
+    for (const m of missPunchAgg.values()) {
+      pushItem({
+        id: "missing_punch_time|" + m.period + "|" + m.employeeKey,
+        category: "missing_attendance",
+        rule: "missing_punch_time",
+        severity: "high",
+        title: "Thiếu giờ vào/ra: " + m.name + " (" + m.period + ")",
+        detail:
+          m.branch +
+          ": " +
+          m.count +
+          " ngày thiếu lượt quẹt" +
+          (m.dates.length ? " (" + m.dates.join(", ") + ")" : ""),
+        branch: m.branch,
+        employeeKey: m.employeeKey,
+        period: m.period,
+        targetTab: "payroll",
+        targetId: m.employeeKey,
+      });
+    }
+    for (const m of olFtMismatchAgg.values()) {
+      pushItem({
+        id: "ol_ft_mismatch|" + m.period + "|" + m.employeeKey,
+        category: "payroll_mismatch",
+        rule: "ol_ft_mismatch",
+        severity: "high",
+        title: "Lệch hồ sơ OL/FT: " + m.name + " (" + m.period + ")",
+        detail:
+          m.branch +
+          ": Hồ sơ " +
+          m.profEmp +
+          " nhưng " +
+          m.count +
+          " dòng công đang tính " +
+          m.rowPos,
+        branch: m.branch,
+        employeeKey: m.employeeKey,
+        period: m.period,
+        targetTab: "payroll",
+        targetId: m.employeeKey,
+      });
+    }
+
+    const allowedSev =
+      minSev === "critical"
+        ? new Set(["critical"])
+        : minSev === "medium"
+          ? new Set(["critical", "high", "medium"])
+          : new Set(["critical", "high"]);
+    const sevRank = { critical: 0, high: 1, medium: 2, low: 3 };
+    const items = [...alertMap.values()]
+      .filter((a) => allowedSev.has(a.severity))
+      .sort((a, b) => {
+        const dr = (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9);
+        if (dr !== 0) return dr;
+        return String(a.id).localeCompare(String(b.id));
+      });
+    const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const it of items) {
+      if (Object.prototype.hasOwnProperty.call(bySeverity, it.severity)) {
+        bySeverity[it.severity]++;
+      }
+    }
+    const vnDate = new Date(Date.now() + 7 * 3600000)
+      .toISOString()
+      .slice(0, 10);
+    const sevLabel = {
+      critical: "NGHIÊM TRỌNG",
+      high: "CAO",
+      medium: "TRUNG BÌNH",
+      low: "THẤP",
+    };
+    const lines = [
+      "[Đồng Quê] Cảnh báo tự động ngày " +
+        vnDate +
+        " (" +
+        items.length +
+        " vấn đề)",
+    ];
+    items.slice(0, 10).forEach((it, idx) => {
+      lines.push(
+        idx +
+          1 +
+          ". [" +
+          (sevLabel[it.severity] || it.severity) +
+          "] " +
+          it.title +
+          (it.detail ? " — " + it.detail : ""),
+      );
+    });
+    if (items.length > 10) {
+      lines.push("... và " + (items.length - 10) + " cảnh báo khác trên Web.");
+    }
+    let summaryText = lines.join("\n");
+    if (summaryText.length > 1650) {
+      summaryText = summaryText.slice(0, 1620) + "\n...(xem thêm trên Web)";
+    }
+    return {
+      checkedAt: new Date().toISOString(),
+      minSeverity: minSev,
+      totalIssues: items.length,
+      bySeverity,
+      items,
+      subject:
+        "[Đồng Quê] Cảnh báo tự động: " +
+        items.length +
+        " vấn đề cần kiểm tra (" +
+        vnDate +
+        ")",
+      summaryText,
+    };
+  }
+  function dqDispatchAutoAlerts_(opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const cfg = dqGetAlertAutoConfig_();
+    if (!cfg.enabled && !o.forceRun) {
+      return { ok: true, skipped: true, reason: "disabled" };
+    }
+    const p = props();
+    let health = null;
+    if (cfg.includeSheetsCheck) {
+      try {
+        health = dqSheetsHealthCheck_();
+      } catch (e) {}
+    }
+    const d0 = load();
+    const report = dqBuildDailyAnomalyReport_(d0, {
+      includeSheetsCheck: cfg.includeSheetsCheck,
+      minSeverity: cfg.minSeverity,
+    });
+    const okCount = (health?.sources || []).filter((s) => s.connected).length;
+    const totalCount = (health?.sources || []).length;
+    const healthPayload = {
+      checkedAt: report.checkedAt,
+      okCount,
+      totalCount,
+      totalIssues: report.totalIssues,
+      bySeverity: report.bySeverity,
+      source: o.source || "manual",
+    };
+
+    if (report.totalIssues === 0 && cfg.silentWhenZero && !o.forceSend) {
+      healthPayload.channels = {
+        zalo: { sent: false, reason: "silent_zero" },
+        email: { sent: false, reason: "silent_zero" },
+        web: { sent: false, reason: "silent_zero" },
+      };
+      p.setProperty("DQ_DAILY_HEALTH_STATUS", JSON.stringify(healthPayload));
+      return {
+        ok: true,
+        silent: true,
+        totalIssues: 0,
+        report,
+        channels: healthPayload.channels,
+      };
+    }
+
+    const vnDate = new Date(Date.now() + 7 * 3600000)
+      .toISOString()
+      .slice(0, 10);
+    const subjectToSend =
+      report.totalIssues > 0
+        ? report.subject
+        : "[Đồng Quê] Kiểm tra thông báo tự động (0 lỗi · " + vnDate + ")";
+    const textToSend =
+      report.totalIssues > 0
+        ? report.summaryText
+        : "[Đồng Quê] Kiểm tra thủ công ngày " +
+          vnDate +
+          ": Hệ thống ổn định, hiện có 0 cảnh báo mức " +
+          cfg.minSeverity +
+          " trở lên.";
+
+    const channels = {
+      zalo: { sent: false, reason: "not_run" },
+      email: { sent: false, reason: "not_needed" },
+      web: { sent: false, reason: "not_run" },
+    };
+
+    // 1. Ưu tiên #1: Zalo (Laptop Agent)
+    const paired = !!p.getProperty("DQ_ZALO_KEY_HASH");
+    const snap = JSON.parse(p.getProperty("DQ_ZALO_SNAPSHOT") || "null");
+    const zaloOnline =
+      paired &&
+      snap &&
+      snap.at &&
+      Date.now() - Date.parse(snap.at) <= 90000;
+    if (!paired) {
+      channels.zalo = { sent: false, reason: "not_paired" };
+    } else if (!zaloOnline) {
+      channels.zalo = { sent: false, reason: "offline" };
+    } else if (cfg.zaloRecipientIds.length > 0) {
+      const cmd = {
+        id: Utilities.getUuid(),
+        at: new Date().toISOString(),
+        actor: o.source || "auto_alerts",
+        campaignId: "auto-" + Utilities.getUuid().slice(0, 8),
+        kind: "create",
+        payload: {
+          name: "Cảnh báo tự động " + vnDate,
+          message: textToSend.slice(0, 1700),
+          recipientIds: cfg.zaloRecipientIds,
+          sendNow: true,
+        },
+        status: "queued",
+        detail: "Cảnh báo tự động chờ laptop gửi.",
+      };
+      p.setProperty("DQ_ZALO_CMD_" + cmd.id, JSON.stringify(cmd));
+      channels.zalo = {
+        sent: true,
+        mode: "create",
+        id: cmd.id,
+        recipients: cfg.zaloRecipientIds.length,
+      };
+    } else if (
+      cfg.zaloCampaignId &&
+      Array.isArray(snap.campaigns) &&
+      snap.campaigns.some((c) => c.id === cfg.zaloCampaignId)
+    ) {
+      const cmd = {
+        id: Utilities.getUuid(),
+        at: new Date().toISOString(),
+        actor: o.source || "auto_alerts",
+        campaignId: cfg.zaloCampaignId,
+        kind: "sendNow",
+        payload: { message: textToSend.slice(0, 1700) },
+        status: "queued",
+        detail: "Cảnh báo tự động chờ laptop gửi.",
+      };
+      p.setProperty("DQ_ZALO_CMD_" + cmd.id, JSON.stringify(cmd));
+      channels.zalo = {
+        sent: true,
+        mode: "sendNow",
+        id: cmd.id,
+        campaignId: cfg.zaloCampaignId,
+      };
+    } else {
+      channels.zalo = { sent: false, reason: "no_target" };
+    }
+
+    // 2. Ưu tiên #3: Email dự phòng khi Zalo offline hoặc không gửi được
+    if (!channels.zalo.sent || o.testEmail === true) {
+      let emailTo = cfg.emailTo;
+      if (!emailTo && typeof Session !== "undefined" && Session.getEffectiveUser) {
+        try {
+          emailTo = String(Session.getEffectiveUser().getEmail() || "").trim();
+        } catch (e) {}
+      }
+      if (!emailTo) {
+        channels.email = { sent: false, reason: "no_email_to" };
+      } else if (
+        typeof MailApp === "undefined" ||
+        typeof MailApp.sendEmail !== "function"
+      ) {
+        channels.email = { sent: false, reason: "mailapp_unavailable" };
+      } else {
+        try {
+          MailApp.sendEmail(emailTo, subjectToSend, textToSend);
+          channels.email = {
+            sent: true,
+            fallback: !channels.zalo.sent,
+            to: emailTo,
+          };
+        } catch (e) {
+          channels.email = {
+            sent: false,
+            reason: String(e?.message || e || "mail_error"),
+          };
+        }
+      }
+    }
+
+    // 3. Ưu tiên #4: Luôn ghi vào chuông thông báo Web/Mobile
+    const writeNotice = () => {
+      const dbWrite = load();
+      addWebNotice(dbWrite, "admin", subjectToSend, textToSend.slice(0, 800), {
+        tab: "alerts",
+      });
+      if (dbWrite.notifications.length > 150) {
+        dbWrite.notifications = dbWrite.notifications.slice(-150);
+      }
+      write(dbWrite);
+    };
+    if (o.useLock !== false && typeof LockService !== "undefined") {
+      const lk = LockService.getScriptLock();
+      if (lk.tryLock(10000)) {
+        try {
+          writeNotice();
+          channels.web = { sent: true };
+        } finally {
+          if (lk.hasLock()) lk.releaseLock();
+        }
+      } else {
+        channels.web = { sent: false, reason: "lock_busy" };
+      }
+    } else {
+      writeNotice();
+      channels.web = { sent: true };
+    }
+
+    healthPayload.lastNotifiedAt = new Date().toISOString();
+    healthPayload.channels = channels;
+    p.setProperty("DQ_DAILY_HEALTH_STATUS", JSON.stringify(healthPayload));
+    return {
+      ok: true,
+      silent: false,
+      totalIssues: report.totalIssues,
+      report,
+      channels,
+    };
+  }
   function safe(u) {
     const access = dqResolveUserAccess_(u);
     return {
@@ -5146,8 +5659,12 @@ const DQWEB = (() => {
     const isHrProfileRead =
       action === "/api/admin/hr/profile" &&
       !(payload && payload.profile && typeof payload.profile === "object");
+    const isAlertAutoRead =
+      action === "/api/admin/alerts/auto-config" &&
+      !(payload && payload.save === true);
     if (
       isHrProfileRead ||
+      isAlertAutoRead ||
       [
         "/api/status",
         "/api/challenge",
@@ -5758,7 +6275,8 @@ const DQWEB = (() => {
         "/api/admin/zalo/state",
       ].includes(action) ||
       (action === "/api/admin/hr/profile" &&
-        !(b && b.profile && typeof b.profile === "object"))
+        !(b && b.profile && typeof b.profile === "object")) ||
+      (action === "/api/admin/alerts/auto-config" && !(b && b.save === true))
     )
       release();
     if (action.startsWith("/api/admin/zalo/")) {
@@ -5809,6 +6327,40 @@ const DQWEB = (() => {
     if (action === "/api/admin/alerts") {
       requirePerm("canViewAlerts", "Bạn không có quyền xem trung tâm cảnh báo.");
       return dqComputeAlerts_(d, uAccess, b);
+    }
+    if (action === "/api/admin/alerts/auto-config") {
+      ensure(
+        uAccess.isGlobal || uAccess.permissions.canManageZalo,
+        "Bạn không có quyền cấu hình tự động báo.",
+      );
+      if (b && b.save === true) {
+        const nextCfg = dqSaveAlertAutoConfig_(b.config || b);
+        const lastRun = JSON.parse(
+          props().getProperty("DQ_DAILY_HEALTH_STATUS") || "null",
+        );
+        return { ok: true, config: nextCfg, lastRun, zalo: dqZaloState_() };
+      }
+      return {
+        ok: true,
+        config: dqGetAlertAutoConfig_(),
+        lastRun: JSON.parse(
+          props().getProperty("DQ_DAILY_HEALTH_STATUS") || "null",
+        ),
+        zalo: dqZaloState_(),
+      };
+    }
+    if (action === "/api/admin/alerts/auto-run") {
+      ensure(
+        uAccess.isGlobal || uAccess.permissions.canManageZalo,
+        "Bạn không có quyền chạy kiểm tra tự động báo.",
+      );
+      return dqDispatchAutoAlerts_({
+        source: "manual_test",
+        forceRun: true,
+        forceSend: b?.forceSend === true,
+        testEmail: b?.testEmail === true,
+        useLock: false,
+      });
     }
     if (action === "/api/admin/annual-salary") {
       requirePerm("canViewPayroll", "Bạn không có quyền xem tổng hợp lương năm.");
@@ -10888,7 +11440,12 @@ const DQWEB = (() => {
       });
     });
   }
-  return { call, callWithApiKey, syncPayrollRows };
+  return {
+    call,
+    callWithApiKey,
+    syncPayrollRows,
+    dispatchAutoAlerts: dqDispatchAutoAlerts_,
+  };
 })();
 
 function dqMigrationSeed_() {
@@ -50515,6 +51072,8 @@ function doPost(e) {
         "/api/admin/integrations/check",
         "/api/admin/audit",
         "/api/admin/alerts",
+        "/api/admin/alerts/auto-config",
+        "/api/admin/alerts/auto-run",
         "/api/admin/annual-salary",
         "/api/admin/scan-merge-candidates",
         "/api/admin/branch-revenue",

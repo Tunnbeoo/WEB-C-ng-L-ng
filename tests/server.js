@@ -4535,6 +4535,147 @@ function handleRpc(action, data = {}, token = "") {
       }
       return dqComputeAlerts(db, access, data);
     }
+    case "/api/admin/alerts/auto-config": {
+      const u = db.user || DEFAULT_ADMIN_USER;
+      const access = resolveUserAccess(u);
+      if (!access.isGlobal && !access.permissions?.canManageZalo) {
+        throw Object.assign(new Error("Bạn không có quyền cấu hình tự động báo."), { status: 403 });
+      }
+      const prev = db.alertAutoConfig || {
+        enabled: true,
+        hour: 8,
+        silentWhenZero: true,
+        minSeverity: "high",
+        zaloCampaignId: "",
+        zaloRecipientIds: [],
+        emailTo: "",
+        includeSheetsCheck: true,
+      };
+      if (data && data.save === true) {
+        const o = data.config && typeof data.config === "object" ? data.config : data;
+        const hr = Number(o.hour !== undefined ? o.hour : prev.hour);
+        const sev = String(o.minSeverity !== undefined ? o.minSeverity : prev.minSeverity).trim().toLowerCase();
+        db.alertAutoConfig = {
+          enabled: o.enabled !== undefined ? Boolean(o.enabled) : prev.enabled,
+          hour: Number.isInteger(hr) && hr >= 0 && hr <= 23 ? hr : prev.hour,
+          silentWhenZero: o.silentWhenZero !== undefined ? Boolean(o.silentWhenZero) : prev.silentWhenZero,
+          minSeverity: ["critical", "high", "medium"].includes(sev) ? sev : prev.minSeverity,
+          zaloCampaignId: o.zaloCampaignId !== undefined ? String(o.zaloCampaignId || "").trim() : prev.zaloCampaignId,
+          zaloRecipientIds: o.zaloRecipientIds !== undefined
+            ? (Array.isArray(o.zaloRecipientIds) ? o.zaloRecipientIds : []).map((x) => String(x || "").trim()).filter(Boolean)
+            : prev.zaloRecipientIds,
+          emailTo: o.emailTo !== undefined ? String(o.emailTo || "").trim() : prev.emailTo,
+          includeSheetsCheck: o.includeSheetsCheck !== undefined ? Boolean(o.includeSheetsCheck) : prev.includeSheetsCheck,
+        };
+      } else {
+        db.alertAutoConfig = prev;
+      }
+      return {
+        ok: true,
+        config: db.alertAutoConfig,
+        lastRun: db.alertAutoLastRun || null,
+        zalo: db.mockZaloState || { paired: false, snapshot: null, commands: [] },
+      };
+    }
+    case "/api/admin/alerts/auto-run": {
+      const u = db.user || DEFAULT_ADMIN_USER;
+      const access = resolveUserAccess(u);
+      if (!access.isGlobal && !access.permissions?.canManageZalo) {
+        throw Object.assign(new Error("Bạn không có quyền chạy kiểm tra tự động báo."), { status: 403 });
+      }
+      const cfg = db.alertAutoConfig || {
+        enabled: true,
+        hour: 8,
+        silentWhenZero: true,
+        minSeverity: "high",
+        zaloCampaignId: "",
+        zaloRecipientIds: [],
+        emailTo: "",
+        includeSheetsCheck: true,
+      };
+      const baseRes = dqComputeAlerts(db, access, { includeSheetsCheck: cfg.includeSheetsCheck });
+      const alertMap = new Map();
+      (baseRes?.alerts || []).forEach((it) => { if (it?.id && !alertMap.has(it.id)) alertMap.set(it.id, it); });
+      const mergeRes = dqScanMergeCandidates(db, {});
+      for (const c of mergeRes?.candidates || []) {
+        const id = "duplicate_id_candidate|" + c.sourceKey + "|" + c.targetKey;
+        if (!alertMap.has(id)) {
+          alertMap.set(id, {
+            id,
+            category: "duplicate_or_conflict",
+            rule: "duplicate_id_candidate",
+            severity: "high",
+            title: "Nghi ngờ trùng ID: " + (c.name || c.sourceKey),
+            detail: (c.branch || "") + ": " + c.sourceKey + " ↔ " + c.targetKey,
+            branch: c.branch || "",
+            employeeKey: c.targetKey || c.sourceKey || "",
+          });
+        }
+      }
+      const allowedSev = cfg.minSeverity === "critical"
+        ? new Set(["critical"])
+        : cfg.minSeverity === "medium"
+          ? new Set(["critical", "high", "medium"])
+          : new Set(["critical", "high"]);
+      const items = [...alertMap.values()].filter((a) => allowedSev.has(a.severity));
+      const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
+      items.forEach((it) => { if (bySeverity[it.severity] !== undefined) bySeverity[it.severity]++; });
+      const vnDate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      const report = {
+        checkedAt: new Date().toISOString(),
+        minSeverity: cfg.minSeverity,
+        totalIssues: items.length,
+        bySeverity,
+        items,
+        subject: "[Đồng Quê] Cảnh báo tự động: " + items.length + " vấn đề cần kiểm tra (" + vnDate + ")",
+        summaryText: items.length
+          ? "[Đồng Quê] Cảnh báo tự động ngày " + vnDate + " (" + items.length + " vấn đề)\n" + items.slice(0, 5).map((x, i) => (i + 1) + ". " + x.title).join("\n")
+          : "[Đồng Quê] Kiểm tra thủ công ngày " + vnDate + ": Hệ thống ổn định (0 cảnh báo).",
+      };
+      if (items.length === 0 && cfg.silentWhenZero && !(data && data.forceSend === true)) {
+        const silentChannels = {
+          zalo: { sent: false, reason: "silent_zero" },
+          email: { sent: false, reason: "silent_zero" },
+          web: { sent: false, reason: "silent_zero" },
+        };
+        db.alertAutoLastRun = { checkedAt: report.checkedAt, okCount: 3, totalCount: 3, totalIssues: 0, bySeverity, channels: silentChannels };
+        return { ok: true, silent: true, totalIssues: 0, report, channels: silentChannels };
+      }
+      const zaloState = db.mockZaloState || { paired: false, snapshot: null };
+      const zaloOnline = Boolean(zaloState.paired && zaloState.snapshot?.at && Date.now() - Date.parse(zaloState.snapshot.at) <= 90000);
+      const channels = {
+        zalo: zaloOnline && (cfg.zaloRecipientIds.length || cfg.zaloCampaignId)
+          ? { sent: true, mode: cfg.zaloRecipientIds.length ? "create" : "sendNow" }
+          : { sent: false, reason: !zaloState.paired ? "not_paired" : !zaloOnline ? "offline" : "no_target" },
+        email: { sent: false, reason: "not_needed" },
+        web: { sent: true },
+      };
+      if (!channels.zalo.sent || (data && data.testEmail === true)) {
+        channels.email = cfg.emailTo
+          ? { sent: true, fallback: !channels.zalo.sent, to: cfg.emailTo }
+          : { sent: false, reason: "no_email_to" };
+      }
+      db.notifications = db.notifications || [];
+      db.notifications.push({
+        id: "notice-auto-" + Date.now(),
+        target: "admin",
+        title: report.subject,
+        message: report.summaryText,
+        ref: { tab: "alerts" },
+        at: new Date().toISOString(),
+        readBy: [],
+      });
+      db.alertAutoLastRun = {
+        checkedAt: report.checkedAt,
+        lastNotifiedAt: new Date().toISOString(),
+        okCount: 3,
+        totalCount: 3,
+        totalIssues: items.length,
+        bySeverity,
+        channels,
+      };
+      return { ok: true, silent: false, totalIssues: items.length, report, channels };
+    }
     case "/api/admin/annual-salary": {
       const u = db.user || DEFAULT_ADMIN_USER;
       const access = resolveUserAccess(u);
