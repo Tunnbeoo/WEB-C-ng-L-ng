@@ -1,5 +1,15 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-25] — Doanh thu đủ ngày + tự động cập nhật 1h, Tự động đăng nhập Zalo & Tích hợp trọn vẹn `Auto gửi` vào Web
+- **Doanh thu (`Mã.js`, `Index.html`, `tests/server.js`)**:
+  - Thêm `dqParseRevenueDate_()` hỗ trợ `Date` gốc Google Sheets và mọi định dạng `d/m/yyyy`, `dd/mm/yyyy`, `yyyy-mm-dd`, `dd-mm-yyyy`, `dd.mm.yyyy`, `d/m/yy`; tính `total = rawTotal || (cash + hkd + transfer)`, gộp trùng và sắp xếp tăng dần; áp dụng chung cho `dqRevenueData_()` và `dqMonthRows_()` (`COGS ngày`).
+  - Nâng cấp `DQ_CAP_NHAT_MOI_GIO()` làm mới đồng thời `COGS ngày` và `dqRevenueData_(true)` mỗi 1 giờ (`CacheService` TTL `3600s`), bổ sung `/api/admin/revenue/setup-hourly`.
+  - Bỏ giới hạn `daily.slice(-60)` trên biểu đồ doanh thu `Index.html`, hiển thị số ngày đã có / tổng ngày trong tháng, thêm nút `Cập nhật ngay`, `Bật tự động mỗi 1h` và timer tự động làm mới mỗi `1 giờ` (`dqEnsureRevenueHourlyTimer_`).
+- **Tự động đăng nhập Zalo & Tích hợp `Auto gửi` (`Auto gửi/server.mjs`, `Auto gửi/cloud-bridge.mjs`, `Mã.js`, `Index.html`, `tests/server.js`)**:
+  - Bổ sung tự động kết nối lại theo backoff (`15s..5m`), watchdog 5 phút tự khôi phục phiên `session.dpapi`, tự làm mới cookie mỗi 30 phút, tự kết nối lại trước khi gửi tin, và cài `AutoGuiZalo_AutoStart.vbs` vào Windows Startup để chạy nền tự động.
+  - Mở rộng `cloud-bridge` đồng bộ tất cả lịch (`work-schedule`, `salary-advance`, lịch tự tạo) và luồng QR riêng qua `CacheService` (`DQ_ZALO_QR`); hỗ trợ đầy đủ thao tác từ Web (`reconnect`, `loginQr`, `checkGroup`, `create`, `save`, `delete`, `sendNow`), 4 kiểu lặp (`weekly`, `daily`, `monthly`, `once`), thêm/sửa/xóa nhóm nhận và quét QR trực tiếp trong Web Công Lương.
+- **Kiểm thử**: Thêm `tests/revenue-zalo-integration.test.js` (`4/4` PASS), `Auto gửi` tests (`19/19` PASS), toàn bộ `18/18` suites `tests/*.test.js` PASS (`0` failed).
+
 ## [2026-12-23] — Hệ thống tự động báo cảnh báo GAS (`Zalo → Email → Web/Mobile`) & Antigravity Automation kiểm tra sức khỏe hàng ngày
 - **GAS Auto-Alert Engine (`Mã.js`)**:
   - Thêm `dqGetAlertAutoConfig_()`, `dqSaveAlertAutoConfig_()`, `dqBuildDailyAnomalyReport_()` (quét cảnh báo hệ thống, trùng ID, thiếu giờ vào/ra, lệch hồ sơ `OL/FT` trên các kỳ chưa chốt và kết nối Google Sheets) và `dqDispatchAutoAlerts_()` theo chuỗi dự phòng: **1. Zalo (`DQ_ZALO_CMD_*`) → 2. Email dự phòng (`MailApp.sendEmail` khi Zalo offline) → 3. Chuông Web/Mobile (`addWebNotice`)**, giữ im lặng khi `0` lỗi (`silentWhenZero: true`).

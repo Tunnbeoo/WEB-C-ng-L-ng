@@ -5729,16 +5729,132 @@ function handleRpc(action, data = {}, token = "") {
         message: "Chưa có thông số kết nối thực tế — bỏ qua an toàn, không lỗi.",
       };
     }
-    case "/api/admin/zalo/state":
-      return { paired: false, snapshot: null, commands: [] };
+    case "/api/admin/zalo/state": {
+      if (!db._zaloMock) {
+        db._zaloMock = {
+          paired: true,
+          qr: null,
+          snapshot: {
+            at: new Date().toISOString(),
+            connected: true,
+            loginBusy: false,
+            sessionSaved: true,
+            autoReconnect: true,
+            accountId: "demo-zalo-01",
+            connectionText: "Đã đăng nhập tài khoản cá nhân (tự động duy trì phiên)",
+            problem: "",
+            groups: {
+              "https://zalo.me/g/llmrprpzoybqujpvxapv": { id: "g1", name: "Đồng Quê Cây Trâm" },
+              "https://zalo.me/g/zvelvy153": { id: "g2", name: "Đồng Quê LVT" },
+            },
+            campaigns: [
+              {
+                id: "work-schedule",
+                name: "Đăng ký lịch làm việc",
+                message: "@ALL a gửi các bạn link đăng kí lịch nha, thứ 7 22h a sẽ chốt lịch",
+                mentionAll: true,
+                mode: "weekly",
+                days: [4],
+                time: "21:30",
+                monthDay: 19,
+                date: "",
+                enabled: true,
+                revision: 1,
+                nextRun: new Date(Date.now() + 86400000).toISOString(),
+                recipients: [
+                  { id: "group-1", label: "Cây Trâm", groupLink: "https://zalo.me/g/llmrprpzoybqujpvxapv", formLink: "https://forms.gle/Zjovybfqr48sYxqz5", enabled: true },
+                  { id: "group-2", label: "LVT", groupLink: "https://zalo.me/g/zvelvy153", formLink: "https://docs.google.com/forms/d/e/demo/viewform", enabled: true },
+                ],
+              },
+              {
+                id: "salary-advance",
+                name: "Ứng lương",
+                message: "@ALL a gửi các bạn link đăng kí ứng lương nha, 22h ngày 23 chốt danh sách",
+                mentionAll: true,
+                mode: "monthly",
+                days: [4],
+                time: "22:00",
+                monthDay: 19,
+                date: "",
+                enabled: true,
+                revision: 1,
+                nextRun: new Date(Date.now() + 5 * 86400000).toISOString(),
+                recipients: [
+                  { id: "sa-1", label: "Cây Trâm", groupLink: "https://zalo.me/g/llmrprpzoybqujpvxapv", formLink: "https://docs.google.com/forms/d/demo-nvk/edit", enabled: true },
+                  { id: "sa-2", label: "LVT", groupLink: "https://zalo.me/g/zvelvy153", formLink: "https://docs.google.com/forms/d/demo-lvt/edit", enabled: true },
+                ],
+              },
+            ],
+            history: [
+              { at: new Date(Date.now() - 3600000).toISOString(), campaignId: "work-schedule", label: "Đồng Quê Cây Trâm", status: "sent", detail: "Zalo đã xác nhận gửi tin nhắn." },
+            ],
+          },
+          commands: [],
+        };
+      }
+      db._zaloMock.snapshot.at = new Date().toISOString();
+      return db._zaloMock;
+    }
+    case "/api/admin/zalo/pair":
+      return { secret: "a".repeat(72) };
+    case "/api/admin/zalo/command": {
+      if (!db._zaloMock) handleRpc("/api/admin/zalo/state", {}, sessionToken);
+      const zm = db._zaloMock;
+      const cmdId = "cmd_" + Date.now();
+      const kind = String(data?.kind || "");
+      let detail = "Đã áp dụng trên máy gửi (local mock).";
+      if (kind === "reconnect") {
+        zm.snapshot.connected = true;
+        zm.qr = null;
+        detail = "Đã tự động kết nối lại Zalo thành công.";
+      } else if (kind === "loginQr") {
+        zm.snapshot.connected = false;
+        zm.qr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        detail = "Đang tạo mã QR Zalo — quét ngay trên Web.";
+      } else if (kind === "checkGroup") {
+        detail = "Đã xác minh nhóm Zalo thành công.";
+      } else if (kind === "save") {
+        const idx = zm.snapshot.campaigns.findIndex((c) => c.id === data.campaignId);
+        if (idx >= 0) {
+          zm.snapshot.campaigns[idx] = {
+            ...zm.snapshot.campaigns[idx],
+            ...data.payload,
+            revision: (zm.snapshot.campaigns[idx].revision || 0) + 1,
+          };
+          detail = "Đã lưu lịch thành công.";
+        }
+      } else if (kind === "create") {
+        const newId = "web-" + Date.now().toString(36);
+        zm.snapshot.campaigns.push({
+          id: newId,
+          ...data.payload,
+          revision: 1,
+          nextRun: new Date(Date.now() + 86400000).toISOString(),
+        });
+        detail = "Đã tạo lịch mới.";
+      } else if (kind === "delete") {
+        zm.snapshot.campaigns = zm.snapshot.campaigns.filter((c) => c.id !== data.campaignId);
+        detail = "Đã xóa lịch.";
+      }
+      zm.commands.unshift({
+        id: cmdId,
+        at: new Date().toISOString(),
+        kind,
+        campaignId: data?.campaignId || "_system",
+        status: "done",
+        detail,
+      });
+      return { ok: true, id: cmdId };
+    }
     case "/api/admin/backup":
       return { ...db, exportedAt: new Date().toISOString() };
     case "/api/admin/overview":
       return { revenue: [], cogs: [] };
-    case "/api/admin/revenue": {
+    case "/api/admin/revenue":
+    case "/api/admin/revenue/setup-hourly": {
       const daily = [];
-      for (let m = 10; m <= 11; m++) {
-        const maxD = m === 11 ? 30 : 31;
+      for (let m = 10; m <= 12; m++) {
+        const maxD = m === 12 ? 25 : m === 11 ? 30 : 31;
         for (let d = 1; d <= maxD; d++) {
           const dt = `2026-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
           const base = 18000000 + ((d * 1370000 + m * 900000) % 9500000);
@@ -5757,8 +5873,21 @@ function handleRpc(action, data = {}, token = "") {
           total: chunk.reduce((s, x) => s + x.total, 0),
         });
       }
+      const nowIso = new Date().toISOString();
       return {
+        ok: true,
+        triggerCreated: action === "/api/admin/revenue/setup-hourly",
         sheetUrl: "https://docs.google.com/spreadsheets/d/local-mock-revenue",
+        checkedAt: nowIso,
+        autoRefreshSeconds: 3600,
+        hourlyStatus: {
+          state: "ok",
+          checkedAt: nowIso,
+          revCheckedAt: nowIso,
+          revDays: daily.length,
+          revLatestDate: daily[daily.length - 1].date,
+          message: "Lượt đọc tự động gần nhất thành công.",
+        },
         daily,
         weekly,
       };

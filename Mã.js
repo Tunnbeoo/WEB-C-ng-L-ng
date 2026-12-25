@@ -478,12 +478,66 @@ function dqMoney_(v) {
   const n = Number(String(v == null ? "" : v).replace(/[^\d-]/g, ""));
   return Number.isFinite(n) ? n : 0;
 }
+function dqParseRevenueDate_(raw, disp) {
+  if (raw instanceof Date && Number.isFinite(raw.getTime())) {
+    try {
+      return Utilities.formatDate(raw, "Asia/Ho_Chi_Minh", "yyyy-MM-dd");
+    } catch (e) {
+      const shifted = new Date(raw.getTime() + 7 * 3600000);
+      return shifted.toISOString().slice(0, 10);
+    }
+  }
+  const candidates = [disp, raw];
+  for (let i = 0; i < candidates.length; i++) {
+    const s = String(candidates[i] == null ? "" : candidates[i]).trim();
+    if (!s) continue;
+    let y = 0, mo = 0, d = 0;
+    const mIso = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:\b|T|\s|$)/);
+    const mDmy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:\b|\s|$)/);
+    if (mIso) {
+      y = Number(mIso[1]);
+      mo = Number(mIso[2]);
+      d = Number(mIso[3]);
+    } else if (mDmy) {
+      d = Number(mDmy[1]);
+      mo = Number(mDmy[2]);
+      y = Number(mDmy[3]);
+      if (y < 100) y += 2000;
+    } else {
+      continue;
+    }
+    if (y >= 2020 && y <= 2099 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      const check = new Date(Date.UTC(y, mo - 1, d));
+      if (
+        check.getUTCFullYear() === y &&
+        check.getUTCMonth() === mo - 1 &&
+        check.getUTCDate() === d
+      ) {
+        return (
+          String(y) +
+          "-" +
+          String(mo).padStart(2, "0") +
+          "-" +
+          String(d).padStart(2, "0")
+        );
+      }
+    }
+  }
+  return "";
+}
 function dqRevenueData_(forceRefresh = false) {
   const cacheKey = "dq_rev_ct_v1";
   if (!forceRefresh) {
     try {
       const cached = CacheService.getScriptCache().get(cacheKey);
-      if (cached) return JSON.parse(cached);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return {
+          ...parsed,
+          hourlyStatus: dqHourlyStatus_(),
+          autoRefreshSeconds: 3600,
+        };
+      }
     } catch (e) {}
   }
   const book = SpreadsheetApp.openById(DQ_SHEET_SOURCES[0].id),
@@ -495,27 +549,47 @@ function dqRevenueData_(forceRefresh = false) {
           dqVisibleSourceSheet_(s),
       );
   if (!sheet) throw Error('Không tìm thấy bảng "nguồn doanh thu CT".');
-  const last = sheet.getLastRow(),
-    values = last > 1 ? sheet.getRange(2, 1, last - 1, 6).getDisplayValues() : [];
-  const daily = [],
+  const last = sheet.getLastRow();
+  const range = last > 1 ? sheet.getRange(2, 1, last - 1, 6) : null;
+  const values = range ? range.getDisplayValues() : [];
+  let rawValues = null;
+  try {
+    rawValues = range ? range.getValues() : [];
+  } catch (e) {
+    rawValues = values;
+  }
+  const dailyMap = new Map(),
     weekly = [];
-  let weekStart = "";
-  values.forEach((r) => {
-    const m = String(r[0] || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    if (m) {
-      const date = m[3] + "-" + m[2] + "-" + m[1];
+  let weekStart = "",
+    lastParsedDate = "";
+  values.forEach((r, idx) => {
+    const rawRow = (rawValues && rawValues[idx]) || r;
+    const date = dqParseRevenueDate_(rawRow[0], r[0]);
+    if (date) {
       if (!weekStart) weekStart = date;
-      daily.push({
-        date,
-        cash: dqMoney_(r[2]),
-        hkd: dqMoney_(r[3]),
-        transfer: dqMoney_(r[4]),
-        total: dqMoney_(r[5]),
-      });
-    } else if (!String(r[0] || "").trim() && String(r[5] || "").trim() && daily.length) {
+      lastParsedDate = date;
+      const cash = dqMoney_(r[2]);
+      const hkd = dqMoney_(r[3]);
+      const transfer = dqMoney_(r[4]);
+      const rawTotal = dqMoney_(r[5]);
+      const total = rawTotal || cash + hkd + transfer;
+      const prev = dailyMap.get(date);
+      if (prev) {
+        prev.cash += cash;
+        prev.hkd += hkd;
+        prev.transfer += transfer;
+        prev.total += total;
+      } else {
+        dailyMap.set(date, { date, cash, hkd, transfer, total });
+      }
+    } else if (
+      !String(r[0] || "").trim() &&
+      String(r[5] || "").trim() &&
+      lastParsedDate
+    ) {
       weekly.push({
-        start: weekStart,
-        end: daily[daily.length - 1].date,
+        start: weekStart || lastParsedDate,
+        end: lastParsedDate,
         cash: dqMoney_(r[2]),
         hkd: dqMoney_(r[3]),
         transfer: dqMoney_(r[4]),
@@ -524,6 +598,9 @@ function dqRevenueData_(forceRefresh = false) {
       weekStart = "";
     }
   });
+  const daily = [...dailyMap.values()].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
   const result = {
     daily,
     weekly,
@@ -533,10 +610,12 @@ function dqRevenueData_(forceRefresh = false) {
       "/edit#gid=" +
       sheet.getSheetId(),
     checkedAt: new Date().toISOString(),
+    hourlyStatus: dqHourlyStatus_(),
+    autoRefreshSeconds: 3600,
   };
   try {
     const raw = JSON.stringify(result);
-    if (raw.length < 90000) CacheService.getScriptCache().put(cacheKey, raw, 300);
+    if (raw.length < 90000) CacheService.getScriptCache().put(cacheKey, raw, 3600);
   } catch (e) {}
   return result;
 }
@@ -601,8 +680,8 @@ function dqMonthRows_(rows, month, source, allowedBranches = null) {
       if (Array.isArray(allowedBranches) && !allowedBranches.includes(branch))
         return;
       const offset = index ? 10 : 0,
-        m = String(r[offset] || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-      if (!m || m[3] + "-" + m[2] !== month) return;
+        isoDate = dqParseRevenueDate_(r[offset], r[offset]);
+      if (!isoDate || !isoDate.startsWith(month + "-")) return;
       result.push([
         r[offset],
         branch,
@@ -706,38 +785,51 @@ function DQ_KIEM_TRA_NGUON() {
   return result;
 }
 function DQ_CAP_NHAT_MOI_GIO() {
+  const checkedAt = new Date().toISOString();
+  let cogsData = null,
+    cogsErr = "",
+    revData = null,
+    revErr = "";
   try {
-    const data = dqCurrentSourceReport_({ source: "CHUNG" });
+    cogsData = dqCurrentSourceReport_({ source: "CHUNG" });
     CacheService.getScriptCache().put(
       "DQ_CURRENT_REPORT",
-      JSON.stringify(data),
+      JSON.stringify(cogsData),
       3600,
     );
-    PropertiesService.getScriptProperties().setProperty(
-      "DQ_SOURCE_HOURLY_STATUS",
-      JSON.stringify({
-        checkedAt: data.checkedAt,
-        title: data.title,
-        rows: data.rows.length,
-      }),
-    );
-    console.log(
-      "Đã đọc nguồn theo giờ: " +
-        data.title +
-        " · " +
-        (data.rows.length - 1) +
-        " dòng.",
-    );
   } catch (e) {
-    PropertiesService.getScriptProperties().setProperty(
-      "DQ_SOURCE_HOURLY_STATUS",
-      JSON.stringify({
-        error: String(e.message || e),
-        checkedAt: new Date().toISOString(),
-      }),
-    );
-    throw e;
+    cogsErr = String(e.message || e);
   }
+  try {
+    revData = dqRevenueData_(true);
+  } catch (e) {
+    revErr = String(e.message || e);
+  }
+  const revDays = revData && Array.isArray(revData.daily) ? revData.daily.length : 0;
+  const revLatestDate = revDays ? revData.daily[revDays - 1].date : "";
+  const errMsg = [cogsErr, revErr].filter(Boolean).join(" | ");
+  PropertiesService.getScriptProperties().setProperty(
+    "DQ_SOURCE_HOURLY_STATUS",
+    JSON.stringify({
+      checkedAt,
+      title: cogsData ? cogsData.title : "",
+      rows: cogsData ? cogsData.rows.length : 0,
+      revCheckedAt: revData ? revData.checkedAt : "",
+      revDays,
+      revLatestDate,
+      ...(errMsg ? { error: errMsg } : {}),
+    }),
+  );
+  if (cogsErr && revErr) throw Error(errMsg);
+  console.log(
+    "Đã cập nhật nguồn & doanh thu theo giờ: COGS " +
+      (cogsData ? cogsData.rows.length - 1 : 0) +
+      " dòng · Doanh thu " +
+      revDays +
+      " ngày (mới nhất: " +
+      (revLatestDate || "—") +
+      ").",
+  );
 }
 function dqHourlyHealth_(status, now) {
   if (!status || !status.checkedAt)
@@ -5689,6 +5781,7 @@ const DQWEB = (() => {
         "/api/admin/deductions",
         "/api/admin/hr/profiles",
         "/api/admin/revenue",
+        "/api/admin/revenue/setup-hourly",
         "/api/admin/zalo/state",
         "/api/admin/mobile/state",
         "/api/admin/users-state",
@@ -6271,6 +6364,7 @@ const DQWEB = (() => {
         "/api/admin/deductions",
         "/api/admin/hr/profiles",
         "/api/admin/revenue",
+        "/api/admin/revenue/setup-hourly",
         "/api/admin/state",
         "/api/admin/zalo/state",
       ].includes(action) ||
@@ -6290,6 +6384,28 @@ const DQWEB = (() => {
         "Doanh thu CT chỉ hiển thị cho quyền xem chi nhánh NVK.",
       );
       return dqRevenueData_(Boolean(b && b.refresh));
+    }
+    if (action === "/api/admin/revenue/setup-hourly") {
+      requirePerm("canViewOverview", "Bạn không có quyền cấu hình tự động cập nhật doanh thu.");
+      ensure(
+        uAccess.isGlobal || uAccess.branches.includes("NVK"),
+        "Chỉ áp dụng cho quyền xem chi nhánh NVK.",
+      );
+      let triggerCreated = false;
+      try {
+        const existing = ScriptApp.getProjectTriggers().filter(
+          (t) => t.getHandlerFunction() === "DQ_CAP_NHAT_MOI_GIO",
+        );
+        if (!existing.length) {
+          ScriptApp.newTrigger("DQ_CAP_NHAT_MOI_GIO")
+            .timeBased()
+            .everyHours(1)
+            .create();
+          triggerCreated = true;
+        }
+      } catch (e) {}
+      const rev = dqRevenueData_(true);
+      return { ok: true, triggerCreated, ...rev };
     }
     if (action === "/api/admin/sheets/catalog") {
       requirePerm("canViewSheets", "Bạn không có quyền xem dữ liệu Google Sheets.");
@@ -50868,9 +50984,14 @@ function DQ_BAT_DONG_BO_LICH_LUONG() {
 // Admin-only control plane. The laptop polls outwards; no public laptop port.
 function dqZaloState_() {
   const p = PropertiesService.getScriptProperties();
+  let qr = null;
+  try {
+    qr = CacheService.getScriptCache().get("DQ_ZALO_QR") || null;
+  } catch (e) {}
   return {
     paired: !!p.getProperty("DQ_ZALO_KEY_HASH"),
     snapshot: JSON.parse(p.getProperty("DQ_ZALO_SNAPSHOT") || "null"),
+    qr,
     commands: dqZaloCommands_(p),
   };
 }
@@ -50936,21 +51057,25 @@ function dqZaloAdmin_(action, b, actor) {
     throw Error(
       "Laptop chưa kết nối hoặc đã mất liên lạc. Mở Auto gửi rồi thử lại.",
     );
-  if (b.kind === "create") {
+  if (b.kind === "reconnect" || b.kind === "loginQr") {
+    b.campaignId = "_system";
+  } else if (b.kind === "create") {
     if (snap.campaigns.length >= 10)
       throw Error("Tối đa 10 lịch gửi.");
     const pl = b.payload || {};
     if (!String(pl.name || "").trim() || !String(pl.message || "").trim())
       throw Error("Cần nhập tên lịch và nội dung gửi.");
-    if (!Array.isArray(pl.recipientIds) || !pl.recipientIds.length)
-      throw Error("Chọn ít nhất một nhóm nhận.");
+    const hasRecs =
+      (Array.isArray(pl.recipients) && pl.recipients.length > 0) ||
+      (Array.isArray(pl.recipientIds) && pl.recipientIds.length > 0);
+    if (!hasRecs) throw Error("Chọn hoặc thêm ít nhất một nhóm nhận.");
     b.campaignId = "web-" + Utilities.getUuid().slice(0, 8);
   } else if (
-    !["save", "sendNow", "delete"].includes(b.kind) ||
+    !["save", "sendNow", "delete", "checkGroup"].includes(b.kind) ||
     !snap.campaigns.some((c) => c.id === b.campaignId)
   )
     throw Error("Lịch gửi không hợp lệ.");
-  if (JSON.stringify(b).length > 6000) throw Error("Nội dung quá dài.");
+  if (JSON.stringify(b).length > 8000) throw Error("Nội dung quá dài.");
   const activeCmds = cmds.filter(
     (c) =>
       ["queued", "claimed"].includes(c.status) &&
@@ -51065,6 +51190,7 @@ function doPost(e) {
         "/api/admin/retention-refund",
         "/api/admin/import-salary-sheet",
         "/api/admin/revenue",
+        "/api/admin/revenue/setup-hourly",
         "/api/admin/sheets/catalog",
         "/api/admin/sheets/table",
         "/api/admin/sheets/health",
@@ -51125,6 +51251,19 @@ function doPost(e) {
         c.finishedAt = now;
         p.setProperty(key, JSON.stringify(c));
       }
+    }
+    if (b.qr !== undefined) {
+      try {
+        if (
+          typeof b.qr === "string" &&
+          b.qr.startsWith("data:image/png;base64,") &&
+          b.qr.length < 40000
+        ) {
+          CacheService.getScriptCache().put("DQ_ZALO_QR", b.qr, 120);
+        } else {
+          CacheService.getScriptCache().remove("DQ_ZALO_QR");
+        }
+      } catch (e) {}
     }
     if (b.snapshot) {
       const s = b.snapshot;

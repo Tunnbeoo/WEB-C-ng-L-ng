@@ -18870,12 +18870,32 @@
           value: w.total,
           tip: "Tuần " + hubDM(w.start) + " – " + hubDM(w.end) + ": " + money(w.total),
         }));
-        const lineRows = hubRevState.range === "all" ? daily.slice(-60) : activeRows;
+        const lineRows = activeRows;
         const dayItems = lineRows.map((d) => ({
           label: hubDM(d.date),
           value: d.total,
           tip: hubDM(d.date) + ": " + money(d.total),
         }));
+        const nowVn = new Date(Date.now() + 7 * 3600000);
+        const todayIso = nowVn.toISOString().slice(0, 10);
+        const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+        const expectedDayCount = month === todayIso.slice(0, 7) ? Math.min(daysInMonth, Number(todayIso.slice(8, 10))) : daysInMonth;
+        const presentDaySet = new Set(monthRows.map((d) => Number(d.date.slice(8, 10))));
+        const missingDayNums = [];
+        for (let dd = 1; dd <= expectedDayCount; dd++) {
+          if (!presentDaySet.has(dd)) missingDayNums.push(dd);
+        }
+        const hourlyInfo = data?.hourlyStatus || null;
+        const lastSyncIso = data?.checkedAt || hourlyInfo?.revCheckedAt || hourlyInfo?.checkedAt || "";
+        const lastSyncText = lastSyncIso
+          ? new Date(lastSyncIso).toLocaleString("vi-VN", {
+              timeZone: "Asia/Ho_Chi_Minh",
+              hour: "2-digit",
+              minute: "2-digit",
+              day: "2-digit",
+              month: "2-digit",
+            })
+          : "";
         const wd = [1, 2, 3, 4, 5, 6, 0],
           wdName = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"],
           recent = daily.slice(-56),
@@ -18992,9 +19012,21 @@
           esc(rangeLabel) +
           '</h2><p>Dữ liệu thực tế từ "nguồn doanh thu CT" · cập nhật đến ngày ' +
           hubDM(daily.at(-1).date) +
-          '</p></div><a class="button light" href="' +
+          " · Đã có <b>" +
+          monthRows.length +
+          "/" +
+          expectedDayCount +
+          "</b> ngày tháng " +
+          esc(month.slice(5) + "/" + month.slice(0, 4)) +
+          (missingDayNums.length
+            ? " (thiếu ngày " + esc(missingDayNums.slice(0, 8).join(", ")) + (missingDayNums.length > 8 ? "…" : "") + ")"
+            : " (đủ ngày)") +
+          (lastSyncText ? " · Đồng bộ lúc " + esc(lastSyncText) : "") +
+          ' · Tự động cập nhật mỗi 1 giờ</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" id="hubRevRefreshBtn" class="light">Cập nhật ngay</button><button type="button" id="hubRevHourlyBtn" class="light">' +
+          (hourlyInfo?.state === "ok" ? "Tự động 1h: Đang bật" : "Bật tự động mỗi 1h") +
+          '</button><a class="button light" href="' +
           esc(data.sheetUrl) +
-          '" target="_blank" rel="noopener">Mở bảng nguồn ↗</a></div>' +
+          '" target="_blank" rel="noopener">Mở bảng nguồn ↗</a></div></div>' +
           '<div class="dq-rev-toolbar"><div class="dq-seg-pills" role="group" aria-label="Khoảng thời gian doanh thu">' +
           rangeBtns +
           '</div><div class="dq-rev-controls"><label for="hubRevMonth" style="margin:0;font-size:12px;color:var(--text-2)">Kỳ tháng:</label><select id="hubRevMonth">' +
@@ -19148,7 +19180,44 @@
             dqHydrateHubCogs(data);
           };
         }
+        const refBtn = box.querySelector("#hubRevRefreshBtn");
+        if (refBtn) {
+          refBtn.onclick = async () => {
+            await withBtnBusy(refBtn, "Đang cập nhật…", async () => {
+              const fresh = await api("/api/admin/revenue", { refresh: true });
+              ovRevenueCache = fresh || { daily: [], weekly: [] };
+              renderHubRevenueView(ovRevenueCache);
+              notify("Đã cập nhật dữ liệu doanh thu mới nhất (" + (ovRevenueCache.daily?.length || 0) + " ngày).", "success");
+            });
+          };
+        }
+        const hrBtn = box.querySelector("#hubRevHourlyBtn");
+        if (hrBtn) {
+          hrBtn.onclick = async () => {
+            await withBtnBusy(hrBtn, "Đang kích hoạt…", async () => {
+              const fresh = await api("/api/admin/revenue/setup-hourly", {});
+              ovRevenueCache = fresh || { daily: [], weekly: [] };
+              renderHubRevenueView(ovRevenueCache);
+              notify("Đã bật cập nhật doanh thu tự động mỗi 1 giờ và làm mới dữ liệu.", "success");
+            });
+          };
+        }
         dqBindChartTooltips(box);
+      }
+      let _dqRevenueHourlyTimer = null;
+      function dqEnsureRevenueHourlyTimer_() {
+        if (_dqRevenueHourlyTimer) return;
+        _dqRevenueHourlyTimer = setInterval(async () => {
+          if (document.hidden) return;
+          const access = typeof userAccess === "function" ? userAccess() : null;
+          if (!access || (!access.isGlobal && !(access.branches || []).includes("NVK"))) return;
+          try {
+            const fresh = await api("/api/admin/revenue", { refresh: true });
+            ovRevenueCache = fresh || { daily: [], weekly: [] };
+            if (tab === "hub" && $("#hubDash")) renderHubRevenueView(ovRevenueCache);
+            else if (tab === "overview" && typeof overview === "function") overview();
+          } catch (e) {}
+        }, 3600000);
       }
       const _hubCogsPending = new Set();
       function dqHydrateHubCogs(data) {
@@ -19203,6 +19272,7 @@
           return;
         renderHubRevenueView(data);
         dqHydrateHubCogs(data);
+        dqEnsureRevenueHourlyTimer_();
       }
       async function managementHub() {
         const access = userAccess();
@@ -19264,7 +19334,7 @@
             ? '<section class="card"><h2>Bảng nguồn các chi nhánh</h2><label>Tìm bảng<input id="hubSearch" type="search" placeholder="Nhân viên, lịch làm, doanh thu…"></label><div id="hubSources">Đang đọc danh sách bảng…</div></section>'
             : "") +
           (access.tabs.includes("zalo")
-            ? '<section class="card"><h2>Gửi lịch Zalo</h2><p>Gửi tin chạy trên laptop đã kết nối Zalo. Laptop phải bật, có mạng và không ngủ lúc gửi. Web Apps Script không tự gửi thay laptop.</p><a class="button secondary" href="http://127.0.0.1:17845" target="_blank" rel="noopener">Kiểm tra công cụ Zalo trên laptop này ↗</a><p class="muted">Trên điện thoại, địa chỉ trên không truy cập laptop. Kiểm tra trên máy cài công cụ Auto gửi.</p></section>'
+            ? '<section class="card"><h2>Auto gửi Zalo (tích hợp trong Web)</h2><p>Công cụ Auto gửi chạy nền cùng Windows và tự động đăng nhập Zalo — quản lý toàn bộ lịch gửi, nhóm nhận, quét QR và gửi ngay trực tiếp trên Web, không cần mở công cụ riêng.</p><button type="button" data-hub-tab="zalo">Mở Auto gửi Zalo trong Web →</button></section>'
             : "");
         document
           .querySelectorAll("[data-hub-tab]")
@@ -19522,12 +19592,21 @@
             '<div class="zalo-layout">' +
             '<div id="zaloMainCol">' +
             '<section class="card" id="zaloConnCard">' +
-            '<div class="zalo-sec-head"><h2><span class="zalo-sec-num">01</span> Kết nối Zalo &amp; Máy gửi</h2><span id="zaloConnBadge" class="badge">Đang kiểm tra</span></div>' +
+            '<div class="zalo-sec-head"><h2><span class="zalo-sec-num">01</span> Kết nối Zalo &amp; Tự động đăng nhập</h2><span id="zaloConnBadge" class="badge">Đang kiểm tra</span></div>' +
             '<p id="zaloConnection" style="font-weight:600;margin:0 0 8px"></p>' +
-            '<div class="zalo-note-box">Dùng tài khoản cá nhân qua công cụ Auto gửi trên laptop. Phiên đăng nhập được mã hóa bằng tài khoản Windows trên máy gửi. Web chỉ báo <b>Đã gửi</b> khi laptop nhận xác nhận từ Zalo.</div>' +
+            '<div class="zalo-note-box">Auto gửi chạy nền cùng Windows và <b>tự động đăng nhập lại</b> bằng phiên đã mã hóa trên máy gửi — không cần mở công cụ hay đăng nhập thủ công. Nếu Zalo thu hồi phiên, bạn có thể quét QR ngay tại đây.</div>' +
+            '<div class="row" style="gap:8px;margin:10px 0 6px;flex-wrap:wrap">' +
+            '<button id="zaloReconnectBtn" type="button" class="secondary">Kết nối lại tự động</button>' +
+            '<button id="zaloLoginQrBtn" type="button" class="secondary">Đăng nhập / Đổi TK bằng QR</button>' +
+            '<button id="zaloCheckGroupBtn" type="button" class="secondary">Xác minh nhóm Zalo</button>' +
+            '</div>' +
+            '<div id="zaloQrBox" hidden style="margin:12px 0;padding:14px;border:1px dashed var(--line);border-radius:12px;text-align:center;background:var(--surface-2)">' +
+            '<p style="margin:0 0 8px;font-weight:600;font-size:13px">Quét mã QR bằng Zalo trên điện thoại để đăng nhập (sau đó tự duy trì phiên):</p>' +
+            '<img id="zaloQrImg" alt="Mã QR đăng nhập Zalo" style="max-width:220px;border-radius:10px;background:#fff;padding:8px">' +
+            '</div>' +
             '<p id="zaloVerifiedGroups" style="font-size:13px;font-weight:700;margin:8px 0 2px"></p>' +
             '<small id="zaloAccountId" class="muted" style="display:block;margin-bottom:10px"></small>' +
-            '<details style="margin-top:10px"><summary>Kết nối laptop lần đầu / đổi máy gửi</summary><p style="margin:8px 0;font-size:13px;color:var(--text-2)">Trên laptop mở <b>Auto gửi → Kết nối web Công &amp; Lương</b>. Tạo mã tại đây rồi dán URL web và mã vào công cụ. Mã chỉ dùng cho lịch Zalo, không đọc công/lương.</p><button id="zaloPair" class="secondary" type="button">Tạo mã kết nối mới</button><div id="zaloPairResult" style="margin-top:10px"></div></details>' +
+            '<details style="margin-top:10px"><summary>Kết nối máy gửi lần đầu / đổi máy gửi</summary><p style="margin:8px 0;font-size:13px;color:var(--text-2)">Tạo mã tại đây khi cần ghép máy gửi mới. Mã chỉ dùng cho lịch Zalo, không đọc công/lương.</p><button id="zaloPair" class="secondary" type="button">Tạo mã kết nối mới</button><div id="zaloPairResult" style="margin-top:10px"></div></details>' +
             "</section>" +
             '<div id="zaloSchedules"></div>' +
             '<section class="card" id="zaloIntegrationsCard" style="margin-top:16px">' +
@@ -19617,6 +19696,43 @@
             };
           }
           $("#zaloRefresh").onclick = zaloPage;
+          const sendZaloSystemCmd = async (btn, kind, extra, msg) => {
+            await withBtnBusy(btn, "Đang gửi lệnh…", async () => {
+              await api("/api/admin/zalo/command", { kind, force: true, ...(extra || {}) });
+              notify(msg, "success");
+              const next = await api("/api/admin/zalo/state", {});
+              if (tab === "zalo" && generation === zaloPageGeneration) renderZaloStatus(next);
+            });
+          };
+          if ($("#zaloReconnectBtn")) {
+            $("#zaloReconnectBtn").onclick = () =>
+              sendZaloSystemCmd(
+                $("#zaloReconnectBtn"),
+                "reconnect",
+                {},
+                "Đã gửi lệnh tự động kết nối lại Zalo từ phiên đã lưu. Chờ vài giây để cập nhật.",
+              );
+          }
+          if ($("#zaloLoginQrBtn")) {
+            $("#zaloLoginQrBtn").onclick = () =>
+              sendZaloSystemCmd(
+                $("#zaloLoginQrBtn"),
+                "loginQr",
+                {},
+                "Đang tạo mã QR Zalo — mã sẽ tự hiện ngay trên trang này trong vài giây.",
+              );
+          }
+          if ($("#zaloCheckGroupBtn")) {
+            $("#zaloCheckGroupBtn").onclick = () => {
+              if (!zaloSelectedId) return notify("Chưa chọn lịch để xác minh nhóm.");
+              return sendZaloSystemCmd(
+                $("#zaloCheckGroupBtn"),
+                "checkGroup",
+                { campaignId: zaloSelectedId },
+                "Đã gửi lệnh xác minh các nhóm Zalo của lịch đang chọn.",
+              );
+            };
+          }
           $("#zaloPair").onclick = async () => {
             const ok = await dqConfirm({
               title: "Tạo mã kết nối Zalo mới",
@@ -19637,6 +19753,10 @@
               notify(e.message);
             }
           };
+          const nextPollDelay = (st) => {
+            const hasPending = (st?.commands || []).some((c) => ["queued", "claimed"].includes(c.status));
+            return st?.qr || st?.snapshot?.loginBusy || hasPending ? 3500 : 20000;
+          };
           const refresh = async () => {
             if (
               tab !== "zalo" ||
@@ -19644,6 +19764,7 @@
               document.body.classList.contains("attendance-mode")
             )
               return;
+            let delay = 20000;
             try {
               if (document.hidden) {
                 setTimeout(refresh, 30000);
@@ -19658,13 +19779,16 @@
                 return;
               zaloLatestData = next;
               renderZaloStatus(next);
+              delay = nextPollDelay(next);
               const schedEl = $("#zaloSchedules");
               if (
                 schedEl &&
                 !schedEl.children.length &&
                 next.snapshot?.campaigns?.length
-              )
+              ) {
                 renderZaloSchedules(next.snapshot.campaigns);
+                renderZaloCreate(next.snapshot.campaigns);
+              }
             } catch (e) {
               const connEl = $("#zaloConnection");
               if (
@@ -19680,9 +19804,9 @@
               generation === zaloPageGeneration &&
               !document.body.classList.contains("attendance-mode")
             )
-              setTimeout(refresh, 30000);
+              setTimeout(refresh, delay);
           };
-          setTimeout(refresh, 30000);
+          setTimeout(refresh, nextPollDelay(data));
         } catch (e) {
           const contentEl = $("#content");
           if (
@@ -19704,21 +19828,23 @@
             '<p class="muted" style="font-size:13px">Kết nối laptop để tải cấu hình lịch và xem trước tin nhắn.</p>';
           return;
         }
-        titleEl.textContent = campaign.name || "Đăng ký lịch làm việc";
+        const nameInput = cardEl.querySelector("[data-zalo-name]");
+        titleEl.textContent = (nameInput ? nameInput.value.trim() : "") || campaign.name || "Đăng ký lịch làm việc";
         const msgInput = cardEl.querySelector("[data-zalo-message]"),
           mentionInput = cardEl.querySelector("[data-zalo-mention]");
         const text = (msgInput ? msgInput.value : campaign.message || "").trim(),
           mentionAll = mentionInput
             ? mentionInput.checked
             : !!campaign.mentionAll;
-        const checkedIds = new Set(
-          [...cardEl.querySelectorAll("[data-zalo-recipient]:checked")].map(
-            (x) => x.value,
-          ),
-        );
-        const activeRecipients = (campaign.recipients || []).filter((r) =>
-          checkedIds.has(r.id),
-        );
+        const activeRecipients = [...cardEl.querySelectorAll("[data-zalo-rec-card]")]
+          .map((row) => ({
+            id: row.dataset.recId || "",
+            label: row.querySelector("[data-rec-label]")?.value.trim() || "",
+            groupLink: row.querySelector("[data-rec-group]")?.value.trim() || "",
+            formLink: row.querySelector("[data-rec-form]")?.value.trim() || "",
+            enabled: Boolean(row.querySelector("[data-zalo-recipient]")?.checked),
+          }))
+          .filter((r) => r.enabled);
         if (!activeRecipients.length) {
           boxEl.innerHTML =
             '<p class="muted" style="font-size:13px">Chọn ít nhất một nhóm nhận để xem trước tin nhắn sẽ gửi.</p>';
@@ -19770,10 +19896,36 @@
             : !online
               ? "Mất liên lạc"
               : s.connected
-                ? "Đã kết nối"
-                : "Chưa đăng nhập Zalo";
+                ? "Tự động đăng nhập · Đã kết nối"
+                : data.qr
+                  ? "Đang chờ quét QR"
+                  : s.loginBusy
+                    ? "Đang khôi phục phiên…"
+                    : "Chưa đăng nhập Zalo";
           badge.className =
             "badge " + (online && s?.connected ? "" : "warning");
+        }
+        const qrBox = $("#zaloQrBox"),
+          qrImg = $("#zaloQrImg");
+        if (qrBox && qrImg) {
+          if (online && data.qr && !s?.connected) {
+            qrBox.hidden = false;
+            if (qrImg.src !== data.qr) qrImg.src = data.qr;
+          } else {
+            qrBox.hidden = true;
+            qrImg.removeAttribute("src");
+          }
+        }
+        if ($("#zaloReconnectBtn")) {
+          $("#zaloReconnectBtn").disabled = !online || !!s?.loginBusy;
+          $("#zaloReconnectBtn").hidden = !!(online && s?.connected);
+        }
+        if ($("#zaloLoginQrBtn")) {
+          $("#zaloLoginQrBtn").disabled = !online;
+          $("#zaloLoginQrBtn").textContent = s?.connected ? "Đổi tài khoản bằng QR" : "Đăng nhập bằng QR ngay trên Web";
+        }
+        if ($("#zaloCheckGroupBtn")) {
+          $("#zaloCheckGroupBtn").disabled = !online || !s?.connected;
         }
         const connEl = $("#zaloConnection");
         if (connEl) {
@@ -19887,6 +20039,9 @@
           save: "Lưu lịch",
           sendNow: "Gửi ngay",
           delete: "Xóa lịch",
+          reconnect: "Kết nối lại tự động",
+          loginQr: "Đăng nhập QR",
+          checkGroup: "Xác minh nhóm",
         };
         const hasPending = data.commands.some((c) =>
           ["queued", "claimed"].includes(c.status),
@@ -19967,8 +20122,13 @@
         }
         const histEl = $("#zaloHistory");
         if (histEl) {
-          histEl.innerHTML = s?.history?.length
-          ? s.history
+          const allHist = Array.isArray(s?.history) ? s.history : [];
+          const filteredHist = zaloSelectedId
+            ? allHist.filter((h) => !h.campaignId || h.campaignId === zaloSelectedId)
+            : allHist;
+          const showHist = filteredHist.length ? filteredHist : allHist;
+          histEl.innerHTML = showHist.length
+          ? showHist
               .map(
                 (h) =>
                   '<div class="zalo-log-item"><strong>' +
@@ -19982,7 +20142,7 @@
                   "</div></div>",
               )
               .join("")
-          : '<p class="muted" style="font-size:13px;margin:0">Chưa có nhật ký nhận từ laptop.</p>';
+          : '<p class="muted" style="font-size:13px;margin:0">Chưa có nhật ký nhận từ máy gửi.</p>';
         }
         document
           .querySelectorAll("[data-zalo-action]")
@@ -20011,7 +20171,8 @@
             '<label>Tên lịch<input id="zcName" maxlength="60" placeholder="VD: Nhắc nộp báo cáo"></label>' +
             '<label>Lời nhắn<textarea id="zcMsg" rows="3" maxlength="1700" placeholder="Nhập nội dung tin nhắn..."></textarea></label>' +
             '<label class="zalo-inline-check"><input type="checkbox" id="zcMention" checked> <span>Nhắc tất cả thành viên bằng @ALL</span></label>' +
-            '<label>Ngày trong tuần</label><div class="zalo-days-pills">' +
+            '<label>Kiểu lặp<select id="zcMode"><option value="weekly" selected>Hằng tuần</option><option value="daily">Hằng ngày</option><option value="monthly">Hằng tháng</option><option value="once">Gửi một lần</option></select></label>' +
+            '<div id="zcDaysWrap"><label>Ngày trong tuần</label><div class="zalo-days-pills">' +
             dayPills
               .map(
                 ([d, n], idx) =>
@@ -20024,9 +20185,11 @@
                   "</span></label>",
               )
               .join("") +
-            "</div>" +
+            "</div></div>" +
+            '<div id="zcMonthWrap" hidden><label>Ngày trong tháng (1–31)<input id="zcMonthDay" type="number" min="1" max="31" value="19"></label></div>' +
+            '<div id="zcDateWrap" hidden><label>Ngày gửi (một lần)<input id="zcDate" type="date"></label></div>' +
             '<div class="row" style="margin-top:12px"><label style="flex:1;margin:0">Giờ gửi (Giờ Việt Nam)<input id="zcTime" type="time" value="09:00"></label></div>' +
-            '<label style="margin-top:14px">Nhóm nhận:</label>' +
+            '<label style="margin-top:14px">Chọn nhóm nhận có sẵn:</label>' +
             ([...seen.values()]
               .map(
                 (r) =>
@@ -20036,35 +20199,70 @@
                   esc(r.label) +
                   "</span></label>",
               )
-              .join("") || '<p class="muted">Chưa có nhóm nào từ laptop.</p>') +
-            '<div class="row" style="margin-top:16px"><button id="zcCreate" type="button">Tạo lịch (bật hằng tuần)</button></div>' +
+              .join("") || '<p class="muted">Chưa có nhóm có sẵn — nhập nhóm mới bên dưới.</p>') +
+            '<details style="margin-top:10px"><summary style="font-size:13px;cursor:pointer">+ Hoặc thêm nhóm mới (link nhóm + link form)</summary>' +
+            '<label>Tên gợi nhớ<input id="zcNewLabel" type="text" placeholder="VD: Nhóm Bếp"></label>' +
+            '<label>Link nhóm Zalo<input id="zcNewGroup" type="url" placeholder="https://zalo.me/g/..."></label>' +
+            '<label>Link form / link gửi kèm<input id="zcNewForm" type="url" placeholder="https://..."></label>' +
+            "</details>" +
+            '<div class="row" style="margin-top:16px"><button id="zcCreate" type="button">Tạo lịch mới</button></div>' +
             '<p id="zcResult" role="status"></p></div></details></section>',
         );
+        const syncZcMode = () => {
+          const m = $("#zcMode").value;
+          $("#zcDaysWrap").hidden = m !== "weekly";
+          $("#zcMonthWrap").hidden = m !== "monthly";
+          $("#zcDateWrap").hidden = m !== "once";
+        };
+        $("#zcMode").onchange = syncZcMode;
+        syncZcMode();
         $("#zcCreate").onclick = async () => {
           const btn = $("#zcCreate");
           btn.disabled = true;
           try {
+            const mode = $("#zcMode").value;
             const chosenDays = [
               ...document.querySelectorAll("[data-zc-day]:checked"),
             ].map((x) => Number(x.value));
-            if (!chosenDays.length)
+            if (mode === "weekly" && !chosenDays.length)
               throw Error("Chọn ít nhất một ngày trong tuần.");
+            const pickedIds = [
+              ...document.querySelectorAll("[data-zc-recipient]:checked"),
+            ].map((x) => x.value);
+            const recipients = pickedIds
+              .map((id) => seen.get(id))
+              .filter(Boolean)
+              .map((r) => ({ ...r, enabled: true }));
+            const nl = $("#zcNewLabel").value.trim(),
+              ng = $("#zcNewGroup").value.trim(),
+              nf = $("#zcNewForm").value.trim();
+            if (ng || nf) {
+              recipients.push({
+                id: "g-" + Date.now().toString(36),
+                label: nl || "Nhóm mới",
+                groupLink: ng,
+                formLink: nf,
+                enabled: true,
+              });
+            }
+            if (!recipients.length) throw Error("Chọn hoặc nhập ít nhất một nhóm nhận.");
             await api("/api/admin/zalo/command", {
               kind: "create",
               payload: {
                 name: $("#zcName").value.trim(),
                 message: $("#zcMsg").value,
                 mentionAll: $("#zcMention").checked,
-                days: chosenDays,
+                mode,
+                days: chosenDays.length ? chosenDays : [4],
+                monthDay: Number($("#zcMonthDay").value || 19),
+                date: $("#zcDate").value || "",
                 time: $("#zcTime").value,
                 enabled: true,
-                recipientIds: [
-                  ...document.querySelectorAll("[data-zc-recipient]:checked"),
-                ].map((x) => x.value),
+                recipients,
               },
             });
             $("#zcResult").textContent =
-              "Đã xếp lệnh tạo lịch, chờ laptop thực hiện. Bấm Cập nhật trạng thái sau ít phút để thấy lịch mới.";
+              "Đã xếp lệnh tạo lịch, đang đồng bộ xuống máy gửi…";
             const next = await api("/api/admin/zalo/state", {});
             renderZaloStatus(next);
           } catch (e) {
@@ -20128,6 +20326,43 @@
         const visibleCampaigns = campaigns.filter(
           (c) => c.id === zaloSelectedId,
         );
+        const renderRecipientCardHtml = (r) => {
+          const verifiedName =
+            r.groupLink && groupsMap[r.groupLink]?.name
+              ? "Đã xác minh: " + groupsMap[r.groupLink].name
+              : r.groupLink
+                ? "Chưa xác minh (bấm Xác minh nhóm)"
+                : "Chưa có link nhóm";
+          return (
+            '<div class="zalo-recipient-card" data-zalo-rec-card data-rec-id="' +
+            esc(r.id || ("g-" + Date.now().toString(36))) +
+            '">' +
+            '<label>Tên gợi nhớ<input type="text" data-rec-label value="' +
+            esc(r.label || "") +
+            '" placeholder="VD: Cây Trâm / LVT"></label>' +
+            '<label>Link nhóm nhận tin<input type="url" data-rec-group value="' +
+            esc(r.groupLink || "") +
+            '" placeholder="https://zalo.me/g/..."></label>' +
+            '<label>Link form riêng của nhóm<input type="url" data-rec-form value="' +
+            esc(r.formLink || "") +
+            '" placeholder="https://..."></label>' +
+            '<div class="zalo-recipient-meta">' +
+            '<label class="zalo-inline-check" style="margin:0"><input type="checkbox" data-zalo-recipient value="' +
+            esc(r.id || "") +
+            '" ' +
+            (r.enabled ? "checked" : "") +
+            "> <span>Gửi cho nhóm này</span></label>" +
+            '<span>' +
+            esc(verifiedName) +
+            (r.formLink
+              ? ' · <a href="' +
+                esc(r.formLink) +
+                '" target="_blank" rel="noopener">Mở Form ↗</a>'
+              : "") +
+            ' · <button type="button" class="secondary" style="padding:3px 9px;font-size:11.5px" data-rec-remove="1">Bỏ nhóm</button>' +
+            "</span></div></div>"
+          );
+        };
         $("#zaloSchedules").innerHTML = visibleCampaigns
           .map(
             (c) =>
@@ -20140,59 +20375,29 @@
               '">' +
               (c.enabled ? "Đang bật" : "Đang tắt") +
               "</span></div>" +
-              '<label>Tên lịch<input type="text" value="' +
+              '<label>Tên lịch<input type="text" data-zalo-name maxlength="100" value="' +
               esc(c.name) +
-              '" readonly></label>' +
+              '"></label>' +
               '<label>Lời nhắn<textarea data-zalo-message rows="4" maxlength="1700">' +
               esc(c.message) +
               "</textarea></label>" +
               '<label class="zalo-inline-check"><input type="checkbox" data-zalo-mention ' +
               (c.mentionAll ? "checked" : "") +
               "> <span>Nhắc tất cả thành viên bằng @ALL</span></label>" +
-              '<h3 style="font-size:14.5px;margin:18px 0 8px">Nhóm nhận &amp; form riêng</h3>' +
-              (c.recipients || [])
-                .map((r) => {
-                  const verifiedName =
-                    r.groupLink && groupsMap[r.groupLink]?.name
-                      ? "Đã xác minh: " + groupsMap[r.groupLink].name
-                      : r.groupLink
-                        ? "Đã cấu hình trên laptop"
-                        : "Chưa có link nhóm";
-                  return (
-                    '<div class="zalo-recipient-card">' +
-                    "<label>Tên gợi nhớ<input type=\"text\" value=\"" +
-                    esc(r.label || "") +
-                    '" readonly></label>' +
-                    (r.groupLink
-                      ? '<label>Link nhóm nhận tin<input type="url" value="' +
-                        esc(r.groupLink) +
-                        '" readonly></label>'
-                      : "") +
-                    '<label>Link form riêng của nhóm<input type="url" value="' +
-                    esc(r.formLink || "") +
-                    '" readonly></label>' +
-                    '<div class="zalo-recipient-meta">' +
-                    '<label class="zalo-inline-check" style="margin:0"><input type="checkbox" data-zalo-recipient value="' +
-                    esc(r.id) +
-                    '" ' +
-                    (r.enabled ? "checked" : "") +
-                    "> <span>Gửi cho nhóm này</span></label>" +
-                    '<span>' +
-                    esc(verifiedName) +
-                    (r.formLink
-                      ? ' · <a href="' +
-                        esc(r.formLink) +
-                        '" target="_blank" rel="noopener">Mở Form ↗</a>'
-                      : "") +
-                    "</span></div></div>"
-                  );
-                })
-                .join("") +
+              '<div class="row spread" style="margin:18px 0 8px"><h3 style="font-size:14.5px;margin:0">Nhóm nhận &amp; form riêng</h3><button type="button" class="secondary" data-zalo-add-rec="1">+ Thêm nhóm nhận</button></div>' +
+              '<div data-zalo-rec-list>' +
+              (c.recipients || []).map(renderRecipientCardHtml).join("") +
+              "</div>" +
               "</section>" +
               '<section class="card">' +
               '<div class="zalo-sec-head"><h2><span class="zalo-sec-num">03</span> Thời gian gửi</h2></div>' +
-              '<label style="margin-top:0">Lặp lại<select disabled><option selected>Hằng tuần</option></select></label>' +
-              "<label>Ngày trong tuần</label>" +
+              '<label style="margin-top:0">Lặp lại<select data-zalo-mode>' +
+              '<option value="weekly"' + ((c.mode || "weekly") === "weekly" ? " selected" : "") + '>Hằng tuần</option>' +
+              '<option value="daily"' + (c.mode === "daily" ? " selected" : "") + '>Hằng ngày</option>' +
+              '<option value="monthly"' + (c.mode === "monthly" ? " selected" : "") + '>Hằng tháng</option>' +
+              '<option value="once"' + (c.mode === "once" ? " selected" : "") + '>Gửi một lần</option>' +
+              "</select></label>" +
+              '<div data-zalo-days-wrap' + ((c.mode || "weekly") === "weekly" ? "" : " hidden") + '><label>Ngày trong tuần</label>' +
               '<div class="zalo-days-pills">' +
               dayPills
                 .map(
@@ -20206,11 +20411,17 @@
                     "</span></label>",
                 )
                 .join("") +
-              "</div>" +
+              "</div></div>" +
+              '<div data-zalo-month-wrap' + (c.mode === "monthly" ? "" : " hidden") + '><label>Ngày trong tháng (1–31)<input data-zalo-monthday type="number" min="1" max="31" value="' +
+              esc(c.monthDay || 19) +
+              '"></label></div>' +
+              '<div data-zalo-date-wrap' + (c.mode === "once" ? "" : " hidden") + '><label>Ngày gửi (một lần)<input data-zalo-date type="date" value="' +
+              esc(c.date || "") +
+              '"></label></div>' +
               '<label>Giờ gửi (Giờ Việt Nam)<input data-zalo-time type="time" value="' +
               esc(c.time) +
               '"></label>' +
-              '<p class="muted" style="font-size:12.5px;margin:10px 0 16px">00:00 thứ Năm là đêm thứ Tư sang thứ Năm. Laptop cần bật, có mạng và không ngủ lúc gửi.</p>' +
+              '<p class="muted" style="font-size:12.5px;margin:10px 0 16px">00:00 thứ Năm là đêm thứ Tư sang thứ Năm. Máy gửi chạy nền cùng Windows và tự động duy trì phiên Zalo.</p>' +
               '<div class="row">' +
               '<button type="button" data-zalo-action="enable">Lưu và bật lịch</button>' +
               '<button type="button" data-zalo-action="save" class="secondary">Lưu thay đổi</button>' +
@@ -20228,8 +20439,45 @@
         document.querySelectorAll("[data-zalo-campaign]").forEach((el) => {
           const c = campaigns.find((c) => c.id === el.dataset.zaloCampaign);
           const updatePreview = () => renderZaloPreview(el, c);
+          const bindRecCard = (card) => {
+            card.querySelectorAll("input").forEach((inp) => {
+              inp.addEventListener("input", updatePreview);
+              inp.addEventListener("change", updatePreview);
+            });
+            const rmBtn = card.querySelector("[data-rec-remove]");
+            if (rmBtn) {
+              rmBtn.onclick = () => {
+                card.remove();
+                updatePreview();
+              };
+            }
+          };
+          el.querySelectorAll("[data-zalo-rec-card]").forEach(bindRecCard);
+          const addRecBtn = el.querySelector("[data-zalo-add-rec]");
+          if (addRecBtn) {
+            addRecBtn.onclick = () => {
+              const listEl = el.querySelector("[data-zalo-rec-list]");
+              if (!listEl) return;
+              const newId = "g-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+              listEl.insertAdjacentHTML(
+                "beforeend",
+                renderRecipientCardHtml({ id: newId, label: "", groupLink: "", formLink: "", enabled: true }),
+              );
+              bindRecCard(listEl.lastElementChild);
+              updatePreview();
+            };
+          }
+          const modeSel = el.querySelector("[data-zalo-mode]");
+          if (modeSel) {
+            modeSel.onchange = () => {
+              const m = modeSel.value;
+              el.querySelector("[data-zalo-days-wrap]").hidden = m !== "weekly";
+              el.querySelector("[data-zalo-month-wrap]").hidden = m !== "monthly";
+              el.querySelector("[data-zalo-date-wrap]").hidden = m !== "once";
+            };
+          }
           el.querySelectorAll(
-            "[data-zalo-message], [data-zalo-mention], [data-zalo-recipient]",
+            "[data-zalo-name], [data-zalo-message], [data-zalo-mention]",
           ).forEach((inp) => {
             inp.addEventListener("input", updatePreview);
             inp.addEventListener("change", updatePreview);
@@ -20243,15 +20491,21 @@
             (btn) =>
               (btn.onclick = async () => {
                 const act = btn.dataset.zaloAction;
-                const recipientIds = [
-                    ...el.querySelectorAll("[data-zalo-recipient]:checked"),
-                  ].map((x) => x.value),
-                  manual = act === "sendNow",
+                const recipients = [...el.querySelectorAll("[data-zalo-rec-card]")].map((row, idx) => ({
+                  id: row.dataset.recId || ("g-" + idx),
+                  label: row.querySelector("[data-rec-label]")?.value.trim() || "",
+                  groupLink: row.querySelector("[data-rec-group]")?.value.trim() || "",
+                  formLink: row.querySelector("[data-rec-form]")?.value.trim() || "",
+                  enabled: Boolean(row.querySelector("[data-zalo-recipient]")?.checked),
+                }));
+                const recipientIds = recipients.filter((r) => r.enabled).map((r) => r.id);
+                const manual = act === "sendNow",
                   del = act === "delete";
+                const mode = el.querySelector("[data-zalo-mode]")?.value || "weekly";
                 const chosenDays = [
                   ...el.querySelectorAll("[data-zalo-day-pill]:checked"),
                 ].map((x) => Number(x.value));
-                if (!del && !manual && !chosenDays.length) {
+                if (!del && !manual && mode === "weekly" && !chosenDays.length) {
                   el.querySelector("[data-zalo-result]").textContent =
                     "Chọn ít nhất một ngày trong tuần (T2–CN).";
                   return;
@@ -20259,7 +20513,7 @@
                 if (del) {
                   const okDel = await dqConfirm({
                     title: "Xóa lịch gửi Zalo",
-                    message: 'Xóa lịch "' + c.name + '" khỏi laptop?',
+                    message: 'Xóa lịch "' + c.name + '" khỏi máy gửi?',
                     confirmText: "Xóa lịch",
                     variant: "danger",
                   });
@@ -20271,7 +20525,7 @@
                     message:
                       "Gửi ngay tới " +
                       recipientIds.length +
-                      " nhóm đã chọn, dùng nội dung đang được lưu trên laptop. Những sửa chưa lưu ở đây chưa được gửi. Tiếp tục?",
+                      " nhóm đã chọn, dùng nội dung đang được lưu trên máy gửi. Tiếp tục?",
                     confirmText: "Gửi ngay",
                   });
                   if (!okSend) return;
@@ -20288,12 +20542,17 @@
                     ? { revision: c.revision, recipientIds }
                     : {
                         revision: c.revision,
+                        name: el.querySelector("[data-zalo-name]")?.value.trim() || c.name,
+                        recipients,
                         recipientIds,
                         message: el.querySelector("[data-zalo-message]").value,
                         mentionAll: el.querySelector("[data-zalo-mention]")
                           .checked,
+                        mode,
                         time: el.querySelector("[data-zalo-time]").value,
-                        days: chosenDays,
+                        days: chosenDays.length ? chosenDays : (c.days || [4]),
+                        monthDay: Number(el.querySelector("[data-zalo-monthday]")?.value || c.monthDay || 19),
+                        date: el.querySelector("[data-zalo-date]")?.value || "",
                         enabled: enabledVal,
                       };
                 const kind = del ? "delete" : manual ? "sendNow" : "save";
