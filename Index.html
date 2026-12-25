@@ -18745,8 +18745,20 @@
           '" fill="none" stroke="' +
           hubC.g +
           '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
-        const labelStep = Math.max(1, Math.ceil(items.length / 10));
-        const minEndGap = 56;
+        const maxLabLen = Math.max(
+          5,
+          ...items.map((it) => String(it.label || "").length),
+        );
+        const estLabW = maxLabLen * 7;
+        const minEdgeGap = Math.max(56, Math.round(estLabW * 1.5 + 4));
+        const maxTicks = Math.max(
+          2,
+          Math.floor((W - L - R) / Math.max(estLabW + 14, 56)),
+        );
+        const labelStep = Math.max(
+          1,
+          Math.ceil(items.length / Math.min(10, maxTicks)),
+        );
         items.forEach((it, i) => {
           const cx = X(i),
             cy = Y(it.value);
@@ -18771,7 +18783,9 @@
           const showLabel =
             i === 0 ||
             i === lastIdx ||
-            (i % labelStep === 0 && X(lastIdx) - cx >= minEndGap);
+            (i % labelStep === 0 &&
+              cx - X(0) >= minEdgeGap &&
+              X(lastIdx) - cx >= minEdgeGap);
           if (showLabel) {
             const anchor =
               i === 0 ? "start" : i === lastIdx ? "end" : "middle";

@@ -8,7 +8,7 @@
 - **Tự động đăng nhập Zalo & Tích hợp `Auto gửi` (`Auto gửi/server.mjs`, `Auto gửi/cloud-bridge.mjs`, `Mã.js`, `Index.html`, `tests/server.js`)**:
   - Bổ sung tự động kết nối lại theo backoff (`15s..5m`), watchdog 5 phút tự khôi phục phiên `session.dpapi`, tự làm mới cookie mỗi 30 phút, tự kết nối lại trước khi gửi tin (`allowWhileSending: true` tránh deadlock), và cài `AutoGuiZalo_AutoStart.vbs` vào Windows Startup để chạy nền tự động.
   - Mở rộng `cloud-bridge` đồng bộ tất cả lịch (`work-schedule`, `salary-advance`, lịch tự tạo) và luồng QR riêng qua `CacheService` (`DQ_ZALO_QR`); hỗ trợ đầy đủ thao tác từ Web (`reconnect`, `loginQr`, `checkGroup`, `create`, `save`, `delete`, `sendNow`), 4 kiểu lặp (`weekly`, `daily`, `monthly`, `once`), thêm/sửa/xóa nhóm nhận và quét QR trực tiếp trong Web Công Lương.
-- **Kiểm thử**: Thêm `tests/revenue-zalo-integration.test.js` (`6/6` PASS), `Auto gửi` tests (`19/19` PASS), toàn bộ `18/18` suites `tests/*.test.js` PASS (`0` failed).
+- **Kiểm thử**: Thêm `tests/revenue-zalo-integration.test.js` (`6/6` PASS), `Auto gửi` tests (`28/28` PASS), toàn bộ `18/18` suites `tests/*.test.js` PASS (`0` failed).
 
 ## [2026-12-23] — Hệ thống tự động báo cảnh báo GAS (`Zalo → Email → Web/Mobile`) & Antigravity Automation kiểm tra sức khỏe hàng ngày
 - **GAS Auto-Alert Engine (`Mã.js`)**:

@@ -300,7 +300,7 @@ test("4. Index.html compiles cleanly under vm.Script and contains Revenue 1h + F
   assert.ok(INDEX_HTML.includes('id="zaloQrBox"'), "Zalo inline QR container missing");
   assert.ok(INDEX_HTML.includes("data-zalo-add-rec"), "Add recipient button missing in Zalo Studio");
   assert.ok(INDEX_HTML.includes("data-zalo-mode"), "Mode selector (weekly/daily/monthly/once) missing in Zalo Studio");
-  assert.ok(INDEX_HTML.includes("const labelStep = Math.max(1, Math.ceil(items.length / 10))"), "Adaptive x-axis labelStep missing in hubLineChart");
+  assert.ok(INDEX_HTML.includes("const minEdgeGap = Math.max(56") && INDEX_HTML.includes("Math.ceil(items.length / Math.min(10, maxTicks))"), "Adaptive x-axis labelStep and minEdgeGap missing in hubLineChart");
   assert.ok(INDEX_HTML.includes("zaloSnapSig_") && INDEX_HTML.includes("zaloFormDirty") && INDEX_HTML.includes("zaloScheduleRefresh"), "Zalo auto-sync fingerprint, dirty tracking, and fast refresh rescheduling missing");
 });
 
@@ -328,42 +328,48 @@ test("6. hubLineChart avoids left/right x-axis clipping and penultimate-label ov
 
   assert.strictEqual(sandbox.hubLineChart([]), "", "Empty items should return empty string");
 
-  const labelW = 34; // ~5 chars ("31/12") at 11px font
-  for (const count of [1, 2, 7, 10, 12, 20, 22, 29, 30, 31, 60]) {
-    const items = Array.from({ length: count }, (_, idx) => ({
-      label: String(idx + 1).padStart(2, "0") + "/12",
-      value: 10000000 + idx * 500000,
-      tip: "Day " + (idx + 1),
-    }));
-    const svg = sandbox.hubLineChart(items);
-    const texts = [...svg.matchAll(/<text x="([^"]+)" y="[^"]+" text-anchor="([^"]+)" class="dq-lab">([^<]+)<\/text>/g)].map(
-      (m) => ({ x: Number(m[1]), anchor: m[2], label: m[3] }),
-    );
-    assert.ok(texts.length >= 1, `Expected at least 1 label for count=${count}`);
-    assert.strictEqual(texts[0].anchor, "start", `First label must be start-aligned for count=${count}`);
-    assert.strictEqual(texts[0].label, items[0].label, `First label text must match for count=${count}`);
-    assert.ok(texts[0].x >= 12, `First label x must have left padding for count=${count}`);
+  const cases = [
+    { suffix: "/12", counts: [1, 2, 7, 10, 11, 12, 20, 22, 29, 30, 31, 32, 60] },
+    { suffix: "/12/2026", counts: [2, 5, 10, 20, 31] },
+  ];
+  for (const { suffix, counts } of cases) {
+    for (const count of counts) {
+      const items = Array.from({ length: count }, (_, idx) => ({
+        label: String(idx + 1).padStart(2, "0") + suffix,
+        value: 10000000 + idx * 500000,
+        tip: "Day " + (idx + 1),
+      }));
+      const svg = sandbox.hubLineChart(items);
+      const texts = [...svg.matchAll(/<text x="([^"]+)" y="[^"]+" text-anchor="([^"]+)" class="dq-lab">([^<]+)<\/text>/g)].map(
+        (m) => ({ x: Number(m[1]), anchor: m[2], label: m[3] }),
+      );
+      assert.ok(texts.length >= 1, `Expected at least 1 label for count=${count} (${suffix})`);
+      assert.strictEqual(texts[0].anchor, "start", `First label must be start-aligned for count=${count} (${suffix})`);
+      assert.strictEqual(texts[0].label, items[0].label, `First label text must match for count=${count} (${suffix})`);
+      assert.ok(texts[0].x >= 12, `First label x must have left padding for count=${count} (${suffix})`);
 
-    if (count > 1) {
-      const last = texts[texts.length - 1];
-      assert.strictEqual(last.anchor, "end", `Last label must be end-aligned for count=${count}`);
-      assert.strictEqual(last.label, items[count - 1].label, `Last label text must match for count=${count}`);
-      assert.ok(last.x <= 640 - 12, `Last label x must have right padding for count=${count}`);
-    }
+      if (count > 1) {
+        const last = texts[texts.length - 1];
+        assert.strictEqual(last.anchor, "end", `Last label must be end-aligned for count=${count} (${suffix})`);
+        assert.strictEqual(last.label, items[count - 1].label, `Last label text must match for count=${count} (${suffix})`);
+        assert.ok(last.x <= 640 - 12, `Last label x must have right padding for count=${count} (${suffix})`);
+      }
 
-    // Verify no horizontal bounding-box overlap between consecutive labels
-    const bounds = texts.map((t) => {
-      if (t.anchor === "start") return { left: t.x, right: t.x + labelW, label: t.label };
-      if (t.anchor === "end") return { left: t.x - labelW, right: t.x, label: t.label };
-      return { left: t.x - labelW / 2, right: t.x + labelW / 2, label: t.label };
-    });
-    for (let i = 0; i < bounds.length; i++) {
-      assert.ok(bounds[i].left >= 0 && bounds[i].right <= 640, `Label ${bounds[i].label} clipped for count=${count}`);
-      if (i > 0) {
-        assert.ok(
-          bounds[i].left - bounds[i - 1].right >= 4,
-          `Labels ${bounds[i - 1].label} and ${bounds[i].label} overlap for count=${count}`,
-        );
+      // Verify no horizontal bounding-box overlap between consecutive labels
+      const bounds = texts.map((t) => {
+        const w = t.label.length * 7;
+        if (t.anchor === "start") return { left: t.x, right: t.x + w, label: t.label };
+        if (t.anchor === "end") return { left: t.x - w, right: t.x, label: t.label };
+        return { left: t.x - w / 2, right: t.x + w / 2, label: t.label };
+      });
+      for (let i = 0; i < bounds.length; i++) {
+        assert.ok(bounds[i].left >= 0 && bounds[i].right <= 640, `Label ${bounds[i].label} clipped for count=${count} (${suffix})`);
+        if (i > 0) {
+          assert.ok(
+            bounds[i].left - bounds[i - 1].right >= 4,
+            `Labels ${bounds[i - 1].label} and ${bounds[i].label} overlap for count=${count} (${suffix})`,
+          );
+        }
       }
     }
   }
