@@ -18743,6 +18743,7 @@
           '" fill="none" stroke="' +
           hubC.g +
           '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
+        const labelStep = Math.max(1, Math.ceil(items.length / 10));
         items.forEach((it, i) => {
           const cx = X(i),
             cy = Y(it.value);
@@ -18764,7 +18765,7 @@
             '" r="12" fill="transparent" style="cursor:pointer"><title>' +
             esc(it.tip) +
             "</title></circle>";
-          if (i % 5 === 0 || i === items.length - 1)
+          if (i % labelStep === 0 || i === items.length - 1)
             s +=
               '<text x="' +
               X(i) +
@@ -18881,6 +18882,7 @@
         const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
         const expectedDayCount = month === todayIso.slice(0, 7) ? Math.min(daysInMonth, Number(todayIso.slice(8, 10))) : daysInMonth;
         const presentDaySet = new Set(monthRows.map((d) => Number(d.date.slice(8, 10))));
+        const presentUpToExpected = [...presentDaySet].filter((d) => d <= expectedDayCount).length;
         const missingDayNums = [];
         for (let dd = 1; dd <= expectedDayCount; dd++) {
           if (!presentDaySet.has(dd)) missingDayNums.push(dd);
@@ -19013,7 +19015,7 @@
           '</h2><p>Dữ liệu thực tế từ "nguồn doanh thu CT" · cập nhật đến ngày ' +
           hubDM(daily.at(-1).date) +
           " · Đã có <b>" +
-          monthRows.length +
+          presentUpToExpected +
           "/" +
           expectedDayCount +
           "</b> ngày tháng " +
@@ -19536,7 +19538,16 @@
       }
       let zaloPageGeneration = 0,
         zaloLatestData = null,
-        zaloSelectedId = "";
+        zaloSelectedId = "",
+        zaloFormDirty = false,
+        zaloSnapFingerprint = "",
+        zaloRefreshTimer = null,
+        zaloScheduleRefresh = null;
+      const zaloSnapSig_ = (snap) =>
+        JSON.stringify({
+          campaigns: Array.isArray(snap?.campaigns) ? snap.campaigns : [],
+          groups: snap?.groups || {},
+        });
       const zaloDate = (v) =>
         v
           ? new Date(v).toLocaleString("vi-VN", {
@@ -19575,6 +19586,9 @@
           )
             return;
           zaloLatestData = data;
+          zaloFormDirty = false;
+          zaloSnapFingerprint = zaloSnapSig_(data.snapshot);
+          clearTimeout(zaloRefreshTimer);
           const campaigns = data.snapshot?.campaigns || [];
           if (
             !zaloSelectedId ||
@@ -19701,7 +19715,17 @@
               await api("/api/admin/zalo/command", { kind, force: true, ...(extra || {}) });
               notify(msg, "success");
               const next = await api("/api/admin/zalo/state", {});
-              if (tab === "zalo" && generation === zaloPageGeneration) renderZaloStatus(next);
+              if (tab === "zalo" && generation === zaloPageGeneration) {
+                zaloLatestData = next;
+                renderZaloStatus(next);
+                const sig = zaloSnapSig_(next.snapshot);
+                if (sig !== zaloSnapFingerprint && !zaloFormDirty) {
+                  zaloSnapFingerprint = sig;
+                  renderZaloSchedules(next.snapshot?.campaigns || []);
+                  renderZaloCreate(next.snapshot?.campaigns || []);
+                }
+                if (zaloScheduleRefresh) zaloScheduleRefresh(2500);
+              }
             });
           };
           if ($("#zaloReconnectBtn")) {
@@ -19757,6 +19781,11 @@
             const hasPending = (st?.commands || []).some((c) => ["queued", "claimed"].includes(c.status));
             return st?.qr || st?.snapshot?.loginBusy || hasPending ? 3500 : 20000;
           };
+          const scheduleRefresh = (ms) => {
+            clearTimeout(zaloRefreshTimer);
+            zaloRefreshTimer = setTimeout(refresh, ms);
+          };
+          zaloScheduleRefresh = scheduleRefresh;
           const refresh = async () => {
             if (
               tab !== "zalo" ||
@@ -19767,7 +19796,7 @@
             let delay = 20000;
             try {
               if (document.hidden) {
-                setTimeout(refresh, 30000);
+                scheduleRefresh(30000);
                 return;
               }
               const next = await api("/api/admin/zalo/state", {});
@@ -19781,13 +19810,17 @@
               renderZaloStatus(next);
               delay = nextPollDelay(next);
               const schedEl = $("#zaloSchedules");
+              const nextCamps = next.snapshot?.campaigns || [];
+              const sig = zaloSnapSig_(next.snapshot);
+              const missingSelected = zaloSelectedId && !nextCamps.some((c) => c.id === zaloSelectedId);
               if (
                 schedEl &&
-                !schedEl.children.length &&
-                next.snapshot?.campaigns?.length
+                nextCamps.length &&
+                (!schedEl.children.length || (sig !== zaloSnapFingerprint && (!zaloFormDirty || missingSelected)))
               ) {
-                renderZaloSchedules(next.snapshot.campaigns);
-                renderZaloCreate(next.snapshot.campaigns);
+                zaloSnapFingerprint = sig;
+                renderZaloSchedules(nextCamps);
+                renderZaloCreate(nextCamps);
               }
             } catch (e) {
               const connEl = $("#zaloConnection");
@@ -19804,9 +19837,9 @@
               generation === zaloPageGeneration &&
               !document.body.classList.contains("attendance-mode")
             )
-              setTimeout(refresh, delay);
+              scheduleRefresh(delay);
           };
-          setTimeout(refresh, nextPollDelay(data));
+          scheduleRefresh(nextPollDelay(data));
         } catch (e) {
           const contentEl = $("#content");
           if (
@@ -20264,7 +20297,15 @@
             $("#zcResult").textContent =
               "Đã xếp lệnh tạo lịch, đang đồng bộ xuống máy gửi…";
             const next = await api("/api/admin/zalo/state", {});
+            zaloLatestData = next;
             renderZaloStatus(next);
+            const sig = zaloSnapSig_(next.snapshot);
+            if (sig !== zaloSnapFingerprint && !zaloFormDirty) {
+              zaloSnapFingerprint = sig;
+              renderZaloSchedules(next.snapshot?.campaigns || []);
+              renderZaloCreate(next.snapshot?.campaigns || []);
+            }
+            if (zaloScheduleRefresh) zaloScheduleRefresh(2500);
           } catch (e) {
             $("#zcResult").textContent = e.message;
           } finally {
@@ -20436,19 +20477,24 @@
               "</section></div>",
           )
           .join("");
+        zaloFormDirty = false;
         document.querySelectorAll("[data-zalo-campaign]").forEach((el) => {
           const c = campaigns.find((c) => c.id === el.dataset.zaloCampaign);
           const updatePreview = () => renderZaloPreview(el, c);
+          const markDirty = () => {
+            zaloFormDirty = true;
+            updatePreview();
+          };
           const bindRecCard = (card) => {
             card.querySelectorAll("input").forEach((inp) => {
-              inp.addEventListener("input", updatePreview);
-              inp.addEventListener("change", updatePreview);
+              inp.addEventListener("input", markDirty);
+              inp.addEventListener("change", markDirty);
             });
             const rmBtn = card.querySelector("[data-rec-remove]");
             if (rmBtn) {
               rmBtn.onclick = () => {
                 card.remove();
-                updatePreview();
+                markDirty();
               };
             }
           };
@@ -20464,7 +20510,7 @@
                 renderRecipientCardHtml({ id: newId, label: "", groupLink: "", formLink: "", enabled: true }),
               );
               bindRecCard(listEl.lastElementChild);
-              updatePreview();
+              markDirty();
             };
           }
           const modeSel = el.querySelector("[data-zalo-mode]");
@@ -20474,13 +20520,14 @@
               el.querySelector("[data-zalo-days-wrap]").hidden = m !== "weekly";
               el.querySelector("[data-zalo-month-wrap]").hidden = m !== "monthly";
               el.querySelector("[data-zalo-date-wrap]").hidden = m !== "once";
+              zaloFormDirty = true;
             };
           }
           el.querySelectorAll(
-            "[data-zalo-name], [data-zalo-message], [data-zalo-mention]",
+            "[data-zalo-name], [data-zalo-message], [data-zalo-mention], [data-zalo-time], [data-zalo-monthday], [data-zalo-date], [data-zalo-day-pill]",
           ).forEach((inp) => {
-            inp.addEventListener("input", updatePreview);
-            inp.addEventListener("change", updatePreview);
+            inp.addEventListener("input", markDirty);
+            inp.addEventListener("change", markDirty);
           });
           updatePreview();
           const reloadBtn = el.querySelector("[data-zalo-reload]");
@@ -20563,10 +20610,19 @@
                     campaignId: c.id,
                     payload,
                   });
+                  zaloFormDirty = false;
                   el.querySelector("[data-zalo-result]").textContent =
-                    "Đã xếp lệnh, chờ laptop thực hiện. Xem kết quả ở Lệnh điều khiển từ web; bấm Cập nhật trạng thái sau khi hoàn thành.";
+                    "Đã xếp lệnh, đang đồng bộ xuống máy gửi…";
                   const next = await api("/api/admin/zalo/state", {});
+                  zaloLatestData = next;
                   renderZaloStatus(next);
+                  const sig = zaloSnapSig_(next.snapshot);
+                  if (sig !== zaloSnapFingerprint) {
+                    zaloSnapFingerprint = sig;
+                    renderZaloSchedules(next.snapshot?.campaigns || []);
+                    renderZaloCreate(next.snapshot?.campaigns || []);
+                  }
+                  if (zaloScheduleRefresh) zaloScheduleRefresh(2500);
                 } catch (e) {
                   if (
                     String(e.message || "").includes("đang có lệnh chờ") &&

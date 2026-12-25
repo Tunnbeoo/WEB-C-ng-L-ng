@@ -157,7 +157,7 @@ function test(name, fn) {
 
 test("1. dqParseRevenueDate_ & dqRevenueData_ parse all date formats, sum missing total, sort & dedupe", () => {
   const dispRows = [
-    ["1/12/2026", "T3", "10,000,000", "5,000,000", "3,000,000", "18,000,000"],
+    ["1/12/2026", "T3", "10,000,000.00", "5,000,000.00", "3,000,000.00", "18,000,000.00"],
     [" 02/12/2026 ", "T4", "8,000,000", "4,000,000", "2,000,000", ""], // blank total -> sum parts = 14M
     ["2026-12-05", "T7", "12,000,000", "6,000,000", "2,000,000", "20,000,000"],
     ["03-12-2026", "T5", "9,000,000", "1,000,000", "1,000,000", "11,000,000"],
@@ -167,7 +167,11 @@ test("1. dqParseRevenueDate_ & dqRevenueData_ parse all date formats, sum missin
     ["", "", "66,000,000", "23,000,000", "14,000,000", "103,000,000"], // weekly total
   ];
   const rawRows = dispRows.map((r, i) =>
-    i === 6 ? [new Date("2026-12-10T05:00:00Z"), ...r.slice(1)] : r,
+    i === 0
+      ? ["1/12/2026", "T3", 10000000, 5000000, 3000000, 18000000]
+      : i === 6
+        ? [new Date("2026-12-10T05:00:00Z"), ...r.slice(1)]
+        : r,
   );
   const { sandbox, cacheTtlMap } = buildGasVm({
     revenueDisplayRows: dispRows,
@@ -176,6 +180,7 @@ test("1. dqParseRevenueDate_ & dqRevenueData_ parse all date formats, sum missin
 
   const rev = sandbox.dqRevenueData_(true);
   assert.strictEqual(rev.daily.length, 7, "All 7 date rows across formats must be parsed");
+  assert.strictEqual(rev.daily[0].total, 18000000, "Numeric raw cell must not be 100x inflated by .00 display format");
   assert.deepStrictEqual(
     Array.from(rev.daily, (d) => d.date),
     [
@@ -295,6 +300,20 @@ test("4. Index.html compiles cleanly under vm.Script and contains Revenue 1h + F
   assert.ok(INDEX_HTML.includes('id="zaloQrBox"'), "Zalo inline QR container missing");
   assert.ok(INDEX_HTML.includes("data-zalo-add-rec"), "Add recipient button missing in Zalo Studio");
   assert.ok(INDEX_HTML.includes("data-zalo-mode"), "Mode selector (weekly/daily/monthly/once) missing in Zalo Studio");
+  assert.ok(INDEX_HTML.includes("const labelStep = Math.max(1, Math.ceil(items.length / 10))"), "Adaptive x-axis labelStep missing in hubLineChart");
+  assert.ok(INDEX_HTML.includes("zaloSnapSig_") && INDEX_HTML.includes("zaloFormDirty") && INDEX_HTML.includes("zaloScheduleRefresh"), "Zalo auto-sync fingerprint, dirty tracking, and fast refresh rescheduling missing");
 });
 
-console.log(`\nRevenue & Zalo Integration tests: ${passed}/4 PASS`);
+test("5. Auto-gui server.mjs allows reconnect inside scheduled send() without sending-flag deadlock", () => {
+  const autoGuiServerPath = path.resolve(ROOT, "..", "Auto gửi", "server.mjs");
+  if (!fs.existsSync(autoGuiServerPath)) return;
+  const src = fs.readFileSync(autoGuiServerPath, "utf8");
+  assert.ok(
+    src.includes("allowWhileSending = false") &&
+      src.includes("(!allowWhileSending && sending)") &&
+      src.includes("connect(true, { allowWhileSending: true })"),
+    "server.mjs must allow connect(true) inside send() during tick() without sending deadlock",
+  );
+});
+
+console.log(`\nRevenue & Zalo Integration tests: ${passed}/5 PASS`);

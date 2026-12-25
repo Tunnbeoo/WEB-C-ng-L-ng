@@ -479,7 +479,11 @@ function dqMoney_(v) {
   return Number.isFinite(n) ? n : 0;
 }
 function dqParseRevenueDate_(raw, disp) {
-  if (raw instanceof Date && Number.isFinite(raw.getTime())) {
+  if (
+    raw &&
+    Object.prototype.toString.call(raw) === "[object Date]" &&
+    Number.isFinite(raw.getTime())
+  ) {
     try {
       return Utilities.formatDate(raw, "Asia/Ho_Chi_Minh", "yyyy-MM-dd");
     } catch (e) {
@@ -560,6 +564,10 @@ function dqRevenueData_(forceRefresh = false) {
   }
   const dailyMap = new Map(),
     weekly = [];
+  const moneyCell = (rawV, dispV) =>
+    typeof rawV === "number" && Number.isFinite(rawV)
+      ? Math.round(rawV)
+      : dqMoney_(dispV);
   let weekStart = "",
     lastParsedDate = "";
   values.forEach((r, idx) => {
@@ -568,10 +576,10 @@ function dqRevenueData_(forceRefresh = false) {
     if (date) {
       if (!weekStart) weekStart = date;
       lastParsedDate = date;
-      const cash = dqMoney_(r[2]);
-      const hkd = dqMoney_(r[3]);
-      const transfer = dqMoney_(r[4]);
-      const rawTotal = dqMoney_(r[5]);
+      const cash = moneyCell(rawRow[2], r[2]);
+      const hkd = moneyCell(rawRow[3], r[3]);
+      const transfer = moneyCell(rawRow[4], r[4]);
+      const rawTotal = moneyCell(rawRow[5], r[5]);
       const total = rawTotal || cash + hkd + transfer;
       const prev = dailyMap.get(date);
       if (prev) {
@@ -590,10 +598,10 @@ function dqRevenueData_(forceRefresh = false) {
       weekly.push({
         start: weekStart || lastParsedDate,
         end: lastParsedDate,
-        cash: dqMoney_(r[2]),
-        hkd: dqMoney_(r[3]),
-        transfer: dqMoney_(r[4]),
-        total: dqMoney_(r[5]),
+        cash: moneyCell(rawRow[2], r[2]),
+        hkd: moneyCell(rawRow[3], r[3]),
+        transfer: moneyCell(rawRow[4], r[4]),
+        total: moneyCell(rawRow[5], r[5]),
       });
       weekStart = "";
     }
@@ -6391,7 +6399,9 @@ const DQWEB = (() => {
         uAccess.isGlobal || uAccess.branches.includes("NVK"),
         "Chỉ áp dụng cho quyền xem chi nhánh NVK.",
       );
-      let triggerCreated = false;
+      let triggerCreated = false,
+        triggerActive = false,
+        triggerError = "";
       try {
         const existing = ScriptApp.getProjectTriggers().filter(
           (t) => t.getHandlerFunction() === "DQ_CAP_NHAT_MOI_GIO",
@@ -6403,9 +6413,38 @@ const DQWEB = (() => {
             .create();
           triggerCreated = true;
         }
-      } catch (e) {}
+        triggerActive = true;
+      } catch (e) {
+        triggerError = String(e.message || e);
+      }
       const rev = dqRevenueData_(true);
-      return { ok: true, triggerCreated, ...rev };
+      const revDays = Array.isArray(rev.daily) ? rev.daily.length : 0;
+      const revLatestDate = revDays ? rev.daily[revDays - 1].date : "";
+      if (triggerActive) {
+        try {
+          const props = PropertiesService.getScriptProperties();
+          let prev = {};
+          try {
+            prev = JSON.parse(props.getProperty("DQ_SOURCE_HOURLY_STATUS") || "{}") || {};
+          } catch (e) {}
+          delete prev.error;
+          props.setProperty(
+            "DQ_SOURCE_HOURLY_STATUS",
+            JSON.stringify({
+              ...prev,
+              checkedAt: rev.checkedAt,
+              revCheckedAt: rev.checkedAt,
+              revDays,
+              revLatestDate,
+            }),
+          );
+          rev.hourlyStatus = dqHourlyStatus_();
+        } catch (e) {}
+      }
+      if (triggerError) {
+        throw Error("Không thể tạo lịch tự động mỗi 1 giờ trong Apps Script: " + triggerError);
+      }
+      return { ok: true, triggerCreated, triggerActive, ...rev };
     }
     if (action === "/api/admin/sheets/catalog") {
       requirePerm("canViewSheets", "Bạn không có quyền xem dữ liệu Google Sheets.");
