@@ -18693,14 +18693,16 @@
         return s + "</svg>";
       }
       function hubLineChart(items) {
+        if (!items || !items.length) return "";
         const W = 640,
           H = 230,
-          L = 8,
-          R = 12,
+          L = 16,
+          R = 16,
           T = 20,
           B = 30,
           max = Math.max(1, ...items.map((i) => i.value)),
-          n = Math.max(items.length - 1, 1),
+          lastIdx = items.length - 1,
+          n = Math.max(lastIdx, 1),
           X = (i) => L + ((W - L - R) * i) / n,
           Y = (v) => H - B - ((H - T - B) * v) / max;
         const pts = items.map((it, i) => X(i) + "," + Y(it.value)).join(" ");
@@ -18735,7 +18737,7 @@
           " " +
           pts +
           " " +
-          X(items.length - 1) +
+          X(lastIdx) +
           "," +
           (H - B) +
           '" fill="url(#dqArea)"/><polyline points="' +
@@ -18744,6 +18746,7 @@
           hubC.g +
           '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
         const labelStep = Math.max(1, Math.ceil(items.length / 10));
+        const minEndGap = 56;
         items.forEach((it, i) => {
           const cx = X(i),
             cy = Y(it.value);
@@ -18753,9 +18756,9 @@
             '" cy="' +
             cy +
             '" r="' +
-            (i === items.length - 1 ? 5.5 : 3.5) +
+            (i === lastIdx ? 5.5 : 3.5) +
             '" fill="' +
-            (i === items.length - 1 ? hubC.y : hubC.g) +
+            (i === lastIdx ? hubC.y : hubC.g) +
             '"/><circle class="dq-hit" tabindex="0" data-tip="' +
             esc(it.tip) +
             '" cx="' +
@@ -18765,15 +18768,24 @@
             '" r="12" fill="transparent" style="cursor:pointer"><title>' +
             esc(it.tip) +
             "</title></circle>";
-          if (i % labelStep === 0 || i === items.length - 1)
+          const showLabel =
+            i === 0 ||
+            i === lastIdx ||
+            (i % labelStep === 0 && X(lastIdx) - cx >= minEndGap);
+          if (showLabel) {
+            const anchor =
+              i === 0 ? "start" : i === lastIdx ? "end" : "middle";
             s +=
               '<text x="' +
-              X(i) +
+              cx +
               '" y="' +
               (H - 10) +
-              '" text-anchor="middle" class="dq-lab">' +
+              '" text-anchor="' +
+              anchor +
+              '" class="dq-lab">' +
               esc(it.label) +
               "</text>";
+          }
         });
         return s + "</svg>";
       }

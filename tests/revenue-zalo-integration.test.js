@@ -316,4 +316,57 @@ test("5. Auto-gui server.mjs allows reconnect inside scheduled send() without se
   );
 });
 
-console.log(`\nRevenue & Zalo Integration tests: ${passed}/5 PASS`);
+test("6. hubLineChart avoids left/right x-axis clipping and penultimate-label overlap across item counts", () => {
+  const fnMatch = INDEX_HTML.match(/function hubLineChart\(items\) \{[\s\S]*?\n      \}/);
+  assert.ok(fnMatch, "Could not locate hubLineChart in Index.html");
+  const sandbox = {
+    hubC: { g: "#10b981", y: "#f59e0b" },
+    esc: (v) => String(v ?? ""),
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fnMatch[0], sandbox);
+
+  assert.strictEqual(sandbox.hubLineChart([]), "", "Empty items should return empty string");
+
+  const labelW = 34; // ~5 chars ("31/12") at 11px font
+  for (const count of [1, 2, 7, 10, 12, 20, 22, 29, 30, 31, 60]) {
+    const items = Array.from({ length: count }, (_, idx) => ({
+      label: String(idx + 1).padStart(2, "0") + "/12",
+      value: 10000000 + idx * 500000,
+      tip: "Day " + (idx + 1),
+    }));
+    const svg = sandbox.hubLineChart(items);
+    const texts = [...svg.matchAll(/<text x="([^"]+)" y="[^"]+" text-anchor="([^"]+)" class="dq-lab">([^<]+)<\/text>/g)].map(
+      (m) => ({ x: Number(m[1]), anchor: m[2], label: m[3] }),
+    );
+    assert.ok(texts.length >= 1, `Expected at least 1 label for count=${count}`);
+    assert.strictEqual(texts[0].anchor, "start", `First label must be start-aligned for count=${count}`);
+    assert.strictEqual(texts[0].label, items[0].label, `First label text must match for count=${count}`);
+    assert.ok(texts[0].x >= 12, `First label x must have left padding for count=${count}`);
+
+    if (count > 1) {
+      const last = texts[texts.length - 1];
+      assert.strictEqual(last.anchor, "end", `Last label must be end-aligned for count=${count}`);
+      assert.strictEqual(last.label, items[count - 1].label, `Last label text must match for count=${count}`);
+      assert.ok(last.x <= 640 - 12, `Last label x must have right padding for count=${count}`);
+    }
+
+    // Verify no horizontal bounding-box overlap between consecutive labels
+    const bounds = texts.map((t) => {
+      if (t.anchor === "start") return { left: t.x, right: t.x + labelW, label: t.label };
+      if (t.anchor === "end") return { left: t.x - labelW, right: t.x, label: t.label };
+      return { left: t.x - labelW / 2, right: t.x + labelW / 2, label: t.label };
+    });
+    for (let i = 0; i < bounds.length; i++) {
+      assert.ok(bounds[i].left >= 0 && bounds[i].right <= 640, `Label ${bounds[i].label} clipped for count=${count}`);
+      if (i > 0) {
+        assert.ok(
+          bounds[i].left - bounds[i - 1].right >= 4,
+          `Labels ${bounds[i - 1].label} and ${bounds[i].label} overlap for count=${count}`,
+        );
+      }
+    }
+  }
+});
+
+console.log(`\nRevenue & Zalo Integration tests: ${passed}/6 PASS`);
