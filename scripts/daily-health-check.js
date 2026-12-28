@@ -72,11 +72,8 @@ function runGit(args) {
   };
 }
 
-function fetchGithubActions(originUrl) {
+function httpGetJsonWithRedirects(url, redirectsLeft) {
   return new Promise((resolve) => {
-    const m = String(originUrl || "").match(/github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?$/i);
-    if (!m) return resolve({ skipped: true, reason: "no_github_remote" });
-    const url = `https://api.github.com/repos/${m[1]}/${m[2]}/actions/runs?per_page=5`;
     const req = https.get(
       url,
       {
@@ -87,39 +84,72 @@ function fetchGithubActions(originUrl) {
         timeout: 5000,
       },
       (res) => {
+        const status = res.statusCode || 0;
+        const loc = res.headers && res.headers.location;
+        if ([301, 302, 307, 308].includes(status) && loc && redirectsLeft > 0) {
+          res.resume();
+          let nextUrl = loc;
+          try {
+            nextUrl = new URL(loc, url).toString();
+          } catch (_) {}
+          return resolve(httpGetJsonWithRedirects(nextUrl, redirectsLeft - 1));
+        }
         let data = "";
         res.on("data", (chunk) => (data += chunk));
         res.on("end", () => {
-          if (res.statusCode !== 200) {
-            return resolve({
-              skipped: true,
-              reason: `http_${res.statusCode}`,
-            });
+          if (status !== 200) {
+            return resolve({ ok: false, reason: `http_${status}` });
           }
           try {
-            const parsed = JSON.parse(data);
-            const runs = (parsed.workflow_runs || []).slice(0, 5).map((r) => ({
-              name: r.name,
-              status: r.status,
-              conclusion: r.conclusion,
-              branch: r.head_branch,
-              at: r.created_at,
-            }));
-            resolve({ skipped: false, runs });
-          } catch (err) {
-            resolve({ skipped: true, reason: "parse_error" });
+            return resolve({ ok: true, parsed: JSON.parse(data) });
+          } catch (_) {
+            return resolve({ ok: false, reason: "parse_error" });
           }
         });
       },
     );
     req.on("timeout", () => {
       req.destroy();
-      resolve({ skipped: true, reason: "timeout" });
+      resolve({ ok: false, reason: "timeout" });
     });
     req.on("error", (err) => {
-      resolve({ skipped: true, reason: err.code || "network_error" });
+      resolve({ ok: false, reason: err.code || "network_error" });
     });
   });
+}
+
+function mapActionsRuns(parsed) {
+  return (parsed.workflow_runs || []).slice(0, 5).map((r) => ({
+    name: r.name,
+    status: r.status,
+    conclusion: r.conclusion,
+    branch: r.head_branch,
+    at: r.created_at,
+  }));
+}
+
+async function fetchGithubActions(originUrl) {
+  const m = String(originUrl || "").match(/github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?$/i);
+  if (!m) return { skipped: true, reason: "no_github_remote" };
+  const owner = m[1];
+  const repo = m[2];
+  const url = `https://api.github.com/repos/${owner}/${repo}/actions/runs?per_page=5`;
+  const httpRes = await httpGetJsonWithRedirects(url, 3);
+  if (httpRes.ok) {
+    return { skipped: false, runs: mapActionsRuns(httpRes.parsed) };
+  }
+  // Fallback to authenticated gh CLI if anonymous API hits redirect/rate-limit/auth issues
+  const ghRes = spawnSync("gh", ["api", `repos/${owner}/${repo}/actions/runs?per_page=5`], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  if (ghRes.status === 0 && ghRes.stdout) {
+    try {
+      return { skipped: false, runs: mapActionsRuns(JSON.parse(ghRes.stdout)) };
+    } catch (_) {}
+  }
+  return { skipped: true, reason: httpRes.reason || "gh_fallback_failed" };
 }
 
 async function main() {
@@ -129,6 +159,9 @@ async function main() {
 
   // 1. Syntax checks
   const syntaxTargets = ["Mã.js", "tests/server.js"];
+  for (const optionalTarget of ["sheet/Cay Tram/Mã.js", "sheet/LVT/Mã.js"]) {
+    if (fs.existsSync(path.join(ROOT, optionalTarget))) syntaxTargets.push(optionalTarget);
+  }
   for (const target of syntaxTargets) {
     const r = runNodeCheck(target);
     console.log(`[SYNTAX] ${r.file}: ${r.ok ? "OK" : "FAIL"}`);

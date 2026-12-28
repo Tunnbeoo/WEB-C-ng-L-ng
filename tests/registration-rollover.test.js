@@ -16,8 +16,16 @@ const path = require("path");
 const vm = require("vm");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
-const CAY_TRAM_MA_PATH = path.resolve(ROOT_DIR, "..", "sheet", "Cay Tram", "Mã.js");
-const LVT_MA_PATH = path.resolve(ROOT_DIR, "..", "sheet", "LVT", "Mã.js");
+
+function resolveBranchScriptPath(envKey, relSegments) {
+  if (process.env[envKey]) return process.env[envKey];
+  const sibling = path.resolve(ROOT_DIR, "..", ...relSegments);
+  if (fs.existsSync(sibling)) return sibling;
+  return path.join(ROOT_DIR, ...relSegments);
+}
+
+const CAY_TRAM_MA_PATH = resolveBranchScriptPath("DQ_CAY_TRAM_MA", ["sheet", "Cay Tram", "Mã.js"]);
+const LVT_MA_PATH = resolveBranchScriptPath("DQ_LVT_MA", ["sheet", "LVT", "Mã.js"]);
 const WEB_MA_PATH = path.join(ROOT_DIR, "Mã.js");
 
 const NVK_BOOK_ID = "1IirHRGyc462QGDjLREEQSl5EPZEPI7HzFkBcXc5hrzk";

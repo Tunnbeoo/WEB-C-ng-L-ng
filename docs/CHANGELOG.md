@@ -1,5 +1,15 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-28] — Hoàn thiện 18/18 test suites tự chứa trên Remote & GitHub Actions CI (`HEALTH_STATUS=OK`, `0` bỏ qua)
+- **Script GAS chi nhánh trong repo (`sheet/Cay Tram/Mã.js`, `sheet/LVT/Mã.js`, `.claspignore`, `tests/registration-rollover.test.js`)**:
+  - Đưa bản sạch không chứa secret/PII của `NVK` (`Cay Tram`) và `LVT` kèm đầy đủ bản vá chốt lịch/dọn cột `"Đăng kí lịch"`, lọc NV mồ côi `04_LichLam` (cả khi `03_DangKyLich` trống/lỗi và `capNhatHeThong()` end-to-end), và sửa `normalizeScheduleDate()` theo `Asia/Ho_Chi_Minh` (chống lệch 1 ngày khi chạy trên máy Linux UTC).
+  - Thêm `sheet/**` vào `.claspignore` để không đẩy nhầm lên project Web App GAS; cập nhật `tests/registration-rollover.test.js` fallback tự động về `sheet/` trong repo.
+- **Fixture tổng hợp cho đối chiếu (`tests/fixtures/reconcile-fixtures.js`, `tests/reconcile.test.js`)**:
+  - Hỗ trợ ô công thức `<f>` + `<v>` trong `buildMinimalXlsx`, bổ sung `buildSyntheticReferenceWorkbooks()` (0 PII) tự động kích hoạt khi không có file local Windows (`DQ_TEST_WB1` / `DQ_TEST_WB2`).
+- **Health check & CI (`scripts/daily-health-check.js`, `.github/workflows/deploy-gas.yml`, `tests/mobile-pwa.test.js`)**:
+  - Sửa `fetchGithubActions()` follow HTTP redirect `301/302/307/308` + fallback `gh api`, thêm kiểm tra cú pháp `sheet/Cay Tram/Mã.js` & `sheet/LVT/Mã.js`.
+  - Gỡ bỏ skip block trong `.github/workflows/deploy-gas.yml` để GitHub Actions chạy đủ **18/18 test suites (0 skipped)** và cập nhật assertion trong `tests/mobile-pwa.test.js`.
+
 ## [2026-12-25] — Doanh thu đủ ngày + tự động cập nhật 1h, Tự động đăng nhập Zalo & Tích hợp trọn vẹn `Auto gửi` vào Web
 - **Doanh thu (`Mã.js`, `Index.html`, `tests/server.js`)**:
   - Thêm `dqParseRevenueDate_()` hỗ trợ `Date` gốc Google Sheets và mọi định dạng `d/m/yyyy`, `dd/mm/yyyy`, `yyyy-mm-dd`, `dd-mm-yyyy`, `dd.mm.yyyy`, `d/m/yy`; tính `total = rawTotal || (cash + hkd + transfer)`, gộp trùng và sắp xếp tăng dần; áp dụng chung cho `dqRevenueData_()` và `dqMonthRows_()` (`COGS ngày`).

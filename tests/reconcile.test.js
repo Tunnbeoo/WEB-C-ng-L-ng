@@ -308,6 +308,12 @@ function buildMinimalXlsx(sheetsSpec) {
         const cellsXml = Object.entries(row.cells)
           .map(([col, v]) => {
             const ref = `${col}${rNum}`;
+            if (v && typeof v === "object" && typeof v.f === "string") {
+              if (typeof v.v === "number") {
+                return `<c r="${ref}"><f>${escapeXml(v.f)}</f><v>${v.v}</v></c>`;
+              }
+              return `<c r="${ref}" t="str"><f>${escapeXml(v.f)}</f><v>${escapeXml(String(v.v == null ? "" : v.v))}</v></c>`;
+            }
             if (typeof v === "number") {
               return `<c r="${ref}"><v>${v}</v></c>`;
             }
@@ -543,10 +549,18 @@ async function runTests() {
     process.exit(1);
   }
 
-  assert.ok(fs.existsSync(WB1_PATH), `Missing reference workbook 1 at ${WB1_PATH}`);
-  assert.ok(fs.existsSync(WB2_PATH), `Missing reference workbook 2 at ${WB2_PATH}`);
-  const wb1Buf = fs.readFileSync(WB1_PATH);
-  const wb2Buf = fs.readFileSync(WB2_PATH);
+  let wb1Buf;
+  let wb2Buf;
+  if (fs.existsSync(WB1_PATH) && fs.existsSync(WB2_PATH)) {
+    wb1Buf = fs.readFileSync(WB1_PATH);
+    wb2Buf = fs.readFileSync(WB2_PATH);
+  } else {
+    const { buildSyntheticReferenceWorkbooks } = require("./fixtures/reconcile-fixtures");
+    const synth = buildSyntheticReferenceWorkbooks({ buildMinimalXlsx, makeExcelSerial });
+    wb1Buf = synth.wb1Buf;
+    wb2Buf = synth.wb2Buf;
+    console.log("  [INFO] Using deterministic synthetic WB1/WB2 reference workbooks");
+  }
 
   const parseWorkbook = requireFn(engine, ["parseXlsxBuffer", "parseWorkbook"], "parseXlsxBuffer");
   const normalizeForMatch = requireFn(engine, ["normalizeForMatch"], "normalizeForMatch");

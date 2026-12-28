@@ -39,6 +39,8 @@ jobs:
         run: |
           node -c "Mã.js"
           node -c "tests/server.js"
+          node -c "sheet/Cay Tram/Mã.js"
+          node -c "sheet/LVT/Mã.js"
           node -e '
             const fs = require("fs");
             const vm = require("vm");
@@ -58,16 +60,15 @@ jobs:
             }
           '
 
-      - name: Run self-contained test suite
+      - name: Run full test suite (all tests/*.test.js)
         run: |
+          count=0
           for f in tests/*.test.js; do
-            if [ "$f" = "tests/reconcile.test.js" ] || [ "$f" = "tests/registration-rollover.test.js" ]; then
-              echo "=== Skipping $f (requires local-only external fixtures outside repo) ==="
-              continue
-            fi
+            count=$((count + 1))
             echo "=== Running $f ==="
             node "$f"
           done
+          echo "=== Completed $count test suites (0 skipped) ==="
 
       - name: Check CLASP_RC_JSON secret
         id: check_secret

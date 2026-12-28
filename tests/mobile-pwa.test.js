@@ -292,11 +292,16 @@ async function run() {
       assert.ok(gasWf.includes("clasp@3.4.1 push"), "GAS workflow must push via clasp@3.4.1 matching v3 ~/.clasprc.json");
       assert.ok(gasWf.includes("deploy -i"), "GAS workflow must preserve live deployment ID with -i");
       assert.ok(
-        gasWf.includes("tests/reconcile.test.js") && gasWf.includes("tests/registration-rollover.test.js"),
-        "GAS workflow must guard local-only external-fixture suites on CI",
+        gasWf.includes("for f in tests/*.test.js") && !gasWf.includes("Skipping $f"),
+        "GAS workflow must run all tests/*.test.js suites without skipping",
+      );
+      assert.ok(
+        gasWf.includes('node -c "sheet/Cay Tram/Mã.js"') && gasWf.includes('node -c "sheet/LVT/Mã.js"'),
+        "GAS workflow must syntax-check in-repo branch scripts",
       );
       const claspIgnore = fs.readFileSync(path.join(ROOT_DIR, ".claspignore"), "utf8");
       assert.ok(claspIgnore.includes(".github/**"), ".claspignore must exclude .github/**");
+      assert.ok(claspIgnore.includes("sheet/**"), ".claspignore must exclude sheet/**");
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));
