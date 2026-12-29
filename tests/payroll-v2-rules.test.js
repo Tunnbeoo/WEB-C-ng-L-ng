@@ -1904,4 +1904,373 @@ test("Req 21: Uniform edge cases (surname Tống, Đôi giày/đối chiếu, Ki
   assert.strictEqual(maReImp.duplicateCount, 2, "Mã.js re-import must report 2 duplicates skipped");
 });
 
+test("Req 22: General split-shift analyzer, 3/2-punch -3h rules, nickname/alias matching, multi-punch persistence, recalc-from-profile & 2-row Excel export", () => {
+  const crypto = require("crypto");
+  const att = loadAttendanceRulesSandbox();
+
+  // Route #id selectors to the shared elMap used by getElementById
+  att.document.querySelector = (sel) =>
+    typeof sel === "string" && sel.startsWith("#")
+      ? att.document.getElementById(sel.slice(1))
+      : makeFakeElement();
+
+  // 1) Set default UI control values in Attendance.html sandbox and compute real punch scenarios
+  const setVal = (id, val, prop = "value") => {
+    att.document.getElementById(id)[prop] = val;
+  };
+  setVal("cutoff", "4");
+  setVal("dupMin", "2");
+  setVal("dailyLateGrace", "15");
+  setVal("longShiftThreshold", "11.5");
+  setVal("longShiftRound", true, "checked");
+  setVal("payrollBranch", "AUTO");
+  setVal("attendanceMonth", "");
+  setVal("penaltyExemptIds", "");
+
+  const mkP = (id, name, dept, ymd, hms) => {
+    const [y, m, d] = ymd.split("-").map(Number);
+    const [hh, mm, ss] = hms.split(":").map(Number);
+    return {
+      id: String(id),
+      name,
+      dept,
+      deptHint: dept,
+      time: new Date(y, m - 1, d, hh, mm, ss || 0),
+      source: "raw-xls",
+      hasExplicitId: true,
+    };
+  };
+
+  // Profile nickname/alias matching & collision guards
+  att.document.getElementById("payrollBranch").dataset = { guess: "NVK" };
+  assert.strictEqual(att.getPayrollProfile("59", "Tunn", "DQ-NVK/TEAM NGOAI")?.name, "MINH TRUNG");
+  assert.strictEqual(att.getPayrollProfile("16", "THAM 6 LAU", "DQ-NVK/TEAM TRONG")?.name, "LÊ THỊ THẮM");
+  assert.strictEqual(att.getPayrollProfile("42", "CHI QUYEN", "DQ-NVK/TEAM TRONG")?.name, "LÊ THỊ MINH QUYÊN");
+  assert.strictEqual(att.getPayrollProfile("33", "DI 2", "DQ-NVK/TEAM TRONG")?.name, "NGUYỄN THỊ BÉ HAI");
+  assert.strictEqual(att.getPayrollProfile("56", "DI 5", "DQ-NVK/TEAM TRONG")?.name, "DÌ NĂM");
+  assert.strictEqual(att.getPayrollProfile("13", "DI LE TVU", "DQ-NVK/TEAM TRONG")?.name, "HỒ THỊ LỆ");
+  assert.strictEqual(att.getPayrollProfile("61", "luan bepnuong", "DQ-NVK/TEAM TRONG")?.name, "VŨ LUÂN");
+  assert.strictEqual(att.getPayrollProfile("64", "ANH CONG BEP", "DQ-NVK/TEAM TRONG")?.name, "HUỲNH BAO CÔNG");
+  assert.strictEqual(att.getPayrollProfile("77", "son pv", "DQ-NVK/TEAM NGOAI")?.name, "NGUYỄN HOÀNG SƠN");
+  assert.strictEqual(att.getPayrollProfile("48", "nhan pv", "DQ-NVK/TEAM NGOAI")?.name, "NGUYỄN THANH NHÂN");
+  assert.strictEqual(att.getPayrollProfile("70", "hy pv", "DQ-NVK/TEAM NGOAI")?.name, "TRẦN GIA HY");
+  // Strict collision guards MUST remain blocked
+  assert.strictEqual(att.getPayrollProfile("16", "MAI XUÂN PHÚC", "NVK"), null, "Different full names reusing ID 16 must be blocked");
+  // Restore AUTO guess before testing cross-branch hint collisions
+  att.document.getElementById("payrollBranch").dataset = { guess: "" };
+  assert.strictEqual(att.getPayrollProfile("2", "VI THỊ LAN", "CTDM"), null, "Cross-branch ID 2 collision must be blocked");
+  assert.strictEqual(att.getPayrollProfile("57", "minh tri", "CLT"), null, "Distinct numeric ID 57 must not match ID 36");
+
+  const samplePunches = [
+    // Tunn (ID 59 -> MINH TRUNG FT 9h)
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-01", "14:11:49"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-01", "23:31:17"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-08", "14:22:09"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-08", "20:22:31"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-08", "23:32:00"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-09", "14:30:55"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-09", "23:27:05"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-19", "08:30:36"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-19", "14:50:52"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-19", "17:19:09"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-19", "23:48:36"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-20", "08:37:23"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-20", "14:41:23"),
+    mkP(59, "Tunn", "DQ-NVK/TEAM NGOAI", "2026-12-20", "23:49:00"),
+    // THAM 6 LAU (ID 16 -> OL 12h) break out at 14:31:32
+    mkP(16, "THAM 6 LAU", "DQ-NVK/TEAM TRONG", "2026-12-07", "07:54:31"),
+    mkP(16, "THAM 6 LAU", "DQ-NVK/TEAM TRONG", "2026-12-07", "14:31:32"),
+    mkP(16, "THAM 6 LAU", "DQ-NVK/TEAM TRONG", "2026-12-07", "17:14:43"),
+    mkP(16, "THAM 6 LAU", "DQ-NVK/TEAM TRONG", "2026-12-07", "23:36:44"),
+    // CHI QUYEN (ID 42 -> OL 12h) 4-punch 14:40 & 3-punch missing morning break-out (17:09)
+    mkP(42, "CHI QUYEN", "DQ-NVK/TEAM TRONG", "2026-12-12", "07:43:33"),
+    mkP(42, "CHI QUYEN", "DQ-NVK/TEAM TRONG", "2026-12-12", "14:40:32"),
+    mkP(42, "CHI QUYEN", "DQ-NVK/TEAM TRONG", "2026-12-12", "17:07:43"),
+    mkP(42, "CHI QUYEN", "DQ-NVK/TEAM TRONG", "2026-12-12", "23:33:44"),
+    mkP(42, "CHI QUYEN", "DQ-NVK/TEAM TRONG", "2026-12-10", "07:55:24"),
+    mkP(42, "CHI QUYEN", "DQ-NVK/TEAM TRONG", "2026-12-10", "17:09:08"),
+    mkP(42, "CHI QUYEN", "DQ-NVK/TEAM TRONG", "2026-12-10", "22:57:26"),
+    // nhan pv (ID 48 -> OL 12h) 4-punch 08-20 & 3-punch missing evening out
+    mkP(48, "nhan pv", "DQ-NVK/TEAM NGOAI", "2026-12-11", "08:10:48"),
+    mkP(48, "nhan pv", "DQ-NVK/TEAM NGOAI", "2026-12-11", "14:06:48"),
+    mkP(48, "nhan pv", "DQ-NVK/TEAM NGOAI", "2026-12-11", "17:03:42"),
+    mkP(48, "nhan pv", "DQ-NVK/TEAM NGOAI", "2026-12-11", "20:01:26"),
+    mkP(48, "nhan pv", "DQ-NVK/TEAM NGOAI", "2026-12-10", "08:05:00"),
+    mkP(48, "nhan pv", "DQ-NVK/TEAM NGOAI", "2026-12-10", "14:29:00"),
+    mkP(48, "nhan pv", "DQ-NVK/TEAM NGOAI", "2026-12-10", "17:02:00"),
+    // ANH CONG BEP (ID 64 -> OL 12h) duplicate taps 14:03/14:09 & 14:03/14:10
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-02", "08:11:30"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-02", "14:03:39"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-02", "14:09:18"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-02", "17:13:17"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-02", "23:13:22"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-04", "08:12:56"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-04", "14:03:01"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-04", "14:10:07"),
+    mkP(64, "ANH CONG BEP", "DQ-NVK/TEAM TRONG", "2026-12-04", "23:01:46"),
+    // son pv (ID 77 -> OL 12h) 5-punch & 2-punch 08-23
+    mkP(77, "son pv", "DQ-NVK/TEAM NGOAI", "2026-12-01", "08:05:34"),
+    mkP(77, "son pv", "DQ-NVK/TEAM NGOAI", "2026-12-01", "14:53:01"),
+    mkP(77, "son pv", "DQ-NVK/TEAM NGOAI", "2026-12-01", "17:55:08"),
+    mkP(77, "son pv", "DQ-NVK/TEAM NGOAI", "2026-12-01", "18:02:30"),
+    mkP(77, "son pv", "DQ-NVK/TEAM NGOAI", "2026-12-01", "21:30:22"),
+    mkP(77, "son pv", "DQ-NVK/TEAM NGOAI", "2026-12-02", "07:45:45"),
+    mkP(77, "son pv", "DQ-NVK/TEAM NGOAI", "2026-12-02", "23:31:07"),
+    // hy pv (ID 70 -> PT) 4-punch break subtracted
+    mkP(70, "hy pv", "DQ-NVK/TEAM NGOAI", "2026-12-14", "10:43:54"),
+    mkP(70, "hy pv", "DQ-NVK/TEAM NGOAI", "2026-12-14", "14:16:01"),
+    mkP(70, "hy pv", "DQ-NVK/TEAM NGOAI", "2026-12-14", "18:00:01"),
+    mkP(70, "hy pv", "DQ-NVK/TEAM NGOAI", "2026-12-14", "22:08:04"),
+  ];
+
+  att.__sample = samplePunches;
+  vm.runInContext(`rawFileName = "1_-25_T12.xls"; rawPunches = __sample; calculate();`, att);
+  const det = vm.runInContext("result.detail", att);
+  const findRow = (id, dateStr) => det.find((r) => String(r["ID Người"]) === String(id) && r["Ngày"] === dateStr);
+
+  // Tunn checks
+  const t01 = findRow(59, "01/12/2026");
+  assert.strictEqual(t01["Hình thức"], "FT");
+  assert.strictEqual(t01["Giờ thường"], 9);
+  assert(!/23:30/.test(t01["Cảnh báo"]), "FT 9h Tunn 01/12 must not get PT 23:30 cap warning");
+  const t08 = findRow(59, "08/12/2026");
+  assert.strictEqual(t08["Giờ thường"], 9, "Afternoon 3-punch Tunn 08/12 must NOT subtract 3h break");
+  const t09 = findRow(59, "09/12/2026");
+  assert.strictEqual(t09["Giờ thường"], 9, "FT 9h grace rule: 8.94h -> 9.00h");
+  const t19 = findRow(59, "19/12/2026");
+  assert.strictEqual(t19["Giờ thường"], 12);
+  assert.strictEqual(t19["Giờ OT"], 0);
+  assert(/FT 9h làm ca gãy 12h/.test(t19["Loại ca"]), "Tunn 19/12 label must mark FT 9h làm ca gãy 12h");
+  assert.strictEqual(t19.shifts.length, 2);
+  assert.strictEqual(t19.shifts[0].in, "08:30");
+  assert.strictEqual(t19.shifts[0].out, "14:50");
+  assert.strictEqual(t19.shifts[1].in, "17:19");
+  assert.strictEqual(t19.shifts[1].out, "23:48");
+  assert(Math.abs(t19.shifts[0].hours + t19.shifts[1].hours - 12) < 0.001);
+  const t20 = findRow(59, "20/12/2026");
+  assert.strictEqual(t20["Giờ thường"], 12);
+  assert(/Thiếu lượt lên ca chiều/.test(t20["Cảnh báo"]));
+  assert.strictEqual(t20.shifts.length, 2);
+  assert.strictEqual(t20.shifts[1].in, "");
+  assert.strictEqual(t20.shifts[1].out, "23:49");
+  assert(Math.abs(t20.shifts[0].hours + t20.shifts[1].hours - 12) < 0.001);
+
+  // Other employees checks
+  assert.strictEqual(findRow(16, "07/12/2026")["Giờ thường"], 12, "THAM 6 LAU 14:31:32 break-out must count 12h");
+  assert.strictEqual(findRow(42, "12/12/2026")["Giờ thường"], 12, "CHI QUYEN 14:40:32 break-out must count 12h");
+  const q10 = findRow(42, "10/12/2026");
+  assert.strictEqual(q10["Giờ thường"], 12);
+  assert(/Thiếu lượt xuống ca sáng/.test(q10["Cảnh báo"]));
+  assert.strictEqual(q10.shifts[0].out, "");
+  assert.strictEqual(q10.shifts[1].in, "17:09");
+  assert(Math.abs(findRow(48, "11/12/2026")["Giờ thường"] - 8.89) <= 0.02, "nhan pv 11/12 4-punch 08-20 must subtract break (~8.89h)");
+  const n10 = findRow(48, "10/12/2026");
+  assert(Math.abs(n10["Giờ thường"] - 6.4) <= 0.02, "nhan pv 10/12 missing evening out must count morning half (~6.40h)");
+  assert(/Thiếu giờ ra ca chiều/.test(n10["Cảnh báo"]));
+  const c02 = findRow(64, "02/12/2026");
+  assert.strictEqual(c02["Giờ thường"], 12);
+  assert.strictEqual(c02["Xuống ca nghỉ"], "14:03:39");
+  assert.strictEqual(c02["Lên ca lại"], "17:13:17");
+  const c04 = findRow(64, "04/12/2026");
+  assert(c04["Giờ thường"] >= 11.8 && c04["Giờ thường"] <= 12);
+  assert(/Thiếu lượt lên ca chiều/.test(c04["Cảnh báo"]), "ANH CONG BEP 04/12 dup 14:03/14:10 must cluster & warn missing break-in");
+  assert(Math.abs(findRow(77, "01/12/2026")["Giờ thường"] - 10.38) <= 0.02, "son pv 01/12 must cluster 17:55/18:02 & subtract break (~10.38h)");
+  const s02 = findRow(77, "02/12/2026");
+  assert.strictEqual(s02["Giờ thường"], 12);
+  assert(/Thiếu 2 lượt quẹt giữa ca/.test(s02["Cảnh báo"]));
+  assert(Math.abs(findRow(70, "14/12/2026")["Giờ thường"] - 7.67) <= 0.02, "hy pv PT 4-punch must subtract break (~7.67h)");
+
+  // 2) Verify tests/server.js + Mã.js persist shifts[] & punches and preserve FT 9h ca gãy 12h on recalc-from-profile
+  const srv = createServerState();
+  const importPayload = {
+    version: 1,
+    source: "dongque-chamcong",
+    branch: "NVK",
+    period: "2026-12",
+    replace: true,
+    detail: [t01, t19, t20],
+  };
+  srv.handleRpc("/api/admin/import", importPayload);
+  const stBefore = srv.handleRpc("/api/admin/state", {});
+  const tEmp = stBefore.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|59");
+  const r19 = tEmp.rows.find((x) => x.date === "2026-12-19");
+  const r20 = tEmp.rows.find((x) => x.date === "2026-12-20");
+  assert.strictEqual(r19.shifts.length, 2, "server.js /api/admin/import must persist shifts[]");
+  assert(r19.punches.includes("14:50:52") && r19.punches.includes("17:19:09"), "server.js /api/admin/import must persist punches");
+  assert.strictEqual(r20.shifts.length, 2);
+
+  // Recalc from FT 9h profile must keep 12h for 19/12 & 20/12 (NOT flatten to 9h or out-in 15.3h)
+  srv.handleRpc("/api/admin/employee-groups-bulk", { keys: ["NVK|59"], team: "outside", employment: "FT", updateTeam: true, updateEmployment: true });
+  const rc = srv.handleRpc("/api/admin/payroll/recalc-from-profile", { branch: "NVK", period: "2026-12", employeeId: "59" });
+  assert.strictEqual(rc.ok, true);
+  const stAfter = srv.handleRpc("/api/admin/state", {});
+  const tEmpAfter = stAfter.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|59");
+  assert.strictEqual(tEmpAfter.rows.find((x) => x.date === "2026-12-19").regular, 12);
+  assert.strictEqual(tEmpAfter.rows.find((x) => x.date === "2026-12-20").regular, 12);
+  assert.strictEqual(tEmpAfter.rows.find((x) => x.date === "2026-12-01").regular, 9);
+
+  // Direct Mã.js VM parity for parseAttendance + recalc-from-profile
+  const props = new Map();
+  const cache = new Map();
+  const books = new Map();
+  let bSeq = 1;
+  const makeSheet = (name) => {
+    let grid = [[""]];
+    return {
+      getName: () => name,
+      setName: (n) => { name = n; },
+      isSheetHidden: () => false,
+      hideSheet: () => {},
+      getLastRow: () => grid.length,
+      getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+      getFrozenRows: () => 1,
+      getDataRange: () => ({ getValues: () => grid.map((r) => r.slice()) }),
+      getMaxRows: () => Math.max(grid.length, 100),
+      insertRowsAfter: (_a, c) => { for (let i = 0; i < c; i++) grid.push(["", ""]); },
+      clearContents: () => { grid = [[""]]; },
+      getRange: (r, c, nr = 1, nc = 1) => ({
+        getValues: () => {
+          const out = [];
+          for (let i = 0; i < nr; i++) {
+            const row = [];
+            for (let j = 0; j < nc; j++) row.push((grid[r - 1 + i] && grid[r - 1 + i][c - 1 + j]) ?? "");
+            out.push(row);
+          }
+          return out;
+        },
+        setValues: (vals) => {
+          for (let i = 0; i < vals.length; i++) {
+            while (grid.length <= r - 1 + i) grid.push([]);
+            for (let j = 0; j < vals[i].length; j++) grid[r - 1 + i][c - 1 + j] = vals[i][j];
+          }
+        },
+        setValue: (v) => {
+          while (grid.length <= r - 1) grid.push([]);
+          grid[r - 1][c - 1] = v;
+        },
+      }),
+    };
+  };
+  const makeBook = (title) => {
+    const id = "vm-book-22-" + bSeq++;
+    const shList = [makeSheet("Sheet1")];
+    const bk = {
+      getId: () => id,
+      getName: () => title,
+      getSheets: () => shList.slice(),
+      getSheetByName: (n) => shList.find((s) => s.getName() === n) || null,
+      insertSheet: (n) => { const s = makeSheet(n); shList.push(s); return s; },
+    };
+    books.set(id, bk);
+    return bk;
+  };
+  const gasCtx = {
+    console, Math, Date, Number, String, Boolean, Array, Object, Map, Set, RegExp, Error, TypeError, JSON, Promise,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, String(v)), deleteProperty: (k) => props.delete(k) }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k), putAll: (o) => Object.keys(o).forEach((k) => cache.set(k, String(o[k]))), getAll: () => ({}) }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {}, hasLock: () => true }) },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: "SHA_256" }, Charset: { UTF_8: "UTF_8" },
+      computeDigest: (_a, s) => Array.from(crypto.createHash("sha256").update(String(s), "utf8").digest()),
+      getUuid: () => crypto.randomUUID(),
+      base64Encode: (s) => Buffer.from(String(s), "utf8").toString("base64"),
+      base64Decode: (s) => Buffer.from(String(s), "base64"),
+      newBlob: (b) => ({ getDataAsString: () => Buffer.from(b).toString("utf8") }),
+    },
+    SpreadsheetApp: { create: (t) => makeBook(t), openById: (id) => books.get(id) || null, flush: () => {} },
+    DriveApp: { getFilesByName: () => ({ hasNext: () => false }) },
+    Session: { getActiveUser: () => ({ getEmail: () => "trungdf555@gmail.com" }), getEffectiveUser: () => ({ getEmail: () => "trungdf555@gmail.com" }) },
+    ScriptApp: { getScriptId: () => "dq-vm-22", getService: () => ({ getUrl: () => "https://script.google.com/macros/s/t/exec" }), getProjectTriggers: () => [] },
+    HtmlService: { createHtmlOutputFromFile: () => ({ setTitle: () => ({ addMetaTag: () => ({ setXFrameOptionsMode: () => ({}) }) }) }), createTemplateFromFile: () => ({ getRawContent: () => "" }), XFrameOptionsMode: { ALLOWALL: "ALLOWALL" } },
+    ContentService: { createTextOutput: (t) => ({ setMimeType: () => t }), MimeType: { JSON: "JSON" } },
+  };
+  vm.createContext(gasCtx);
+  vm.runInContext(maSrc + "\nthis.__DQWEB = DQWEB;", gasCtx);
+  const callMa = (a, p, tok = "") => gasCtx.__DQWEB.call(a, p, tok);
+  const salt = crypto.createHash("sha256").update("salt:22").digest("hex");
+  const proof = crypto.createHash("sha256").update("proof:22:" + salt).digest("hex");
+  callMa("/api/setup", { id: "owner22", name: "Owner", credential: { salt, iterations: 600000, proof } });
+  const ch = callMa("/api/challenge", { id: "owner22" });
+  const tok = callMa("/api/login", { id: "owner22", proof: crypto.createHash("sha256").update("proof:22:" + ch.salt).digest("hex") }).token;
+  callMa("/api/admin/import", importPayload, tok);
+  const maState = callMa("/api/admin/state", {}, tok);
+  const maEmp = maState.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|59");
+  assert.strictEqual(maEmp.rows.find((x) => x.date === "2026-12-19").shifts.length, 2, "Mã.js parseAttendance must persist shifts[]");
+  assert(maEmp.rows.find((x) => x.date === "2026-12-19").punches.includes("14:50:52"), "Mã.js parseAttendance must persist punches");
+  callMa("/api/admin/employee-groups-bulk", { keys: ["NVK|59"], team: "outside", employment: "FT", updateTeam: true, updateEmployment: true }, tok);
+  callMa("/api/admin/payroll/recalc-from-profile", { branch: "NVK", period: "2026-12", employeeId: "59" }, tok);
+  const maState2 = callMa("/api/admin/state", {}, tok);
+  const maEmp2 = maState2.batches.find((b) => b.branch === "NVK" && b.period === "2026-12").employees.find((e) => e.key === "NVK|59");
+  assert.strictEqual(maEmp2.rows.find((x) => x.date === "2026-12-19").regular, 12);
+  assert.strictEqual(maEmp2.rows.find((x) => x.date === "2026-12-20").regular, 12);
+
+  // 3) Verify Index.html 2-row Excel BẢNG CHẤM CÔNG export & exact BL formula reference + round-trip
+  const idxScripts = [...indexHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  const idxSandbox = {
+    window: null, self: null, globalThis: null,
+    document: { documentElement: { getAttribute: () => "light" }, querySelectorAll: () => [], addEventListener: () => {} },
+    navigator: {},
+    localStorage: { getItem: () => null, setItem: () => {} },
+    sessionStorage: { getItem: () => null, setItem: () => {} },
+    addEventListener: () => {},
+    DOMParser: class {},
+    Blob: class { constructor(p) { this.parts = p; } },
+    URL: { createObjectURL: () => "blob:mock", revokeObjectURL: () => {} },
+    crypto: { randomUUID: () => crypto.randomUUID(), getRandomValues: (a) => crypto.randomFillSync(a) },
+    Intl, Date, Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, Error,
+    TypeError, RangeError, JSON, Promise, Uint8Array, Uint16Array, Uint32Array, Int8Array,
+    Int16Array, Int32Array, Float64Array, DataView, ArrayBuffer, TextEncoder, TextDecoder,
+    DecompressionStream, ReadableStream, Response, setTimeout, clearTimeout, setInterval, clearInterval,
+  };
+  idxSandbox.window = idxSandbox;
+  idxSandbox.self = idxSandbox;
+  idxSandbox.globalThis = idxSandbox;
+  vm.createContext(idxSandbox);
+  vm.runInContext(idxScripts[1], idxSandbox, { filename: "Index.html#main" });
+  vm.runInContext(idxScripts[4], idxSandbox, { filename: "Index.html#dq-payroll-daily" });
+  idxSandbox.employeeGroup = (k) => (maState2.employeeGroups || []).find((g) => g.key === k) || { key: k, team: "outside", employment: "FT" };
+  const batch12 = maState2.batches.find((b) => b.branch === "NVK" && b.period === "2026-12");
+  const wbSheets = idxSandbox.dqBuildDongQueWorkbookSheets(batch12.employees.map((e) => ({ e, b: batch12 })));
+  const blOut = wbSheets[2];
+  const tunnSheet = wbSheets[4];
+  // 31 days + 2 extra split rows (19/12 & 20/12) => total row = 7 + 31 + 2 = 40
+  const totalRowIdx = tunnSheet.rows.findIndex((row) => row && row[0] && row[0].v === "Tổng cộng:");
+  assert.strictEqual(totalRowIdx + 1, 40, "Tunn timecard total row must shift to 40 for 2 extra split-shift rows");
+  assert.strictEqual(tunnSheet.rows[totalRowIdx][2].f, "SUBTOTAL(9,$E$6:$E$38)", "SUBTOTAL must sum rows 6..38");
+  assert.strictEqual(tunnSheet.rows[totalRowIdx][2].v, 33, "Tunn total (9 + 12 + 12 = 33h)");
+  const blOutFormula = JSON.stringify(blOut.rows);
+  assert(blOutFormula.includes("!$C$40"), "BL KHU NGOÀI must reference !$C$40");
+  // Check 19/12 (2 rows, row 2 uses =A...) and 20/12 (2 rows, Ca 2 missing In)
+  const dec19Rows = tunnSheet.rows.slice(5, 38).filter((r) => r[0] && Math.round(Number(r[0].v)) === Math.round(Number(tunnSheet.rows[23][0].v)));
+  assert.strictEqual(dec19Rows.length, 2, "19/12 must emit 2 rows");
+  assert(/^A\d+$/.test(dec19Rows[1][0].f), "2nd row of 19/12 must reuse =A<prev>");
+  assert.strictEqual(dec19Rows[0][4].v + dec19Rows[1][4].v, 12);
+  const dec20Row1Idx = tunnSheet.rows.findIndex((r, i) => i >= 5 && r[0] && r[0].f && r[0].f.endsWith("+1") && r[6] && /Ca 1/.test(r[6].v) && r[0].v > dec19Rows[0][0].v);
+  assert(dec20Row1Idx >= 0, "20/12 Ca 1 row must exist");
+  const dec20Row2 = tunnSheet.rows[dec20Row1Idx + 1];
+  assert.strictEqual(dec20Row2[2].v, "", "20/12 Ca 2 must leave Giờ vào empty");
+  assert(/Thiếu lượt lên ca chiều/.test(dec20Row2[6].v), "20/12 Ca 2 note must explain missing afternoon break-in");
+  assert.strictEqual(tunnSheet.rows[dec20Row1Idx][4].v + dec20Row2[4].v, 12);
+
+  // Round-trip re-import via parsePayrollSheets
+  const rtParsed = idxSandbox.DQPayrollDaily.parsePayrollSheets(
+    wbSheets.map((s) => ({
+      name: s.name,
+      rows: s.rows.map((r) => r.map((c) => (c && typeof c === "object" ? (c.v ?? "") : (c ?? "")))),
+      formulas: s.rows.map((r) => r.map((c) => (c && typeof c === "object" && c.f ? c.f : ""))),
+    })),
+    "NVK",
+    "2026-12",
+    { fileName: "BANG_LUONG_NVK_T12.2026.xlsx" },
+  );
+  const rtTunn = rtParsed.employees.find((e) => String(e.id) === "59");
+  assert(rtTunn, "Round-trip WB2 parse must retain ID 59");
+  const rt19 = rtTunn.dailyHours.find((d) => d.date === "2026-12-19");
+  const rt20 = rtTunn.dailyHours.find((d) => d.date === "2026-12-20");
+  assert.strictEqual(rt19.hours, 12);
+  assert.strictEqual(rt19.shifts.length, 2, "Round-trip 19/12 must keep 2 shifts");
+  assert.strictEqual(rt20.hours, 12);
+  assert.strictEqual(rt20.shifts.length, 2, "Round-trip 20/12 must keep 2 shifts");
+});
+
 console.log(`\nPayroll v2 Rules Result: ${passed} passed, ${process.exitCode ? 1 : 0} failed`);

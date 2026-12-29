@@ -1,5 +1,19 @@
 # CHANGELOG.md — Lịch sử thay đổi đáng chú ý
 
+## [2026-12-29] — Sửa triệt để logic chấm công ca gãy 4+/3/2 quẹt, khớp biệt danh hồ sơ & xuất Excel 2 dòng/ngày
+- **Bộ tính giờ ca gãy (`Attendance.html`)**:
+  - Thêm `fmtHM`, `clusterPunches(punches, 30)` (gộp quẹt đúp `<= 30 phút` như `14:03/14:09`, `17:55/18:02`) và `analyzeDailyPunches()` (bọc `calc12hSplitShift`), mở rộng mốc xuống ca sáng tới `16:30` (bắt buộc nghỉ `>= 30 phút`, mỗi nửa ca `>= 1h`) và áp dụng chung cho mọi nhóm (`OL`, `FT`, `PT`, `CHƯA CÓ HS`).
+  - Xử lý thiếu quẹt giữa trên ca sáng–tối (`Vào < 11:00`): 3 cụm ra `>= 19:00` → trừ `3h` nghỉ + cảnh báo thiếu lượt lên/xuống giữa ca; 3 cụm ra `<= 18:30` → tính nửa sáng + cảnh báo thiếu giờ ra ca chiều; 2 cụm `08–23` `> 12h` → trừ `3h` nghỉ + cảnh báo thiếu 2 lượt giữa. Không trừ oan 3h nghỉ trên ca chiều 3 lượt.
+  - Bổ sung quy tắc `FT 9h làm ca gãy 12h` (ngày thường vẫn chuẩn FT `9h`, không cắt trần PT `23:30`/`23:59`; ngày ca gãy `08–23` tự tính tối đa `12h`), áp dụng cắt trần PT chỉ lên Ca 2, xuất `shifts[]` cân bằng tổng giờ và hiển thị `Các lần quẹt` trong `openAttRowEditor` & `renderOver12Tab`.
+- **Khớp biệt danh & alias hồ sơ (`Attendance.html`, `Index.html`)**:
+  - Thêm `aliases: ["Tunn"]` cho `BASE_PAYROLL_PROFILES.NVK["59"]`, gộp/đồng bộ `aliases` qua `mergePayrollProfiles` & `dqBuildAttendanceSyncProfiles()` (từ `batches` & `employeeAliases`), thêm `profileCoreNameTokens()` & `profileMatchesBranchName()` (giữ guard chặn trùng khác chi nhánh & ID tái sử dụng khác tên).
+- **Backend & Mock Server (`Mã.js`, `tests/server.js`)**:
+  - Lưu `shifts[]` (`> 1`) và `punches` trong `parseAttendance` và `/api/admin/import` (đồng bộ thêm `batch.rows` & `employeeGroups` trên mock server); cập nhật `/api/admin/payroll/recalc-from-profile` tính theo `r.shifts` và bảo toàn trần `FT 9h làm ca gãy 12h`.
+- **Xuất Excel 2 dòng/ngày & hiển thị UI (`Index.html`)**:
+  - `dqBuildDongQueWorkbookSheets` (và `dqBuildHoursOnlyWorkbookSheets` dùng chung) xuất 2 dòng cùng ngày cho mọi ngày `shifts.length > 1` (`=A<prev>`, giữ 7 cột chuẩn, cập nhật động `tcTotalRow` liên kết `BL`, tương thích nạp ngược WB2).
+  - Hiển thị `Quẹt:` trong `editAttendance` & modal `Chi tiết`, sửa chip thiếu giờ vào/ra thành `(—–23:49)` / `(17:02–—)`, và chỉ gắn badge `Đổi giờ` khi `r.adjusted === true`.
+- **Kiểm thử**: Bổ sung `Req 22` trong `tests/payroll-v2-rules.test.js` (`19/19` PASS); xác minh file thật `1_-25_T12.xls` (`0` rớt hồ sơ, `Tunn` `216,43h`), trình duyệt `/browser` Light/Dark/Mobile `390×844` (`0` lỗi console/HTTP), và `node scripts/daily-health-check.js` (`18/18` suites PASS, `HEALTH_STATUS=OK`).
+
 ## [2026-12-28] — Hoàn thiện 18/18 test suites tự chứa trên Remote & GitHub Actions CI (`HEALTH_STATUS=OK`, `0` bỏ qua)
 - **Script GAS chi nhánh trong repo (`sheet/Cay Tram/Mã.js`, `sheet/LVT/Mã.js`, `.claspignore`, `tests/registration-rollover.test.js`)**:
   - Đưa bản sạch không chứa secret/PII của `NVK` (`Cay Tram`) và `LVT` kèm đầy đủ bản vá chốt lịch/dọn cột `"Đăng kí lịch"`, lọc NV mồ côi `04_LichLam` (cả khi `03_DangKyLich` trống/lỗi và `capNhatHeThong()` end-to-end), và sửa `normalizeScheduleDate()` theo `Asia/Ho_Chi_Minh` (chống lệch 1 ngày khi chạy trên máy Linux UTC).

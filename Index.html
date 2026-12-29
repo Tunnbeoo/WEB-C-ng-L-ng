@@ -8392,6 +8392,8 @@
               in: "",
               out: "",
               notes: [],
+              shifts: [],
+              punches: "",
             };
             prev.hours = round2(prev.hours + payableH);
             const rowIn = String(r.in || "").trim() ||
@@ -8400,6 +8402,28 @@
               (Array.isArray(r.shifts) ? r.shifts.map((s) => String(s?.out || "").trim()).filter(Boolean).pop() || "" : "");
             if (!prev.in && rowIn) prev.in = rowIn;
             if (rowOut) prev.out = rowOut;
+            if (r.punches) prev.punches = String(r.punches).trim();
+            if (
+              !r.adjusted &&
+              Array.isArray(r.shifts) &&
+              r.shifts.length > 1
+            ) {
+              const shSum = r.shifts.reduce(
+                (acc, s) => acc + Math.max(0, Number(s?.hours || 0)) + (!isFT12 ? Math.max(0, Number(s?.ot || 0)) : 0),
+                0,
+              );
+              if (Math.abs(shSum - payableH) <= 0.05) {
+                prev.shifts = prev.shifts.concat(
+                  r.shifts.map((s, si) => ({
+                    shift: String(s?.shift || `Ca ${si + 1}`).trim(),
+                    in: String(s?.in || "").trim(),
+                    out: String(s?.out || "").trim(),
+                    hours: Math.max(0, Number(s?.hours || 0)),
+                    ot: !isFT12 ? Math.max(0, Number(s?.ot || 0)) : 0,
+                  })),
+                );
+              }
+            }
             if (r.adjustmentNote) prev.notes.push(String(r.adjustmentNote).trim());
             if (r.warning) prev.notes.push(String(r.warning).trim());
             dayMap.set(r.date, prev);
@@ -8460,7 +8484,15 @@
             multiBr,
             reservedSheetKeys,
           );
-          const tcTotalRow = 7 + daysInMonth;
+          let extraSplitRows = 0;
+          for (let d = 1; d <= daysInMonth; d++) {
+            const iso = `${yyyy}-${mmStr}-${String(d).padStart(2, "0")}`;
+            const rec = dayMap.get(iso);
+            if (rec && Array.isArray(rec.shifts) && rec.shifts.length > 1) {
+              extraSplitRows += rec.shifts.length - 1;
+            }
+          }
+          const tcTotalRow = 7 + daysInMonth + extraSplitRows;
 
           return {
             e,
@@ -8957,12 +8989,78 @@
           ];
           const dayStartRow = 6;
           for (let d = 1; d <= daysInMonth; d++) {
-            const rn = dayStartRow + d - 1;
             const iso = `${yyyy}-${mmStr}-${String(d).padStart(2, "0")}`;
             const ser = excelSerial(yyyy, mm, d);
             const dowNum = new Date(Date.UTC(yyyy, mm - 1, d)).getUTCDay();
             const vnDow = dowNum === 0 ? "CN" : "T" + (dowNum + 1);
             const rec = x.dayMap.get(iso);
+            const hasMultiShifts =
+              rec && Array.isArray(rec.shifts) && rec.shifts.length > 1;
+            if (hasMultiShifts) {
+              const missingIdx = rec.shifts.findIndex(
+                (sh) => (sh.in && !sh.out) || (!sh.in && sh.out),
+              );
+              const noteTargetIdx =
+                missingIdx >= 0 ? missingIdx : rec.shifts.length - 1;
+              rec.shifts.forEach((sh, idx) => {
+                const rn = tcRows.length + 1;
+                const shBase = round2(
+                  Math.max(0, Number(sh.hours || 0)) +
+                    Math.max(0, Number(sh.ot || 0)),
+                );
+                const isHol = x.holDates.has(iso) && shBase > 0;
+                const eVal =
+                  shBase > 0
+                    ? isHol
+                      ? { f: `${shBase}*2`, v: round2(shBase * 2), s: 16 }
+                      : { v: shBase, s: 16 }
+                    : { v: "", s: 16 };
+                const fVal =
+                  !x.isPt && shBase > 0 && x.stdHours > 0
+                    ? {
+                        f: `IF(E${rn}="","",ROUND(E${rn}/${x.stdHours},2))`,
+                        v: round2((shBase * (isHol ? 2 : 1)) / x.stdHours),
+                        s: 16,
+                      }
+                    : { v: "", s: 16 };
+                const noteList = [];
+                const shLbl = String(sh.shift || `Ca ${idx + 1}`).trim();
+                if (shLbl) noteList.push(shLbl);
+                if (isHol) noteList.push("Lễ x2");
+                const hasIn = Boolean(sh.in);
+                const hasOut = Boolean(sh.out);
+                if (hasIn && !hasOut) noteList.push("Thiếu giờ ra");
+                else if (!hasIn && hasOut) noteList.push("Thiếu giờ vào");
+                if (idx === noteTargetIdx && rec.notes.length) {
+                  for (const nTxt of rec.notes) {
+                    if (nTxt && !noteList.includes(nTxt)) noteList.push(nTxt);
+                  }
+                }
+                const inFrac = hasIn ? parseTimeFraction(sh.in) : "";
+                const outFrac = hasOut ? parseTimeFraction(sh.out) : "";
+                const dateCell =
+                  idx === 0
+                    ? d === 1
+                      ? { f: "DATE($F$2,$D$2,1)", v: ser, s: 18 }
+                      : { f: `A${rn - 1}+1`, v: ser, s: 18 }
+                    : { f: `A${rn - 1}`, v: ser, s: 18 };
+                tcRows.push([
+                  dateCell,
+                  {
+                    f: `IF(A${rn}="","",IF(WEEKDAY(A${rn})=1,"CN","T"&WEEKDAY(A${rn})))`,
+                    v: vnDow,
+                    s: 17,
+                  },
+                  inFrac !== "" ? { v: inFrac, s: 19 } : { v: sh.in || "", s: 17 },
+                  outFrac !== "" ? { v: outFrac, s: 19 } : { v: sh.out || "", s: 17 },
+                  eVal,
+                  fVal,
+                  { v: noteList.join("; "), s: 0 },
+                ]);
+              });
+              continue;
+            }
+            const rn = tcRows.length + 1;
             const baseHrs =
               rec && rec.hours > 0
                 ? rec.hours
@@ -9019,7 +9117,7 @@
               { v: noteList.join("; "), s: 0 },
             ]);
           }
-          const lastDayRow = dayStartRow + daysInMonth - 1;
+          const lastDayRow = tcRows.length;
           tcRows.push(["", "", "", "", "", "", ""]);
           const totalRn = tcRows.length + 1;
           tcRows.push([
@@ -16546,6 +16644,7 @@
             shift: r.shift || "",
             in: r.in || "",
             out: r.out || "",
+            punches: r.punches || "",
             note: r.adjustmentNote || "",
             warning: r.warning || "",
             clearWarning: true,
@@ -16791,7 +16890,7 @@
                   const rowMismatchMsgs = dqDetectAttendanceRowMismatch(r, empGrp);
                   return `<tr data-att-idx="${idx}" style="${rowBg}">
                     <td><b>${esc(r.date)}</b>${r.isNew ? '<small class="badge">Mới thêm</small>' : r.reset ? '<small class="badge warning">Chờ khôi phục</small>' : isEffAdj ? '<small class="badge">Đã chỉnh</small>' : ""}<small class="muted">Gốc: ${esc(origBaseText)}</small>${rowMismatchMsgs.length ? `<div class="dq-mismatch-chip" title="${esc(rowMismatchMsgs.join(" · "))}">Lệch hồ sơ</div>` : ""}</td>
-                    <td style="min-width:150px"><input data-f="shift" type="text" value="${esc(r.shift)}" placeholder="Ca làm" style="padding:6px 8px;font-size:12px" ${locked ? "disabled" : ""}><div class="row" style="gap:4px;margin-top:4px;flex-wrap:nowrap"><input data-f="in" type="text" value="${esc(r.in)}" placeholder="Vào" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}><input data-f="out" type="text" value="${esc(r.out)}" placeholder="Ra" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}></div></td>
+                    <td style="min-width:150px"><input data-f="shift" type="text" value="${esc(r.shift)}" placeholder="Ca làm" style="padding:6px 8px;font-size:12px" ${locked ? "disabled" : ""}><div class="row" style="gap:4px;margin-top:4px;flex-wrap:nowrap"><input data-f="in" type="text" value="${esc(r.in)}" placeholder="Vào" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}><input data-f="out" type="text" value="${esc(r.out)}" placeholder="Ra" style="padding:4px 6px;font-size:12px" ${locked ? "disabled" : ""}></div>${r.punches ? `<small class="muted" style="display:block;margin-top:3px;word-break:break-word">Quẹt: ${esc(r.punches)}</small>` : ""}</td>
                     <td style="width:98px"><input data-f="regular" type="number" step="0.01" min="0" max="24" value="${r.regular}" style="padding:7px 8px;text-align:right;font-weight:700" ${locked ? "disabled" : ""}></td>
                     <td style="width:88px"><input data-f="ot" type="number" step="0.01" min="0" max="24" value="${r.ot}" style="padding:7px 8px;text-align:right;font-weight:700" ${locked ? "disabled" : ""}></td>
                     <td style="min-width:155px">${
@@ -18082,7 +18181,7 @@
                   r.shifts
                     .map((sh, idx) => {
                       const shTot = Math.round((Number(sh?.hours || 0) + Number(sh?.ot || 0)) * 100) / 100;
-                      const shInOut = sh?.in || sh?.out ? ` (${esc(sh.in || "")}${sh.in && sh.out ? "–" : ""}${esc(sh.out || "")})` : "";
+                      const shInOut = sh?.in || sh?.out ? ` (${esc(sh.in || "—")}–${esc(sh.out || "—")})` : "";
                       return `<span class="dq-day-chip is-multi">${esc(sh?.shift || `Ca ${idx + 1}`)}: ${esc(shTot)}h${shInOut}</span>`;
                     })
                     .join("") +
@@ -18117,13 +18216,16 @@
                 detailMismatchHtml +
                 shiftsMarkup +
                 (inOutText ? "<small>" + inOutText + "</small>" : "") +
+                (!shiftsMarkup && r.punches && String(r.punches).split(",").length >= 3
+                  ? '<small class="muted" style="display:block">Quẹt: ' + esc(r.punches) + "</small>"
+                  : "") +
                 '</td><td data-l="Giờ thường">' +
                 esc(Number.isFinite(regVal) ? regVal : 0) +
                 '</td><td data-l="OT">' +
                 esc(Number.isFinite(otVal) ? otVal : 0) +
                 otNote +
                 '</td><td data-l="Ghi chú công">' +
-                (r.adjusted || r.adjustmentNote
+                (r.adjusted
                   ? '<span class="badge">Đổi giờ: ' +
                     esc(
                       r.rawRegular != null && r.rawOt != null
@@ -18135,7 +18237,9 @@
                     "h</span>" +
                     (r.adjustmentNote ? "<small>" + esc(r.adjustmentNote) + "</small>" : "") +
                     " "
-                  : "") +
+                  : r.adjustmentNote
+                    ? "<small>" + esc(r.adjustmentNote) + "</small> "
+                    : "") +
                 (r.warning
                   ? '<span class="badge warning">' + esc(r.warning) + "</span>"
                   : r.adjusted || r.adjustmentNote
@@ -20752,6 +20856,41 @@
           if (g.manual) cur.manual = true;
           if (g.name && !cur.name) cur.name = g.name;
           merged.set(g.key, cur);
+        }
+        const aliasByTarget = new Map();
+        const addSyncAlias = (k, rawName) => {
+          const nm = String(rawName || "").trim();
+          if (!k || !nm) return;
+          if (!aliasByTarget.has(k)) aliasByTarget.set(k, new Set());
+          aliasByTarget.get(k).add(nm);
+        };
+        const batchesList = Array.isArray(adminData?.batches) ? adminData.batches : [];
+        for (const b of batchesList) {
+          for (const emp of Array.isArray(b?.employees) ? b.employees : []) {
+            if (emp && emp.key && emp.name) addSyncAlias(emp.key, emp.name);
+          }
+        }
+        const empAliasesObj =
+          adminData?.employeeAliases && typeof adminData.employeeAliases === "object"
+            ? adminData.employeeAliases
+            : {};
+        for (const [srcKey, info] of Object.entries(empAliasesObj)) {
+          if (!info || !info.targetKey) continue;
+          const tk = String(info.targetKey).trim();
+          if (info.sourceName) addSyncAlias(tk, info.sourceName);
+          if (info.name) addSyncAlias(tk, info.name);
+          if (srcKey && merged.get(srcKey)?.name) addSyncAlias(tk, merged.get(srcKey).name);
+        }
+        for (const [k, prof] of merged.entries()) {
+          const existing = Array.isArray(prof.aliases) ? prof.aliases : [];
+          const set = new Set(existing.map((x) => String(x || "").trim()).filter(Boolean));
+          const extra = aliasByTarget.get(k);
+          if (extra) {
+            for (const nm of extra) {
+              if (nm.toLowerCase() !== String(prof.name || "").trim().toLowerCase()) set.add(nm);
+            }
+          }
+          if (set.size) prof.aliases = [...set];
         }
         return [...merged.values()];
       }

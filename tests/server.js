@@ -3427,6 +3427,44 @@ function handleRpc(action, data = {}, token = "") {
           emp.regular = Math.round((emp.regular + reg) * 100) / 100;
           emp.ot = Math.round((emp.ot + ot) * 100) / 100;
           if (warn) emp.warnings += 1;
+          const rawHoursVal = r?.["Giờ quẹt gốc"] ?? r?.rawHours;
+          const rawHoursNum =
+            rawHoursVal !== undefined && rawHoursVal !== null && rawHoursVal !== ""
+              ? Number(rawHoursVal)
+              : NaN;
+          const totalVal = Math.round((reg + ot) * 100) / 100;
+          const rawHours =
+            Number.isFinite(rawHoursNum) && rawHoursNum >= 0 && rawHoursNum <= 24
+              ? rawHoursNum
+              : totalVal;
+          const rawRegVal = r?.["Giờ thường gốc"] ?? r?.rawRegular;
+          const rawRegNum =
+            rawRegVal !== undefined && rawRegVal !== null && rawRegVal !== ""
+              ? Number(rawRegVal)
+              : NaN;
+          const rawOtVal = r?.["Giờ OT gốc"] ?? r?.rawOt;
+          const rawOtNum =
+            rawOtVal !== undefined && rawOtVal !== null && rawOtVal !== ""
+              ? Number(rawOtVal)
+              : NaN;
+          const adjNote = String(
+            r?.["Báo cáo tăng cường / Thay đổi"] ?? r?.adjustmentNote ?? "",
+          ).slice(0, 500);
+          const adjusted =
+            r?.adjusted === true ||
+            String(r?.["Đã đổi giờ thực tế"] || "").trim().toUpperCase() === "CÓ" ||
+            adjNote.indexOf("Đã đổi:") >= 0 ||
+            adjNote.indexOf("Tăng cường") >= 0;
+          const posCode = dqNormalizePositionCode(
+            r?.["Mã vị trí"] ?? r?.positionCode ?? r?.["Hình thức"] ?? "",
+          );
+          const rawShifts = Array.isArray(r?.shifts)
+            ? dqSanitizeShifts(r.shifts, r?.["Loại ca"] ?? r?.shift ?? "Ca")
+            : [];
+          const punchesText = String(r?.["Các lần quẹt"] ?? r?.punches ?? "")
+            .trim()
+            .slice(0, 120);
+          if (adjusted) emp.adjustedCount += 1;
           emp.rows.push({
             date: dateIso,
             shift: String(r?.["Loại ca"] ?? r?.shift ?? ""),
@@ -3434,10 +3472,51 @@ function handleRpc(action, data = {}, token = "") {
             out: String(r?.["Giờ ra"] ?? r?.out ?? ""),
             regular: reg,
             ot,
+            total: totalVal,
+            rawHours,
+            ...(Number.isFinite(rawRegNum) && Number.isFinite(rawOtNum)
+              ? { rawRegular: rawRegNum, rawOt: rawOtNum }
+              : !adjusted
+                ? { rawRegular: reg, rawOt: ot }
+                : {}),
+            ...(posCode ? { positionCode: posCode } : {}),
+            ...(rawShifts.length > 1 ? { shifts: rawShifts } : {}),
+            ...(punchesText ? { punches: punchesText } : {}),
+            adjusted,
+            adjustmentNote: adjNote,
             warning: warn,
           });
         }
         employees = [...byKey.values()];
+      }
+      const flatRows = [];
+      for (const emp of employees) {
+        const empTeamNorm = /TRONG/i.test(emp.team || "")
+          ? "inside"
+          : /NGO[ÀA]I/i.test(emp.team || "")
+            ? "outside"
+            : "";
+        for (const row of emp.rows || []) {
+          flatRows.push({
+            ...row,
+            key: emp.key,
+            id: emp.id,
+            branch,
+            name: emp.name,
+          });
+        }
+        if (emp.key && Array.isArray(db.employeeGroups) && !db.employeeGroups.some((g) => g && g.key === emp.key)) {
+          db.employeeGroups.push({
+            key: emp.key,
+            branch,
+            id: emp.id,
+            name: emp.name,
+            team: empTeamNorm,
+            employment: "",
+            manual: false,
+            source: data.source || "Attendance",
+          });
+        }
       }
       const bIdx = db.batches.findIndex(
         (b) => b.branch === branch && b.period === period,
@@ -3451,6 +3530,7 @@ function handleRpc(action, data = {}, token = "") {
         source: data.source || "Attendance",
         holidayDates: Array.isArray(data.holidayDates) ? data.holidayDates : [],
         employees,
+        ...(flatRows.length ? { rows: flatRows } : {}),
         importedAt: nowIso,
         updatedAt: nowIso,
         contentUpdatedAt: nowIso,
@@ -4140,7 +4220,25 @@ function handleRpc(action, data = {}, token = "") {
         if (r.rawOt == null) r.rawOt = Number(r.ot || 0);
         if (r.rawHours == null) r.rawHours = Number(r.total ?? (Number(r.regular || 0) + Number(r.ot || 0)));
         let rawH = Number(r.rawHours || 0);
-        if (r.in && r.out) {
+        const hasSplitShifts = Array.isArray(r.shifts) && r.shifts.length > 1;
+        if (hasSplitShifts) {
+          let shiftSum = 0;
+          let allTimed = true;
+          for (const sh of r.shifts) {
+            const sIn = parseClockMin(sh?.in);
+            const sOut = parseClockMin(sh?.out);
+            if (sIn != null && sOut != null) {
+              const sDiff = sOut >= sIn ? sOut - sIn : sOut + 1440 - sIn;
+              shiftSum += sDiff / 60;
+            } else {
+              allTimed = false;
+              shiftSum += Number(sh?.hours || 0) + Number(sh?.ot || 0);
+            }
+          }
+          const shiftSumRound = Math.round(shiftSum * 100) / 100;
+          if (allTimed && shiftSumRound > 0) rawH = shiftSumRound;
+          else if (!(rawH > 0) && shiftSumRound > 0) rawH = shiftSumRound;
+        } else if (r.in && r.out) {
           const inM = parseClockMin(r.in);
           const outM = parseClockMin(r.out);
           if (inM != null && outM != null) {
@@ -4152,6 +4250,12 @@ function handleRpc(action, data = {}, token = "") {
         if (!(rawH > 0)) {
           rawH = Math.round((Number(r.rawRegular || 0) + Number(r.rawOt || 0)) * 100) / 100;
         }
+        const spanInM = parseClockMin(r.in);
+        const spanOutM = parseClockMin(r.out);
+        const spanClockH =
+          spanInM != null && spanOutM != null
+            ? (spanOutM >= spanInM ? spanOutM - spanInM : spanOutM + 1440 - spanInM) / 60
+            : 0;
         let nextReg = 0;
         let nextOt = 0;
         if (canon.employment === "OL") {
@@ -4168,18 +4272,55 @@ function handleRpc(action, data = {}, token = "") {
           r.employment = "PT";
         } else {
           const stdH = canon.hoursPerDay > 0 && canon.hoursPerDay < 12 ? canon.hoursPerDay : 9;
-          const effH = rawH > 0 && stdH >= 9 && rawH >= stdH - 0.5 && rawH < stdH ? stdH : rawH;
-          if (effH > 0) {
-            nextReg = Math.min(stdH, Math.round(effH * 100) / 100);
-            nextOt = isCashier ? Math.max(0, Math.round((effH - stdH) * 100) / 100) : 0;
+          const isFtSplit0823 =
+            (hasSplitShifts && spanClockH > 12 && (spanInM == null || spanInM < 11 * 60)) ||
+            /làm ca gãy 12h/i.test(String(r.shift || ""));
+          if (isFtSplit0823) {
+            nextReg = rawH > 0 ? Math.min(12, Math.round(rawH * 100) / 100) : 0;
+            nextOt = isCashier ? Math.max(0, Math.round((rawH - 12) * 100) / 100) : 0;
+            r.shift = `${teamLabel} - FT ${stdH}h làm ca gãy 12h${nextOt > 0 ? ` (+${nextOt}h OT)` : ", không OT"}`;
+          } else {
+            const effH = rawH > 0 && stdH >= 9 && rawH >= stdH - 0.5 && rawH < stdH ? stdH : rawH;
+            if (effH > 0) {
+              nextReg = Math.min(stdH, Math.round(effH * 100) / 100);
+              nextOt = isCashier ? Math.max(0, Math.round((effH - stdH) * 100) / 100) : 0;
+            }
+            r.shift = `${teamLabel} - FT ${stdH}h${nextOt > 0 ? ` (+${nextOt}h OT)` : ", không OT"}`;
           }
-          r.shift = `${teamLabel} - FT ${stdH}h${nextOt > 0 ? ` (+${nextOt}h OT)` : ", không OT"}`;
           r.positionCode = canon.positionCode && canon.positionCode !== "OL" ? canon.positionCode : "FT";
           r.employment = "FT";
         }
         r.regular = nextReg;
         r.ot = nextOt;
         r.total = Math.round((nextReg + nextOt) * 100) / 100;
+        if (hasSplitShifts && r.shifts.length === 2) {
+          const s0 = r.shifts[0];
+          const s1 = r.shifts[1];
+          const s0In = parseClockMin(s0?.in);
+          const s0Out = parseClockMin(s0?.out);
+          const s1In = parseClockMin(s1?.in);
+          const s1Out = parseClockMin(s1?.out);
+          const s0HasPair = s0In != null && s0Out != null;
+          const s1HasPair = s1In != null && s1Out != null;
+          let h1 = 0;
+          let h2 = 0;
+          if (!s0HasPair && s1HasPair) {
+            const d2 = (s1Out >= s1In ? s1Out - s1In : s1Out + 1440 - s1In) / 60;
+            h2 = Math.round(Math.min(nextReg, Math.max(0, d2)) * 100) / 100;
+            h1 = Math.round(Math.max(0, nextReg - h2) * 100) / 100;
+          } else {
+            const d1 = s0HasPair
+              ? (s0Out >= s0In ? s0Out - s0In : s0Out + 1440 - s0In) / 60
+              : Number(s0?.hours || 0);
+            h1 = Math.round(Math.min(nextReg, Math.max(0, d1)) * 100) / 100;
+            h2 = Math.round(Math.max(0, nextReg - h1) * 100) / 100;
+          }
+          s0.hours = h1;
+          delete s0.ot;
+          s1.hours = h2;
+          if (nextOt > 0) s1.ot = nextOt;
+          else delete s1.ot;
+        }
         if (r.warning && /lệch|team|ft|ol/i.test(r.warning)) r.warning = "";
         updatedRows++;
       }

@@ -2512,6 +2512,7 @@
             "standardHours": 9,
             "ftKind": "normal",
             "name": "MINH TRUNG",
+            "aliases": ["Tunn"],
             "rate": 8000000,
             "sourcePeriod": "2026-10",
             "source": "BẢNG LƯƠNG NVK T10.2026.xlsx / BL KHU NGOÀI!B13:S13"
@@ -5058,7 +5059,31 @@
           const id = normalizeEmpId(item.id ?? String(item.key || "").split("|").slice(1).join("|"));
           if (!DQ_BRANCHES.includes(br) || !id) continue;
           const existing = PAYROLL_PROFILES[br]?.[id];
+          const baseProf = BASE_PAYROLL_PROFILES[br]?.[id];
+          const collectAliases = (...lists) => {
+            const seen = new Set();
+            const out = [];
+            for (const src of lists) {
+              if (!Array.isArray(src)) continue;
+              for (const raw of src) {
+                const nm = String(raw || "").trim();
+                if (!nm) continue;
+                const fold = nm.toLowerCase();
+                if (seen.has(fold)) continue;
+                seen.add(fold);
+                out.push(nm);
+              }
+            }
+            return out;
+          };
+          const itemAliases = collectAliases(item.aliases, item.machineNames);
           if (respectManual && existing && existing.manual === true) {
+            const mergedManualAliases = collectAliases(
+              existing.aliases,
+              baseProf?.aliases,
+              itemAliases,
+            );
+            if (mergedManualAliases.length) existing.aliases = mergedManualAliases;
             continue;
           }
           const rawPosCode = normalizePositionCode(
@@ -5089,6 +5114,19 @@
                   ? rawStdInput
                   : 9;
           const posCode = workType === "OL" ? "OL" : isPtPos ? rawPosCode : rawPosCode && rawPosCode !== "OL" ? rawPosCode : "FT";
+          const nextName = String(item.name || id).trim();
+          const prevCompatAlias =
+            existing?.name &&
+            existing.name.toLowerCase() !== nextName.toLowerCase() &&
+            profileNameScore(existing.name, nextName) >= 45
+              ? [existing.name]
+              : [];
+          const mergedAliases = collectAliases(
+            existing?.aliases,
+            baseProf?.aliases,
+            itemAliases,
+            prevCompatAlias,
+          ).filter((a) => a.toLowerCase() !== nextName.toLowerCase());
           PAYROLL_PROFILES[br] = PAYROLL_PROFILES[br] || {};
           PAYROLL_PROFILES[br][id] = {
             branch: br,
@@ -5106,7 +5144,8 @@
             standardHours: std,
             ftKind: workType === "OL" ? "stay" : "normal",
             manual: !!item.manual,
-            name: String(item.name || id).trim(),
+            name: nextName,
+            ...(mergedAliases.length ? { aliases: mergedAliases } : {}),
             rate: Number(item.rate || 0),
             sourcePeriod: item.sourcePeriod || "",
             source: item.source || sourceLabel || "Bảng lương nạp thêm",
@@ -5175,6 +5214,93 @@
         return by.length ? (common / Math.max(ax.size, by.length)) * 70 : 0;
       }
 
+      const VN_DIGIT_WORDS = {
+        "2": "HAI",
+        "3": "BA",
+        "4": "BON",
+        "5": "NAM",
+        "6": "SAU",
+        "7": "BAY",
+        "8": "TAM",
+        "9": "CHIN",
+      };
+      const VN_HONORIFICS = new Set(["CO", "DI", "CHI", "ANH", "EM", "CHU", "BAC"]);
+      const VN_SURNAMES = new Set([
+        "NGUYEN", "TRAN", "LE", "PHAM", "HOANG", "HUYNH", "PHAN",
+        "VU", "VO", "DANG", "BUI", "DO", "HO", "NGO", "DUONG", "LY",
+      ]);
+      const VN_NAME_FILLERS = new Set(["THI", "VAN"]);
+      const VN_NOISE_PHRASES = [
+        "BEP NUONG", "BEP LANH", "BEP CHINH", "BEP NONG", "PHU BEP",
+        "PHUC VU", "THU NGAN", "TAP VU", "LE TAN", "TIEP THUC",
+        "PHA CHE", "BAO VE", "HOT POT", "TEAM TRONG", "TEAM NGOAI",
+        "NHOM TRONG", "NHOM NGOAI",
+      ];
+      const VN_NOISE_TOKENS = new Set([
+        "PV", "BEP", "NUONG", "LANH", "CHAO", "TVU", "TC", "TN",
+        "BAR", "LAU", "HOTPOT", "NVK", "LVT", "CLT", "CTDM",
+        "QL", "GS", "LEADER", "SC", "KHO", "PT", "FT", "OL", "OT",
+        "PT1", "PT2", "PT3", "PT4", "TEAM", "TRONG", "NGOAI",
+      ]);
+
+      function profileCoreNameTokens(raw) {
+        let s = normalizeProfileName(raw);
+        if (!s) return [];
+        // Split glued department suffixes like BEPNUONG / BEPLANH / PHUCVU
+        s = s
+          .replace(/\bBEPNUONG\b/g, "BEP NUONG")
+          .replace(/\bBEPLANH\b/g, "BEP LANH")
+          .replace(/\bBEPNO[NG]{2}\b/g, "BEP NONG")
+          .replace(/\bPHUCVU\b/g, "PHUC VU")
+          .replace(/\bTHUNGAN\b/g, "THU NGAN")
+          .replace(/\bTAPVU\b/g, "TAP VU")
+          .replace(/\bLETAN\b/g, "LE TAN")
+          .replace(/\bTIEPTHUC\b/g, "TIEP THUC");
+        // Remember if an honorific precedes a single digit (e.g. "DI 2" -> "DI HAI", "DI 5" -> "DI NAM")
+        s = s.replace(/\b(CO|DI|CHI|ANH|CHU|BAC)\s+([2-9])\b/g, (_, h, d) => h + " " + VN_DIGIT_WORDS[d]);
+        // Strip multi-word department phrases BEFORE single tokens (protects given names like LE, THU, PHUC, BAO)
+        for (const phrase of VN_NOISE_PHRASES) {
+          s = s.replace(new RegExp("\\b" + phrase.replace(/\s+/g, "\\s+") + "\\b", "g"), " ");
+        }
+        let tokens = s.split(/\s+/).filter(Boolean);
+        // Strip single-word noise tokens (department tags / branches)
+        tokens = tokens.filter((t) => !VN_NOISE_TOKENS.has(t));
+        // Drop stray numeric tokens when alphabetic tokens remain (e.g. "6" in "THAM 6 LAU")
+        const hasAlpha = tokens.some((t) => /[A-Z]/.test(t));
+        if (hasAlpha) tokens = tokens.filter((t) => /[A-Z]/.test(t));
+        // Strip leading honorific (when >1 token remains) and trailing "EM" (e.g. "tram em")
+        while (tokens.length > 1 && VN_HONORIFICS.has(tokens[0])) tokens.shift();
+        if (tokens.length > 1 && tokens[tokens.length - 1] === "EM") tokens.pop();
+        return tokens;
+      }
+
+      function profileMatchesBranchName(fileName, profile) {
+        if (!profile) return false;
+        const normName = normalizeProfileName(fileName);
+        if (!normName) return true;
+        if (profileNameScore(normName, profile.name) >= 45) return true;
+        if (Array.isArray(profile.aliases)) {
+          for (const a of profile.aliases) {
+            const na = normalizeProfileName(a);
+            if (!na) continue;
+            if (na === normName || profileNameScore(normName, na) >= 85) return true;
+          }
+        }
+        const coreA = profileCoreNameTokens(fileName).filter((t) => !VN_NAME_FILLERS.has(t));
+        const coreB = profileCoreNameTokens(profile.name).filter((t) => !VN_NAME_FILLERS.has(t));
+        if (!coreA.length || !coreB.length) return false;
+        const setB = new Set(coreB);
+        const overlaps = coreA.filter((t) => setB.has(t));
+        if (!overlaps.length) return false;
+        const lastB = coreB[coreB.length - 1];
+        const lastA = coreA[coreA.length - 1];
+        if (coreA.length >= 2 && coreB.length >= 2) {
+          return lastA === lastB || overlaps.length >= 2;
+        }
+        // Single-word nickname/given name (e.g. "THAM", "NGOAN", "LE", "HAI", "NAM", "HOANG", "TRAM")
+        return overlaps.some((t) => t === lastB || !VN_SURNAMES.has(t));
+      }
+
       function getPayrollProfile(id, name = "", deptHint = "") {
         const strId = normalizeEmpId(id);
         const normName = normalizeProfileName(name);
@@ -5199,7 +5325,7 @@
         }
         if (activeBranch) {
           if (idCandidates.length) {
-            if (!normName || profileNameScore(normName, idCandidates[0].name) >= 45) {
+            if (!normName || profileMatchesBranchName(name, idCandidates[0])) {
               return idCandidates[0];
             }
           }
@@ -7525,116 +7651,326 @@
       function hourDecimal(d) {
         return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
       }
-      function calc12hSplitShift(punches, records, isLVT) {
+      function fmtHM(d) {
+        return d instanceof Date && !Number.isNaN(d.getTime())
+          ? pad(d.getHours()) + ":" + pad(d.getMinutes())
+          : "";
+      }
+      function clusterPunches(punches, maxGapMin = 30) {
+        if (!Array.isArray(punches) || !punches.length) return [];
+        const sortedP = [...punches].sort((a, b) => a - b);
+        const gapMs = Math.max(0, Number(maxGapMin) || 0) * 60000;
+        const clusters = [
+          { first: sortedP[0], last: sortedP[0], all: [sortedP[0]] },
+        ];
+        for (let i = 1; i < sortedP.length; i++) {
+          const prevC = clusters[clusters.length - 1];
+          if (sortedP[i] - prevC.last <= gapMs) {
+            prevC.last = sortedP[i];
+            prevC.all.push(sortedP[i]);
+          } else {
+            clusters.push({
+              first: sortedP[i],
+              last: sortedP[i],
+              all: [sortedP[i]],
+            });
+          }
+        }
+        return clusters;
+      }
+      function analyzeDailyPunches(punches, records, opts = {}) {
+        const isLVT = !!opts.isLVT;
+        const forceLvt = !!opts.forceLvt;
         const empty = {
           hours: 0,
+          h1: 0,
+          h2: 0,
+          pairs: [],
           breakOut: null,
           breakIn: null,
           mode: "missing",
           completeHalves: 0,
+          shiftsRaw: [],
+          missingLabel: "",
+          extraPunchWarning: "",
+          clusters: [],
         };
         if (!punches || punches.length < 2) return empty;
-        // LVT: chỉ tính 1 lần lên + 1 lần xuống (giờ đầu - giờ cuối), trừ 3h nghỉ giữa ca.
-        if (isLVT) {
-          const h = (punches[punches.length - 1] - punches[0]) / 3600000;
-          return {
-            hours: Math.max(0, Math.min(12, h - 3)),
-            completeHalves: 2,
-            breakOut: null,
-            breakIn: null,
-            mode: "lvt",
-          };
-        }
-        let pairs = [];
+        const sortedP = [...punches].sort((a, b) => a - b);
         const useSlotPairs =
           records?.length &&
           records.every((r) => Number.isInteger(r.punchSlot)) &&
           records.length <= 4 &&
           !records.some((r) => r.punchSlot > 5);
         if (useSlotPairs) {
+          const slotPairs = [];
           const slots = new Map(records.map((r) => [r.punchSlot, r.time]));
           for (const [a, b] of [
             [2, 3],
             [4, 5],
-          ])
-            if (slots.has(a) && slots.has(b) && slots.get(b) > slots.get(a))
-              pairs.push([slots.get(a), slots.get(b)]);
-        } else {
-          // Dùng giờ tương đối kể từ 00:00 ngày bắt đầu ca để xử lý chuẩn cả lượt ra sau 00h (vd 00:15 = 24.25h).
-          const baseDayStart = new Date(
-            punches[0].getFullYear(),
-            punches[0].getMonth(),
-            punches[0].getDate(),
-          ).getTime();
-          const relHour = (d) => (d.getTime() - baseDayStart) / 3600000;
-          let mInIdx = -1,
-            mOutIdx = -1;
-          if (relHour(punches[0]) < 10.5) {
-            mInIdx = 0;
-            for (let i = 1; i < punches.length; i++) {
-              const h = relHour(punches[i]);
-              if (h < 10.0) continue;
-              const hasLaterAfternoonIn = punches.slice(i + 1).some((p) => {
-                const hp = relHour(p);
-                return hp >= 13.0 && hp <= 20.0 && hp - h >= 0.25;
-              });
-              const hasLaterEveningOut = punches.slice(i + 1).some((p) => {
-                const hp = relHour(p);
-                return hp >= 18.5 && hp - h >= 0.25;
-              });
-              if (
-                (h <= 14.5 && (hasLaterAfternoonIn || hasLaterEveningOut)) ||
-                (h <= 15.0 && i === punches.length - 1)
-              ) {
-                mOutIdx = i;
-                break;
-              }
-            }
-            if (mOutIdx > mInIdx) {
-              pairs.push([punches[mInIdx], punches[mOutIdx]]);
+          ]) {
+            if (slots.has(a) && slots.has(b) && slots.get(b) > slots.get(a)) {
+              slotPairs.push([slots.get(a), slots.get(b)]);
             }
           }
-          const startSearch =
-            mOutIdx > mInIdx ? mOutIdx + 1 : mInIdx >= 0 ? mInIdx + 1 : 0;
-          let aInIdx = -1,
-            aOutIdx = -1;
-          for (let i = startSearch; i < punches.length; i++) {
-            const h = relHour(punches[i]);
-            if (h >= 13.0 && h <= 20.0) {
-              aInIdx = i;
-              break;
-            }
+          if (slotPairs.length === 2) {
+            const h1 = Math.max(0, (slotPairs[0][1] - slotPairs[0][0]) / 3600000);
+            const h2 = Math.max(0, (slotPairs[1][1] - slotPairs[1][0]) / 3600000);
+            return {
+              hours: h1 + h2,
+              h1,
+              h2,
+              pairs: slotPairs,
+              breakOut: slotPairs[0][1],
+              breakIn: slotPairs[1][0],
+              mode: "split",
+              completeHalves: 2,
+              shiftsRaw: [
+                { shift: "Ca 1", in: fmtHM(slotPairs[0][0]), out: fmtHM(slotPairs[0][1]), rawH: h1 },
+                { shift: "Ca 2", in: fmtHM(slotPairs[1][0]), out: fmtHM(slotPairs[1][1]), rawH: h2 },
+              ],
+              missingLabel: "",
+              extraPunchWarning: "",
+              clusters: [],
+            };
           }
-          if (aInIdx >= 0) {
-            for (let i = punches.length - 1; i > aInIdx; i--) {
-              if (
-                relHour(punches[i]) >= 18.5 &&
-                relHour(punches[i]) - relHour(punches[aInIdx]) >= 1.0
-              ) {
-                aOutIdx = i;
-                break;
-              }
-            }
-            if (aOutIdx > aInIdx) {
-              pairs.push([punches[aInIdx], punches[aOutIdx]]);
-            }
+          if (slotPairs.length === 1) {
+            const h1 = Math.max(0, (slotPairs[0][1] - slotPairs[0][0]) / 3600000);
+            return {
+              hours: h1,
+              h1,
+              h2: 0,
+              pairs: slotPairs,
+              breakOut: null,
+              breakIn: null,
+              mode: "missing",
+              completeHalves: 1,
+              shiftsRaw: [
+                { shift: "Ca 1", in: fmtHM(slotPairs[0][0]), out: fmtHM(slotPairs[0][1]), rawH: h1 },
+              ],
+              missingLabel: "Thiếu quẹt nửa ca còn lại — vui lòng kiểm tra",
+              extraPunchWarning: "",
+              clusters: [],
+            };
           }
         }
-        if (!pairs.length) return empty;
-        const completeHalves = Math.min(2, pairs.length),
-          hours =
-            completeHalves === 2
-              ? Math.min(
-                  12,
-                  pairs.reduce((sum, [a, b]) => sum + (b - a) / 3600000, 0),
-                )
-              : 6;
+        const refDate = opts.dayDate instanceof Date ? opts.dayDate : sortedP[0];
+        const baseDayStart = new Date(
+          refDate.getFullYear(),
+          refDate.getMonth(),
+          refDate.getDate(),
+        ).getTime();
+        const relHour = (d) => (d.getTime() - baseDayStart) / 3600000;
+        const clusters = clusterPunches(sortedP, 30);
+        const firstIn = clusters[0].first;
+        const lastOut = clusters[clusters.length - 1].last;
+        const span = Math.max(0, (lastOut - firstIn) / 3600000);
+        const relFirst = relHour(firstIn);
+        const relLast = relHour(lastOut);
+
+        // LVT: chỉ 1 cặp vào–ra trên ca 08–23 (hoặc gọi cưỡng bức từ calc12hSplitShift) -> trừ 3h nghỉ.
+        if (isLVT && clusters.length <= 2 && (forceLvt || (relFirst < 11.0 && relLast >= 21.0 && span > 12.0))) {
+          const estHours = Math.max(0, Math.min(12, span - 3));
+          return {
+            hours: estHours,
+            h1: estHours,
+            h2: 0,
+            pairs: [[firstIn, lastOut]],
+            breakOut: null,
+            breakIn: null,
+            mode: "lvt",
+            completeHalves: 2,
+            shiftsRaw: [],
+            missingLabel: "",
+            extraPunchWarning: "",
+            clusters,
+          };
+        }
+
+        // Ca gãy >= 4 cụm quẹt (áp dụng chung cho mọi nhóm OL / FT / PT / Chưa có HS).
+        if (clusters.length >= 4) {
+          const scoreBreak = (i, j) => {
+            const out1 = clusters[i].first;
+            const in2 = clusters[j].first;
+            const h1 = (out1 - firstIn) / 3600000;
+            const h2 = (lastOut - in2) / 3600000;
+            const brk = (in2 - out1) / 3600000;
+            const rOut1 = relHour(out1);
+            const rIn2 = relHour(in2);
+            if (h1 < 1.0 || h2 < 1.0) return null;
+            if (brk < 0.5 || brk > 6.5) return null;
+            if (rOut1 < 10.0 || rOut1 > 16.5) return null;
+            if (rIn2 < 12.5 || rIn2 > 20.5) return null;
+            const score = Math.abs(brk - 3.0) + Math.abs(h1 - h2) * 0.05;
+            return { i, j, out1, in2, h1, h2, brk, score };
+          };
+          let best = null;
+          for (let i = 1; i < clusters.length - 2; i++) {
+            const cand = scoreBreak(i, i + 1);
+            if (cand && (!best || cand.score < best.score)) best = cand;
+          }
+          if (!best) {
+            for (let i = 1; i < clusters.length - 2; i++) {
+              for (let j = i + 2; j < clusters.length - 1; j++) {
+                const cand = scoreBreak(i, j);
+                if (cand && (!best || cand.score < best.score)) best = cand;
+              }
+            }
+          }
+          if (best) {
+            return {
+              hours: Math.max(0, best.h1 + best.h2),
+              h1: best.h1,
+              h2: best.h2,
+              pairs: [
+                [firstIn, best.out1],
+                [best.in2, lastOut],
+              ],
+              breakOut: best.out1,
+              breakIn: best.in2,
+              mode: "split",
+              completeHalves: 2,
+              shiftsRaw: [
+                { shift: "Ca 1", in: fmtHM(firstIn), out: fmtHM(best.out1), rawH: best.h1 },
+                { shift: "Ca 2", in: fmtHM(best.in2), out: fmtHM(lastOut), rawH: best.h2 },
+              ],
+              missingLabel: "",
+              extraPunchWarning:
+                clusters.length >= 5
+                  ? `Có ${clusters.length} cụm quẹt trong ngày — vui lòng kiểm tra giờ nghỉ giữa ca`
+                  : "",
+              clusters,
+            };
+          }
+          return {
+            ...empty,
+            hours: span,
+            pairs: [[firstIn, lastOut]],
+            mode: "single",
+            completeHalves: 0,
+            extraPunchWarning: `Có ${clusters.length} cụm quẹt không khớp khung nghỉ giữa ca — vui lòng kiểm tra`,
+            clusters,
+          };
+        }
+
+        // 3 cụm quẹt trên ca sáng -> xử lý thiếu 1 lượt giữa hoặc thiếu giờ ra tối.
+        if (clusters.length === 3 && relFirst < 11.0) {
+          const mid = clusters[1].first;
+          const relMid = relHour(mid);
+          if (relLast >= 19.0) {
+            const estHours = Math.max(0, Math.min(12, span - 3));
+            if (relMid <= 15.5) {
+              const h1 = Math.max(0, Math.min(estHours, (mid - firstIn) / 3600000));
+              const h2 = Math.max(0, estHours - h1);
+              return {
+                hours: estHours,
+                h1,
+                h2,
+                pairs: [[firstIn, lastOut]],
+                breakOut: mid,
+                breakIn: null,
+                mode: "missing-break-in",
+                completeHalves: 1,
+                shiftsRaw: [
+                  { shift: "Ca 1", in: fmtHM(firstIn), out: fmtHM(mid), rawH: h1 },
+                  { shift: "Ca 2", in: "", out: fmtHM(lastOut), rawH: h2 },
+                ],
+                missingLabel: "Thiếu lượt lên ca chiều — tạm tính trừ 3h nghỉ, vui lòng kiểm tra",
+                extraPunchWarning: "",
+                clusters,
+              };
+            }
+            const h2 = Math.max(0, Math.min(estHours, (lastOut - mid) / 3600000));
+            const h1 = Math.max(0, estHours - h2);
+            return {
+              hours: estHours,
+              h1,
+              h2,
+              pairs: [[firstIn, lastOut]],
+              breakOut: null,
+              breakIn: mid,
+              mode: "missing-break-out",
+              completeHalves: 1,
+              shiftsRaw: [
+                { shift: "Ca 1", in: fmtHM(firstIn), out: "", rawH: h1 },
+                { shift: "Ca 2", in: fmtHM(mid), out: fmtHM(lastOut), rawH: h2 },
+              ],
+              missingLabel: "Thiếu lượt xuống ca sáng — tạm tính trừ 3h nghỉ, vui lòng kiểm tra",
+              extraPunchWarning: "",
+              clusters,
+            };
+          }
+          if (relLast <= 18.5 && relMid >= 10.0) {
+            const h1 = Math.max(0, Math.min(12, (mid - firstIn) / 3600000));
+            return {
+              hours: h1,
+              h1,
+              h2: 0,
+              pairs: [[firstIn, mid]],
+              breakOut: mid,
+              breakIn: null,
+              mode: "missing-evening-out",
+              completeHalves: 1,
+              shiftsRaw: [
+                { shift: "Ca 1", in: fmtHM(firstIn), out: fmtHM(mid), rawH: h1 },
+                { shift: "Ca 2", in: fmtHM(lastOut), out: "", rawH: 0 },
+              ],
+              missingLabel: "Thiếu giờ ra ca chiều (chỉ đủ nửa sáng) — vui lòng kiểm tra",
+              extraPunchWarning: "",
+              clusters,
+            };
+          }
+        }
+
+        // 2 cụm quẹt ca 08–23 (span > 12h, ra >= 21h) -> tạm tính trừ 3h nghỉ + cảnh báo thiếu 2 lượt giữa.
+        if (clusters.length === 2 && relFirst < 11.0 && relLast >= 21.0 && span > 12.0) {
+          const estHours = Math.max(0, Math.min(12, span - 3));
+          return {
+            hours: estHours,
+            h1: estHours,
+            h2: 0,
+            pairs: [[firstIn, lastOut]],
+            breakOut: null,
+            breakIn: null,
+            mode: isLVT ? "lvt" : "missing-middle-both",
+            completeHalves: isLVT ? 2 : 0,
+            shiftsRaw: [],
+            missingLabel: isLVT
+              ? ""
+              : "Thiếu 2 lượt quẹt giữa ca — tạm tính trừ 3h nghỉ, vui lòng kiểm tra",
+            extraPunchWarning: "",
+            clusters,
+          };
+        }
+
         return {
-          hours,
-          completeHalves,
-          breakOut: completeHalves === 2 ? pairs[0][1] : null,
-          breakIn: completeHalves === 2 ? pairs[1][0] : null,
-          mode: completeHalves === 2 ? "split" : "missing",
+          ...empty,
+          hours: span,
+          pairs: [[firstIn, lastOut]],
+          mode: "single",
+          completeHalves: 1,
+          clusters,
+        };
+      }
+      function calc12hSplitShift(punches, records, isLVT) {
+        const res = analyzeDailyPunches(punches, records, {
+          isLVT: !!isLVT,
+          forceLvt: !!isLVT,
+        });
+        return {
+          hours: res.mode === "single" ? 0 : Math.min(12, res.hours),
+          completeHalves: res.mode === "single" ? 0 : res.completeHalves,
+          breakOut: res.breakOut,
+          breakIn: res.breakIn,
+          mode:
+            res.mode === "split" || res.mode === "lvt"
+              ? res.mode
+              : res.mode === "single"
+                ? "missing"
+                : res.mode,
+          missingLabel: res.missingLabel,
+          extraPunchWarning: res.extraPunchWarning,
+          shiftsRaw: res.shiftsRaw,
         };
       }
 
@@ -7945,6 +8281,12 @@
         checkoutCapMinutesForDay,
         applyCheckoutCapToPairs,
         detect0015MultiRoleAlerts,
+        clusterPunches,
+        analyzeDailyPunches,
+        calc12hSplitShift,
+        profileCoreNameTokens,
+        profileMatchesBranchName,
+        getPayrollProfile,
       };
       function calculate() {
         const late0015RawCandidates = [];
@@ -8271,6 +8613,13 @@
                     ? "FT"
                     : ""),
           );
+          const splitInfo =
+            g.matrixHours == null && !isCui2Col && g.punches.length >= 2
+              ? analyzeDailyPunches(g.punches, g.records, {
+                  isLVT: dayProfile?.branch === "LVT",
+                  dayDate: g.day,
+                })
+              : null;
           let checkoutCapInfo = null;
           let rawActual = 0;
           const pairs = [];
@@ -8295,9 +8644,40 @@
             } else {
               rawActual = Math.max(0, Math.min(24, Number(g.matrixHours) || 0));
             }
+          } else if (splitInfo && splitInfo.mode === "split") {
+            const h1 = Math.max(0, splitInfo.h1);
+            let h2 = Math.max(0, splitInfo.h2);
+            if (!is12 && (isPTProfile || otEligibleForCap) && !isFTRegularProfile) {
+              checkoutCapInfo = applyCheckoutCapToPairs(
+                g.day,
+                splitInfo.pairs[1][0],
+                splitInfo.pairs[1][1],
+                capApproved,
+              );
+              h2 = Math.max(0, checkoutCapInfo.hours);
+              if (splitInfo.shiftsRaw[1]) splitInfo.shiftsRaw[1].rawH = h2;
+            }
+            rawActual = Math.min(24, h1 + h2);
+            pairs.push([splitInfo.pairs[0][0], splitInfo.pairs[1][1], rawActual]);
+          } else if (
+            splitInfo &&
+            (splitInfo.mode === "missing-break-in" ||
+              splitInfo.mode === "missing-break-out" ||
+              splitInfo.mode === "missing-evening-out" ||
+              splitInfo.mode === "missing-middle-both" ||
+              splitInfo.mode === "lvt")
+          ) {
+            rawActual = Math.max(0, Math.min(24, splitInfo.hours));
+            const first = splitInfo.pairs[0][0];
+            const last =
+              splitInfo.mode === "missing-evening-out"
+                ? g.punches[g.punches.length - 1]
+                : splitInfo.pairs[0][1];
+            pairs.push([first, last, rawActual]);
           } else if (g.punches.length >= 2) {
-            const first = g.punches[0];
-            const last = g.punches[g.punches.length - 1];
+            const first = splitInfo?.pairs?.[0]?.[0] || g.punches[0];
+            const last =
+              splitInfo?.pairs?.[0]?.[1] || g.punches[g.punches.length - 1];
             const hRaw = (last - first) / 3600000;
             if (hRaw >= 0 && hRaw <= 24) {
               if (!is12 && (isPTProfile || otEligibleForCap) && !isFTRegularProfile) {
@@ -8384,7 +8764,8 @@
               rCounted = 0,
               rOtStart = "-",
               rCaLabel = "",
-              rSplit12 = null;
+              rSplit12 = null,
+              isFtSplit0823 = false;
 
             if (effPlaceholder) {
               rCounted = 0;
@@ -8414,6 +8795,32 @@
                 rOt = 0;
                 rOtStart = "-";
                 rCaLabel = `${teamLabel} - Ở lại (OL 12h, ${g.matrixHours != null ? "Bảng giờ công" : "Báo cáo Vào/Ra"}), không OT`;
+              } else if (splitInfo && (splitInfo.mode === "split" || splitInfo.mode === "lvt")) {
+                rSplit12 = splitInfo;
+                rCounted = Math.min(12, effActual);
+                rReg = rCounted;
+                rOt = 0;
+                rOtStart = "-";
+                rCaLabel = `${teamLabel} - Ở lại (OL 12h), đủ 2/2 nửa ca, không OT`;
+              } else if (
+                splitInfo &&
+                (splitInfo.mode === "missing-break-in" ||
+                  splitInfo.mode === "missing-break-out" ||
+                  splitInfo.mode === "missing-evening-out" ||
+                  splitInfo.mode === "missing-middle-both")
+              ) {
+                rSplit12 = splitInfo;
+                rCounted = Math.min(12, splitInfo.hours);
+                rReg = rCounted;
+                rOt = 0;
+                rOtStart = "-";
+                rCaLabel =
+                  teamLabel +
+                  " - Ở lại (OL 12h), " +
+                  (splitInfo.mode === "missing-middle-both"
+                    ? "thiếu 2 lượt giữa"
+                    : "đủ " + splitInfo.completeHalves + "/2 nửa ca") +
+                  ", không OT";
               } else if (
                 g.punches.length < 4 &&
                 (detectedShift === "08-20" ||
@@ -8446,28 +8853,69 @@
                   "/2 nửa ca, không OT";
               }
             } else if (isFTRegularProfile) {
-              // FT thường: nếu không về sớm quá 30' (>= ftStd - 0.5h) thì chấm đủ 9 tiếng chuẩn; Thu ngân FT được tính OT; các FT khác OT = 0.
+              // FT thường: ngày thường nếu không về sớm quá 30' (>= ftStd - 0.5h) chấm đủ 9h chuẩn;
+              // riêng ngày làm ca gãy 2 nửa 08–23 tự động tính tối đa 12h ("FT 9h làm ca gãy 12h").
               const ftStd = standardHours || 9;
-              const ftEffActual =
-                !effAdjusted && ftStd >= 9 && effActual >= ftStd - 0.5 && effActual < ftStd
-                  ? ftStd
-                  : effActual;
-              if (otEligibleForCap) {
-                rCounted = ftEffActual;
-                rReg = Math.min(ftEffActual, ftStd);
-                rOt = Math.max(0, ftEffActual - ftStd);
-                rOtStart = "Sau " + num(ftStd) + "h chuẩn";
+              const firstRelH = g.punches.length
+                ? (g.punches[0].getTime() -
+                    new Date(
+                      g.day.getFullYear(),
+                      g.day.getMonth(),
+                      g.day.getDate(),
+                    ).getTime()) /
+                  3600000
+                : 99;
+              const spanH =
+                g.punches.length >= 2
+                  ? (g.punches[g.punches.length - 1] - g.punches[0]) / 3600000
+                  : 0;
+              isFtSplit0823 =
+                !effAdjusted &&
+                !!splitInfo &&
+                (splitInfo.mode === "split" ||
+                  splitInfo.mode === "missing-break-in" ||
+                  splitInfo.mode === "missing-break-out" ||
+                  splitInfo.mode === "missing-middle-both") &&
+                (detectedShift === "08-23" || (firstRelH < 11.0 && spanH > 12.0));
+              if (isFtSplit0823) {
+                rSplit12 = splitInfo;
+                if (otEligibleForCap) {
+                  rReg = Math.min(effActual, 12);
+                  rOt = Math.max(0, effActual - 12);
+                  rCounted = rReg + rOt;
+                  rOtStart = "Sau 12h ca gãy";
+                } else {
+                  rReg = Math.min(effActual, 12);
+                  rOt = 0;
+                  rCounted = rReg;
+                  rOtStart = "Không OT (chỉ PV PT / Thu ngân)";
+                }
+                rCaLabel =
+                  teamLabel +
+                  ` - FT ${num(ftStd)}h làm ca gãy 12h` +
+                  (rOt > 0 ? ` (+${num(rOt)}h OT)` : ", không OT");
               } else {
-                rReg = Math.min(ftEffActual, ftStd);
-                rOt = 0;
-                rCounted = effAdjusted ? ftEffActual : rReg;
-                rOtStart = "Không OT (chỉ PV PT / Thu ngân)";
+                const ftEffActual =
+                  !effAdjusted && ftStd >= 9 && effActual >= ftStd - 0.5 && effActual < ftStd
+                    ? ftStd
+                    : effActual;
+                if (otEligibleForCap) {
+                  rCounted = ftEffActual;
+                  rReg = Math.min(ftEffActual, ftStd);
+                  rOt = Math.max(0, ftEffActual - ftStd);
+                  rOtStart = "Sau " + num(ftStd) + "h chuẩn";
+                } else {
+                  rReg = Math.min(ftEffActual, ftStd);
+                  rOt = 0;
+                  rCounted = effAdjusted ? ftEffActual : rReg;
+                  rOtStart = "Không OT (chỉ PV PT / Thu ngân)";
+                }
+                rCaLabel =
+                  teamLabel +
+                  ` - FT ${num(ftStd)}h` +
+                  (rOt > 0 ? ` (+${num(rOt)}h OT)` : ", không OT") +
+                  (effAdjusted ? " · Đã đổi giờ" : "");
               }
-              rCaLabel =
-                teamLabel +
-                ` - FT ${num(ftStd)}h` +
-                (rOt > 0 ? ` (+${num(rOt)}h OT)` : ", không OT") +
-                (effAdjusted ? " · Đã đổi giờ" : "");
             } else if (isPTProfile || isCui2Col || (!payrollProfile && !teamTrong)) {
               // PT: chỉ Phục vụ PT & Thu ngân PT được tính OT (có trần 23:30 T2-T6 / 23:59 T7-CN).
               const scheduledH = shiftScheduledHours(effectiveShift);
@@ -8496,6 +8944,7 @@
                 teamLabel +
                 (isPTProfile ? " - PT theo giờ" : " - linh động (chưa có HS)") +
                 (effectiveShift ? ` (${effectiveShift})` : "") +
+                (splitInfo?.mode === "split" ? " · Ca gãy" : "") +
                 (!otEligibleForCap ? " · Không OT" : "") +
                 (effAdjusted ? " · Đã đổi giờ" : "");
             } else if (teamNgoai) {
@@ -8523,6 +8972,7 @@
               rCaLabel =
                 "TEAM NGOÀI" +
                 (effectiveShift ? " - ca " + effectiveShift : "") +
+                (splitInfo?.mode === "split" ? " · Ca gãy" : "") +
                 (!otEligibleForCap ? " · Không OT" : "") +
                 (effAdjusted ? " · Đã đổi giờ" : "");
             } else {
@@ -8542,6 +8992,7 @@
               rCaLabel =
                 teamLabel +
                 (effectiveShift ? " - ca " + effectiveShift : " - ca linh động") +
+                (splitInfo?.mode === "split" ? " · Ca gãy" : "") +
                 (effAdjusted ? " · Đã đổi giờ" : "") +
                 ", không OT";
             }
@@ -8552,16 +9003,21 @@
               !effAdjusted &&
               g.matrixHours == null &&
               !isPTProfile &&
-              !isFTRegularProfile &&
-              (is12 ||
-                shiftScheduledHours(effectiveShift) >= 12 ||
-                standardHours === 12 ||
-                payrollProfile?.workType === "OL");
+              ((isFTRegularProfile && isFtSplit0823 && splitInfo?.mode === "split") ||
+                (!isFTRegularProfile &&
+                  (is12 ||
+                    shiftScheduledHours(effectiveShift) >= 12 ||
+                    standardHours === 12 ||
+                    payrollProfile?.workType === "OL")));
+            const canAutoRoundMissing =
+              !splitInfo ||
+              splitInfo.mode === "split" ||
+              splitInfo.mode === "lvt" ||
+              splitInfo.mode === "single";
             rCounted = roundLongShift(
               rCounted,
               rRoundEligible,
-              ruleSettings.enabled &&
-                (!is12 || !rSplit12 || rSplit12.completeHalves === 2),
+              ruleSettings.enabled && canAutoRoundMissing,
               ruleSettings.threshold,
             );
             if (rCounted !== rBeforeRound) {
@@ -8581,7 +9037,9 @@
               );
             }
             if (!effPlaceholder && !effAdjusted && g.matrixHours == null) {
-              if (is12 && rSplit12 && rSplit12.completeHalves < 2) {
+              if (splitInfo && splitInfo.missingLabel) {
+                rWarnParts.push(splitInfo.missingLabel);
+              } else if (is12 && rSplit12 && rSplit12.completeHalves < 2) {
                 rWarnParts.push(
                   `Ca 12h đủ ${rSplit12.completeHalves}/2 nửa ca; nửa thiếu vào/ra không tính công`,
                 );
@@ -8592,12 +9050,22 @@
                     : "Thiếu giờ ra (chỉ có 1 lượt quẹt)",
                 );
               }
+              if (splitInfo && splitInfo.extraPunchWarning) {
+                rWarnParts.push(splitInfo.extraPunchWarning);
+              }
               if (checkoutCapInfo && checkoutCapInfo.capped) {
                 rWarnParts.push(
                   `Cắt trần ${checkoutCapInfo.capLabel} (chưa tính phần sau trần)`,
                 );
               }
-              if (teamNgoai && !effectiveShift && !isCui2Col && g.punches.length >= 2) {
+              if (
+                teamNgoai &&
+                !effectiveShift &&
+                !isCui2Col &&
+                g.punches.length >= 2 &&
+                splitInfo?.mode !== "split" &&
+                !splitInfo?.missingLabel
+              ) {
                 rWarnParts.push("Không nhận diện được ca từ giờ vào");
               }
             }
@@ -8608,7 +9076,8 @@
               beforeRound: rBeforeRound,
               otStartLabel: rOtStart,
               caLabel: rCaLabel,
-              split12Info: rSplit12,
+              split12Info: rSplit12 || splitInfo,
+              ftSplit0823: isFtSplit0823,
               warning: rWarnParts.join(" | "),
             };
           };
@@ -8653,6 +9122,41 @@
             : rawActual > 12
               ? `Làm trên 12h (${num(rawActual)}h) - chưa chỉnh`
               : "";
+
+          let rowShifts = [];
+          if (
+            !adjusted &&
+            splitInfo &&
+            Array.isArray(splitInfo.shiftsRaw) &&
+            splitInfo.shiftsRaw.length === 2
+          ) {
+            const s0 = splitInfo.shiftsRaw[0];
+            const s1 = splitInfo.shiftsRaw[1];
+            const regTotal = num(regularHours);
+            const otTotal = num(otHours);
+            let h1 = 0,
+              h2 = 0;
+            if (splitInfo.mode === "missing-break-out") {
+              h2 = num(Math.min(regTotal, Math.max(0, s1.rawH)));
+              h1 = num(Math.max(0, regTotal - h2));
+            } else if (splitInfo.mode === "missing-evening-out") {
+              h1 = num(regTotal);
+              h2 = 0;
+            } else {
+              h1 = num(Math.min(regTotal, Math.max(0, s0.rawH)));
+              h2 = num(Math.max(0, regTotal - h1));
+            }
+            rowShifts = [
+              { shift: s0.shift || "Ca 1", in: s0.in || "", out: s0.out || "", hours: h1 },
+              {
+                shift: s1.shift || "Ca 2",
+                in: s1.in || "",
+                out: s1.out || "",
+                hours: h2,
+                ...(otTotal > 0 ? { ot: otTotal } : {}),
+              },
+            ];
+          }
 
           const rowObj = {
             "ID Người": g.id,
@@ -8707,23 +9211,28 @@
             "Ngưỡng làm tròn": ruleSettings.enabled
               ? ruleSettings.threshold
               : "TẮT",
-            "Xuống ca nghỉ":
-              is12 && split12Info?.breakOut
-                ? fmtTime(split12Info.breakOut)
-                : "",
-            "Lên ca lại":
-              is12 && split12Info?.breakIn ? fmtTime(split12Info.breakIn) : "",
-            "Kiểu tính ca 12h": !isPlaceholderOnly && is12
+            "Xuống ca nghỉ": split12Info?.breakOut
+              ? fmtTime(split12Info.breakOut)
+              : "",
+            "Lên ca lại": split12Info?.breakIn
+              ? fmtTime(split12Info.breakIn)
+              : "",
+            "Kiểu tính ca 12h": !isPlaceholderOnly && (is12 || effectiveRule.ftSplit0823 || splitInfo?.mode === "split")
               ? split12Info
                 ? split12Info.mode === "split"
                   ? "Theo lượt xuống/lên ca"
-                  : "Thiếu quẹt: chỉ tính nửa ca đủ cặp"
+                  : split12Info.mode === "lvt"
+                    ? "LVT: trừ 3h nghỉ"
+                    : split12Info.missingLabel
+                      ? split12Info.missingLabel
+                      : "Thiếu quẹt: chỉ tính nửa ca đủ cặp"
                 : "Theo ngày 12h (Báo cáo Vào/Ra)"
               : "",
             "Số lần quẹt": isPlaceholderOnly ? 0 : g.punches.length,
             "Không có quẹt trong file": isPlaceholderOnly ? "CÓ" : "",
             "Cảnh báo gốc": baselineRule.warning,
             "Cảnh báo": warning,
+            ...(rowShifts.length > 1 ? { shifts: rowShifts } : {}),
           };
           detail.push(rowObj);
           if (!isPlaceholderOnly && g.punches.length) {
@@ -9312,6 +9821,7 @@
           <h3 style="margin:0 0 6px">${esc(row["Tên"])} (${esc(row["ID Người"])})</h3>
           <p style="margin:0 0 12px;font-size:12.5px;color:var(--muted)">
             Ngày <b>${esc(dateText)}</b> · ${esc(row["Hình thức"] || "Chưa có HS")}${row["Giờ công chuẩn hồ sơ"] ? " " + row["Giờ công chuẩn hồ sơ"] + "h" : ""} · Giờ gốc: <b>${Number(row["Giờ quẹt gốc"]).toFixed(2)}h</b>
+            ${row["Các lần quẹt"] ? '<br>Các lần quẹt: <b>' + esc(row["Các lần quẹt"]) + "</b>" : ""}
             ${row["Cảnh báo"] ? '<br><span style="color:var(--warn)">Cảnh báo: ' + esc(row["Cảnh báo"]) + "</span>" : ""}
           </p>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
@@ -9432,10 +9942,16 @@
               Có thể sửa trực tiếp Giờ thường &amp; Giờ OT (kể cả nhân viên cài cứng 12h không OT khi làm tăng cường).
             </div>
           </div>`;
+        const detailPunchMap = new Map(
+          (result.detail || []).map((r) => [
+            `${normalizeEmpId(r["ID Người"])}|${r["Ngày"]}`,
+            r["Các lần quẹt"] || "",
+          ]),
+        );
         const over12Map = new Map(
           (result.over12 || []).map((r) => [
             `${normalizeEmpId(r["ID Người"])}|${r["Ngày"]}`,
-            { ...r, _warn: "" },
+            { ...r, _warn: "", _punches: detailPunchMap.get(`${normalizeEmpId(r["ID Người"])}|${r["Ngày"]}`) || "" },
           ]),
         );
         const combined = [...over12Map.values()];
@@ -9461,6 +9977,7 @@
               "Trạng thái": w["Đã đổi giờ thực tế"] === "CÓ" ? "Đã đổi giờ" : "Cảnh báo / thiếu quẹt",
               "Ghi chú thay đổi": w["Cảnh báo"] || "",
               _warn: w["Cảnh báo"] || "",
+              _punches: w["Các lần quẹt"] || detailPunchMap.get(wk) || "",
             });
           }
         }
@@ -9489,6 +10006,9 @@
                 : "";
             const ovObj = getDayOverride(r["ID Người"], r["Ngày"], brHint || activeOverrideBranch());
             const noteVal = isAdj ? (ovObj?.note || r["Ghi chú thay đổi"] || "") : "";
+            const punchLineHtml = r._punches && r._punches.split(",").length >= 3
+              ? `<div style="font-size:11px;color:var(--muted);margin-top:3px">Quẹt: ${esc(r._punches)}</div>`
+              : "";
             const warnHtml = r._warn
               ? `<div style="font-size:11px;color:var(--warn);margin-top:3px">${esc(r._warn)}</div>`
               : "";
@@ -9505,7 +10025,7 @@
               <td><input class="boost-input boost-ot" style="width:66px" type="number" step="0.25" min="0" max="24" value="${Number(r["Giờ OT"]).toFixed(2)}" /></td>
               <td><b>${(Number(r["Giờ thường"]) + Number(r["Giờ OT"])).toFixed(2)}</b></td>
               <td>${r["Chênh lệch (h)"] > 0 ? "+" : ""}${Number(r["Chênh lệch (h)"]).toFixed(2)}</td>
-              <td><input class="boost-note" type="text" value="${esc(noteVal)}" placeholder="Lý do đổi giờ / tăng cường..." />${warnHtml}</td>
+              <td><input class="boost-note" type="text" value="${esc(noteVal)}" placeholder="Lý do đổi giờ / tăng cường..." />${punchLineHtml}${warnHtml}</td>
               <td><div class="boost-actions">
                 <button class="boost-btn primary" data-boost-action="set15" type="button">15h</button>
                 <button class="boost-btn" data-boost-action="set12" type="button">12h</button>
